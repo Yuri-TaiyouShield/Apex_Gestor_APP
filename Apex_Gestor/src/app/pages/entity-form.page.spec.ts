@@ -130,7 +130,15 @@ describe('EntityFormPage (Tier B)', () => {
     expect(globalView.component.form().disabled).toBeTrue();
 
     TestBed.resetTestingModule();
+    apiSpy.getById.and.returnValue(of({ idGrupoProduto: 7, nome: 'Grupo Global', status: 1, empresaId: null }));
+    const globalGroupView = setupForm('productGroups', '7', ['ROLE_DONO']);
+    expect(globalGroupView.component.lockedReason()).toContain('catálogo global');
+    expect(globalGroupView.component.form().disabled).toBeTrue();
+
+    TestBed.resetTestingModule();
+    apiSpy.getById.and.returnValue(of({ idCategoria: 3, descricao: 'Ferragens', status: 1, empresaId: 1 }));
     const editCat = setupForm('categories', '3', ['ROLE_DONO']);
+    expect(editCat.component.form().get('status')?.disabled).toBeTrue();
     apiSpy.update.and.returnValue(throwError(() => ({
       status: 400,
       error: { detail: 'Descrição inválida.', violations: ['descricao: já existente'] }
@@ -138,5 +146,9 @@ describe('EntityFormPage (Tier B)', () => {
     editCat.component.form().patchValue({ descricao: 'Duplicada' });
     editCat.component.save(false);
     expect(editCat.component.form().get('descricao')?.errors?.['server']).toBe('já existente');
+
+    TestBed.resetTestingModule();
+    const editExp = setupForm('expenseTypes', '2', ['ROLE_DONO']);
+    expect(editExp.component.form().get('status')?.disabled).toBeFalse();
   });
 });

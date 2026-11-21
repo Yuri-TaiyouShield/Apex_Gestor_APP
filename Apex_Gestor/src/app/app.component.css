@@ -299,16 +299,31 @@ ion-menu.collapsed ion-item ion-icon {
 }
 
 .sidebar-toggle-btn {
-  --border-radius: var(--apex-radius-md);
-  --color: var(--apex-text-secondary);
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 1.25rem;
   height: 36px;
+  justify-content: center;
   margin-right: 4px;
-  min-height: 36px;
+  padding: 0;
+  transition: color var(--apex-duration-fast) var(--apex-ease),
+    background-color var(--apex-duration-fast) var(--apex-ease);
   width: 38px;
 }
 
 .sidebar-toggle-btn:hover {
-  --color: var(--apex-text-primary);
+  background: var(--apex-primary-faint);
+  color: var(--apex-text-primary);
+}
+
+.sidebar-toggle-btn:focus-visible {
+  outline: 2px solid var(--apex-brand-primary);
+  outline-offset: 2px;
 }
 
 .toolbar-title {
@@ -494,7 +509,8 @@ ion-menu.collapsed ion-item ion-icon {
   .brand-panel,
   .brand-copy,
   .nav-group-chevron,
-  .sidebar-footer {
+  .sidebar-footer,
+  .sidebar-toggle-btn {
     transition: none !important;
   }
 }

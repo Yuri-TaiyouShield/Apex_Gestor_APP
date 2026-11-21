@@ -99,6 +99,18 @@ describe('ApexApiService', () => {
     expect(http.patch).toHaveBeenCalledWith('http://api.test/api/despesas', {});
   });
 
+  it('invalida entradas de cache com query string quando o endpoint base sofre mutação', () => {
+    http.get.and.returnValue(of([]));
+    http.post.and.returnValue(of({ idTipoDespesa: 1 }));
+
+    service.list<unknown>('/api/despesas/tipos?somenteAtivos=false').subscribe();
+    service.list<unknown>('/api/despesas/tipos?somenteAtivos=true').subscribe();
+    service.create<unknown>('/api/despesas/tipos', { nome: 'Novo' }).subscribe();
+    service.list<unknown>('/api/despesas/tipos?somenteAtivos=false').subscribe();
+
+    expect(http.get).toHaveBeenCalledTimes(3);
+  });
+
   it('normaliza caixa inexistente (204/404) para null sem propagar erro', async () => {
     for (const status of [204, 404]) {
       http.get.and.returnValue(throwError(() => Object.assign(new Error('sem-sessao'), { status })));

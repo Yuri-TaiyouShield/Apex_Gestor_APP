@@ -189,4 +189,15 @@ describe('SuppliersListPage', () => {
     const errView = createListPage(['ROLE_DONO']);
     expect(errView.component.loadErrorMessage()).toBe('Falha no servidor.');
   });
+
+  it('recarrega fornecedores ao reentrar na rota via ionViewWillEnter sem duplicar carga inicial', () => {
+    const { component } = createListPage(['ROLE_DONO']);
+    expect(apiSpy.list).toHaveBeenCalledTimes(1);
+
+    component.ionViewWillEnter();
+    expect(apiSpy.list).toHaveBeenCalledTimes(1);
+
+    component.ionViewWillEnter();
+    expect(apiSpy.list).toHaveBeenCalledTimes(2);
+  });
 });

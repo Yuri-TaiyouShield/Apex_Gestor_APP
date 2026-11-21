@@ -189,7 +189,7 @@ test.describe.serial('homologação operacional v1', () => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await login(page, 'v5_dono');
 
-    await menuLink(page, 'Clientes').click();
+    await page.locator('ion-menu').getByRole('button', { name: 'Clientes CRM', exact: true }).click();
     await expect(page).toHaveURL(/\/clients/);
     await expect(page.locator('h1:visible')).toContainText('Clientes');
 
@@ -200,7 +200,7 @@ test.describe.serial('homologação operacional v1', () => {
 
     // Aplica filtro de busca e status ativos antes de navegar para /clients/new
     const searchInput = page.getByLabel('Pesquisar clientes por nome, CPF/CNPJ, telefone, e-mail ou cidade');
-    await page.getByRole('button', { name: 'Ativos', exact: true }).click();
+    await page.getByRole('button', { name: /^Ativos\b/ }).click();
     await searchInput.fill(suffix);
     await expect(page).toHaveURL(new RegExp(`q=${suffix}`));
 
@@ -210,6 +210,7 @@ test.describe.serial('homologação operacional v1', () => {
     await page.locator('#cpfCnpj').fill(cpf);
     await page.locator('#nomeRazao').fill(createdName);
     await page.locator('#telefone').fill('61999990000');
+    await page.locator('#cep-0').fill('70000-000');
     await page.getByRole('button', { name: 'Salvar cliente' }).click();
 
     await expect(page).toHaveURL(new RegExp(`/clients\\?.*q=${suffix}`));
@@ -224,12 +225,13 @@ test.describe.serial('homologação operacional v1', () => {
     await expect(page).toHaveURL(new RegExp(`/clients\\?.*q=${suffix}`));
     await expect(page.locator('table')).toContainText(updatedName);
 
-    await page.getByRole('button', { name: `Desativar ${updatedName}` }).click();
-    const dialog = page.locator('[role="dialog"]');
+    await page.getByRole('button', { name: `Mais ações para ${updatedName}` }).click();
+    await page.getByRole('menuitem', { name: 'Desativar' }).click();
+    const dialog = page.getByRole('alertdialog');
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Desativar', exact: true }).click();
 
-    await page.getByRole('button', { name: 'Inativos', exact: true }).click();
+    await page.getByRole('button', { name: /^Inativos\b/ }).click();
     await expect(page.locator('table')).toContainText(updatedName);
   });
 });

@@ -453,6 +453,7 @@ export class ProductsListPage {
   );
 
   private syncingUrl = false;
+  private skipInitialWillEnter = true;
   private loadSubscription: Subscription | null = null;
 
   constructor() {
@@ -471,6 +472,10 @@ export class ProductsListPage {
   }
 
   ionViewWillEnter(): void {
+    if (this.skipInitialWillEnter) {
+      this.skipInitialWillEnter = false;
+      return;
+    }
     this.load({ refresh: true });
   }
 

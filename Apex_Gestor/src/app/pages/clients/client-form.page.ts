@@ -4,11 +4,8 @@ import {
   AbstractControl,
   FormArray,
   FormBuilder,
-  FormControl,
   FormGroup,
   ReactiveFormsModule,
-  ValidationErrors,
-  ValidatorFn,
   Validators
 } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -19,6 +16,14 @@ import { flattenApiErrorMessages, parseApiError } from '../../core/api-error';
 import { ApexApiService } from '../../core/apex-api.service';
 import { AuthService } from '../../core/auth.service';
 import { buildClientePayload } from '../../core/entity-payload';
+import {
+  AddressFormGroup,
+  cepValidator,
+  cpfCnpjValidator,
+  nonBlankValidator,
+  optionalEmailValidator,
+  secondaryAddressGroupValidator
+} from '../../core/form-validators';
 import { Cliente, Endereco } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { DialogService } from '../../core/ui/dialog.service';
@@ -34,96 +39,9 @@ import {
 } from '../../shared/ui';
 import {
   CLIENT_DISABLE_ROLES,
-  isMaskedPiiValue,
-  onlyDigits,
   readClientsReturnQueryParams,
   resolveClientUserScope
 } from './clients.constants';
-
-type AddressFormGroup = FormGroup<{
-  idEndereco: FormControl<number | null>;
-  cep: FormControl<string>;
-  uf: FormControl<string>;
-  estado: FormControl<string>;
-  cidade: FormControl<string>;
-  bairro: FormControl<string>;
-  logradouro: FormControl<string>;
-  numero: FormControl<string>;
-  complemento: FormControl<string>;
-}>;
-
-function nonBlankValidator(): ValidatorFn {
-  return (control: AbstractControl): ValidationErrors | null => {
-    const val = String(control.value ?? '').trim();
-    return val.length > 0 ? null : { required: true };
-  };
-}
-
-function cpfCnpjValidator(getDocType: () => number): ValidatorFn {
-  return (control: AbstractControl): ValidationErrors | null => {
-    const raw = String(control.value ?? '').trim();
-    if (!raw || isMaskedPiiValue(raw)) {
-      return null;
-    }
-    const digits = onlyDigits(raw);
-    const docType = getDocType();
-    if (docType === 2) {
-      return digits.length === 14 ? null : { invalidDocument: 'Informe um CNPJ válido com 14 dígitos.' };
-    }
-    return digits.length === 11 ? null : { invalidDocument: 'Informe um CPF válido com 11 dígitos.' };
-  };
-}
-
-function cepValidator(required: boolean): ValidatorFn {
-  return (control: AbstractControl): ValidationErrors | null => {
-    const raw = String(control.value ?? '').trim();
-    if (!raw) {
-      return required ? { required: true } : null;
-    }
-    if (isMaskedPiiValue(raw)) {
-      return null;
-    }
-    const digits = onlyDigits(raw);
-    return digits.length === 8 ? null : { invalidCep: 'Informe um CEP com 8 dígitos.' };
-  };
-}
-
-function secondaryAddressGroupValidator(): ValidatorFn {
-  return (group: AbstractControl): ValidationErrors | null => {
-    if (!(group instanceof FormGroup)) {
-      return null;
-    }
-    const cepCtrl = group.get('cep');
-    const cepVal = String(cepCtrl?.value ?? '').trim();
-    if (cepVal) {
-      return null;
-    }
-    const otherKeys = ['uf', 'estado', 'cidade', 'bairro', 'logradouro', 'numero', 'complemento'];
-    const hasOtherContent = otherKeys.some((key) => String(group.get(key)?.value ?? '').trim().length > 0);
-    if (!hasOtherContent) {
-      if (cepCtrl?.errors?.['requiredForAddress']) {
-        const next = { ...cepCtrl.errors };
-        delete next['requiredForAddress'];
-        cepCtrl.setErrors(Object.keys(next).length > 0 ? next : null);
-      }
-      return null;
-    }
-    cepCtrl?.setErrors({ ...(cepCtrl.errors ?? {}), requiredForAddress: 'Informe o CEP deste endereço.' });
-    return { addressRequiresCep: true };
-  };
-}
-
-function optionalEmailValidator(): ValidatorFn {
-  return (control: AbstractControl): ValidationErrors | null => {
-    const raw = String(control.value ?? '').trim();
-    if (!raw || isMaskedPiiValue(raw)) {
-      return null;
-    }
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)
-      ? null
-      : { invalidEmail: 'Informe um e-mail válido.' };
-  };
-}
 
 @Component({
   selector: 'app-client-form',

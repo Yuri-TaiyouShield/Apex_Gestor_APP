@@ -398,6 +398,7 @@ export class SuppliersListPage {
 
   private activeLoadSub: Subscription | null = null;
   private syncingUrl = false;
+  private skipInitialWillEnter = true;
 
   constructor() {
     this.hydrateInitialState();
@@ -415,6 +416,14 @@ export class SuppliersListPage {
     }
     this.load({ refresh: true });
     this.destroyRef.onDestroy(() => this.activeLoadSub?.unsubscribe());
+  }
+
+  ionViewWillEnter(): void {
+    if (this.skipInitialWillEnter) {
+      this.skipInitialWillEnter = false;
+      return;
+    }
+    this.load({ refresh: true });
   }
 
   load(options: { refresh?: boolean } = {}): void {

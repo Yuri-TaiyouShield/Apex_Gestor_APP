@@ -441,6 +441,7 @@ export class ExpensesListPage {
   );
 
   private syncingUrl = false;
+  private skipInitialWillEnter = true;
   private loadSubscription: Subscription | null = null;
 
   constructor() {
@@ -459,6 +460,10 @@ export class ExpensesListPage {
   }
 
   ionViewWillEnter(): void {
+    if (this.skipInitialWillEnter) {
+      this.skipInitialWillEnter = false;
+      return;
+    }
     this.load({ refresh: true });
   }
 

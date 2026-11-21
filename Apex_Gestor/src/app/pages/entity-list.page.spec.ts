@@ -140,9 +140,26 @@ describe('EntityListPage (Tier B)', () => {
     ];
     const contador = createPage('expenseTypes', ['ROLE_CONTADOR'], expenseTypes);
     expect(apiSpy.list).toHaveBeenCalledWith('/api/despesas/tipos?somenteAtivos=false', { refresh: true });
+    expect(apiSpy.list).toHaveBeenCalledTimes(1);
+    contador.component.ionViewWillEnter();
+    expect(apiSpy.list).toHaveBeenCalledTimes(1);
+    contador.component.ionViewWillEnter();
+    expect(apiSpy.list).toHaveBeenCalledTimes(2);
     expect(contador.component.canCreate()).toBeTrue();
     expect(contador.component.canEditRow(expenseTypes[0])).toBeFalse();
     expect(contador.component.canEditRow(expenseTypes[1])).toBeTrue();
+
+    TestBed.resetTestingModule();
+    const productGroups = [
+      { idGrupoProduto: 1, nome: 'Grupo Global', status: 1, empresaId: null },
+      { idGrupoProduto: 2, nome: 'Grupo Unidade', status: 1, empresaId: 1 }
+    ];
+    const pgView = createPage('productGroups', ['ROLE_DONO'], productGroups);
+    expect(pgView.component.isGlobalRow(productGroups[0])).toBeTrue();
+    expect(pgView.component.canEditRow(productGroups[0])).toBeFalse();
+    expect(pgView.component.canDisableRow(productGroups[0])).toBeFalse();
+    expect(pgView.component.canEditRow(productGroups[1])).toBeTrue();
+    expect(pgView.component.canDisableRow(productGroups[1])).toBeTrue();
 
     TestBed.resetTestingModule();
     const auditor = createPage('expenseTypes', ['ROLE_AUDITOR'], expenseTypes);

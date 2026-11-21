@@ -44,7 +44,7 @@ import {
   entityListDefaults,
   entityRowLabel,
   entityStatusKey,
-  isGlobalExpenseType
+  isGlobalCatalogRow
 } from './entity-crud.constants';
 
 type Row = Record<string, unknown>;
@@ -369,12 +369,14 @@ export class EntityListPage {
   );
 
   private syncingUrl = false;
+  private skipInitialWillEnter = true;
   private loadSubscription: Subscription | null = null;
 
   constructor() {
     this.route.data.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((data) => {
       const nextKey = String(data['entity'] ?? 'categories');
       this.entityKey.set(nextKey);
+      this.skipInitialWillEnter = true;
       this.hydrateInitialState();
       this.load({ refresh: true });
     });
@@ -393,6 +395,10 @@ export class EntityListPage {
   }
 
   ionViewWillEnter(): void {
+    if (this.skipInitialWillEnter) {
+      this.skipInitialWillEnter = false;
+      return;
+    }
     this.load({ refresh: true });
   }
 
@@ -436,7 +442,7 @@ export class EntityListPage {
   }
 
   isGlobalRow(row: Row): boolean {
-    return isGlobalExpenseType(this.entityKey(), row);
+    return isGlobalCatalogRow(this.entityKey(), row);
   }
 
   isActive(row: Row): boolean {

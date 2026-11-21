@@ -234,9 +234,12 @@ export class AppComponent implements OnInit {
   }
 
   async onNavItemClick(): Promise<void> {
-    this.menuClosedByNavigation = true;
     this.clearTooltip();
     this.sidebar.collapseTransientMenus();
+    if (!this.sidebar.isDrawerMode()) {
+      return;
+    }
+    this.menuClosedByNavigation = true;
     await this.closeMenu();
   }
 

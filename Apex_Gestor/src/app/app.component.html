@@ -125,17 +125,17 @@
       <ion-header class="app-header">
         <ion-toolbar>
           <ion-buttons slot="start">
-            <ion-button
+            <button
+              type="button"
               class="sidebar-toggle-btn"
-              fill="clear"
               (click)="toggleSidebar()"
               [attr.aria-label]="toggleAriaLabel()"
               [attr.aria-expanded]="toggleAriaExpanded()"
               aria-controls="main-menu"
               [attr.title]="toggleAriaLabel() + ' (Ctrl+B)'"
             >
-              <ion-icon slot="icon-only" [name]="toggleIcon()" aria-hidden="true"></ion-icon>
-            </ion-button>
+              <ion-icon [name]="toggleIcon()" aria-hidden="true"></ion-icon>
+            </button>
           </ion-buttons>
           <ion-title>
             <span class="toolbar-title">

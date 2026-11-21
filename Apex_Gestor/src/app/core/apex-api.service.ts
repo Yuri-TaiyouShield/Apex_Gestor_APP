@@ -1204,7 +1204,10 @@ export class ApexApiService {
   }
 
   private endpointMatches(endpoint: string, invalidatedPath: string): boolean {
-    const normalize = (value: string) => (value.length > 1 && value.endsWith('/') ? value.slice(0, -1) : value);
+    const normalize = (value: string) => {
+      const base = (value.split('?')[0] ?? value).trim();
+      return base.length > 1 && base.endsWith('/') ? base.slice(0, -1) : base;
+    };
     const normalizedEndpoint = normalize(endpoint);
     const normalizedPath = normalize(invalidatedPath);
     return normalizedEndpoint === normalizedPath

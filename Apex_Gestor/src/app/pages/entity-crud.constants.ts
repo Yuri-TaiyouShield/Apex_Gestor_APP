@@ -95,8 +95,18 @@ export function entityRowLabel(row: Record<string, unknown>, fallbackId: unknown
   );
 }
 
+const GLOBAL_CATALOG_KEYS = new Set(['categories', 'productGroups', 'paymentMethods', 'expenseTypes']);
+
+export function isGlobalCatalogRow(key: string, row: Record<string, unknown>): boolean {
+  if (!GLOBAL_CATALOG_KEYS.has(key)) {
+    return false;
+  }
+  return Object.prototype.hasOwnProperty.call(row, 'empresaId')
+    && (row['empresaId'] === null || row['empresaId'] === undefined);
+}
+
 export function isGlobalExpenseType(key: string, row: Record<string, unknown>): boolean {
-  return key === 'expenseTypes' && (row['empresaId'] === null || row['empresaId'] === undefined);
+  return key === 'expenseTypes' && isGlobalCatalogRow(key, row);
 }
 
 export function canManageEntityRow(
@@ -104,7 +114,7 @@ export function canManageEntityRow(
   row: Record<string, unknown>,
   actorRoles: readonly ApexRole[]
 ): boolean {
-  if (isGlobalExpenseType(key, row)) {
+  if (isGlobalCatalogRow(key, row)) {
     return false;
   }
   if (key === 'profiles') {

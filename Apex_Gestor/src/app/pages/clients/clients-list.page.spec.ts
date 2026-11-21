@@ -240,4 +240,15 @@ describe('ClientsListPage', () => {
     expect(component.statusFilter()).toBe('active');
     expect(component.page()).toBe(1);
   });
+
+  it('recarrega listagem ao reentrar na rota via ionViewWillEnter sem duplicar carga inicial', () => {
+    const { component } = createListPage(['ROLE_DONO']);
+    expect(apiSpy.list).toHaveBeenCalledTimes(1);
+
+    component.ionViewWillEnter();
+    expect(apiSpy.list).toHaveBeenCalledTimes(1);
+
+    component.ionViewWillEnter();
+    expect(apiSpy.list).toHaveBeenCalledTimes(2);
+  });
 });

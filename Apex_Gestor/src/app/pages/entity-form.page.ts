@@ -37,7 +37,7 @@ import {
   entityListDefaults,
   entityRowLabel,
   entityStatusKey,
-  isGlobalExpenseType
+  isGlobalCatalogRow
 } from './entity-crud.constants';
 
 @Component({
@@ -167,12 +167,14 @@ import {
                   <label class="apex-field-label" for="status">Status</label>
                   <select id="status" class="apex-field-control" formControlName="status">
                     <option [ngValue]="1">Ativo</option>
-                    @if (isEdit()) {
+                    @if (canEditStatusInForm() || (isEdit() && statusControlValue() === 0)) {
                       <option [ngValue]="0">Inativo</option>
                     }
                   </select>
                   @if (!isEdit()) {
                     <small class="apex-field-hint">Novos registros iniciam ativos.</small>
+                  } @else if (!canEditStatusInForm()) {
+                    <small class="apex-field-hint">Inativação disponível diretamente na listagem ou página de detalhes.</small>
                   }
                 </div>
               }
@@ -208,6 +210,9 @@ export class EntityFormPage {
   readonly entityKey = signal('categories');
   readonly recordId = signal<number | null>(null);
   readonly isEdit = computed(() => this.recordId() !== null);
+  readonly canEditStatusInForm = computed(
+    () => this.isEdit() && (this.entityKey() === 'expenseTypes' || this.entityKey() === 'profiles')
+  );
   readonly config = computed<EntityConfig>(
     () => ENTITY_CONFIGS[this.entityKey()] ?? ENTITY_CONFIGS['categories']
   );
@@ -476,11 +481,13 @@ export class EntityFormPage {
           this.form().patchValue(item);
 
           if (!canManageEntityRow(key, item, this.session.roles())) {
-            const reason = isGlobalExpenseType(key, item)
-              ? 'Tipos padrão do catálogo global não podem ser editados pela unidade.'
+            const reason = isGlobalCatalogRow(key, item)
+              ? 'Registros padrão do catálogo global não podem ser editados pela unidade.'
               : 'Somente proprietários ou SYSADMIN podem alterar perfis administrativos superiores.';
             this.lockedReason.set(reason);
             this.form().disable({ emitEvent: false });
+          } else if (!this.canEditStatusInForm()) {
+            this.form().get('status')?.disable({ emitEvent: false });
           }
 
           this.form().markAsPristine();
