@@ -75,4 +75,19 @@ describe('entity-payload', () => {
     );
     expect(formExpense['tipoDespesaId']).toBe(4);
   });
+
+  it('normaliza UF para 2 letras sem vazar nome do estado e ajusta CEP formatado longo', () => {
+    const payload = buildClientePayload({
+      nomeRazao: 'Empresa Teste',
+      enderecos: [
+        { cep: '70.070-100', uf: '', estado: 'Distrito Federal' },
+        { cep: '01001-000', uf: 'sp', estado: 'São Paulo' }
+      ]
+    });
+
+    expect(payload.enderecos?.[0].cep).toBe('70070100');
+    expect(payload.enderecos?.[0].uf).toBeUndefined();
+    expect(payload.enderecos?.[0].estado).toBe('Distrito Federal');
+    expect(payload.enderecos?.[1].uf).toBe('SP');
+  });
 });

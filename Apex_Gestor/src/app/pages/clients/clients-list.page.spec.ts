@@ -21,7 +21,7 @@ import {
   swapVerticalOutline,
   syncOutline
 } from 'ionicons/icons';
-import { of, throwError } from 'rxjs';
+import { BehaviorSubject, of, throwError } from 'rxjs';
 
 import { ApexApiService } from '../../core/apex-api.service';
 import { AuthService } from '../../core/auth.service';
@@ -71,6 +71,7 @@ describe('ClientsListPage', () => {
   function createListPage(roles: ApexRole[], queryParams: Record<string, string> = {}) {
     activeRoles = roles;
     sessionStorage.clear();
+    const queryParams$ = new BehaviorSubject<Record<string, string>>(queryParams);
 
     TestBed.configureTestingModule({
       imports: [ClientsListPage],
@@ -89,6 +90,7 @@ describe('ClientsListPage', () => {
         {
           provide: ActivatedRoute,
           useValue: {
+            queryParams: queryParams$.asObservable(),
             snapshot: {
               queryParams,
               paramMap: convertToParamMap({})
@@ -104,7 +106,8 @@ describe('ClientsListPage', () => {
       fixture,
       component: fixture.componentInstance,
       el: fixture.nativeElement as HTMLElement,
-      router: TestBed.inject(Router)
+      router: TestBed.inject(Router),
+      queryParams$
     };
   }
 
@@ -217,8 +220,8 @@ describe('ClientsListPage', () => {
     expect(component.loadErrorTraceId()).toBe('tr-1');
   });
 
-  it('hidrata filtros iniciais a partir de queryParams', () => {
-    const { component } = createListPage(['ROLE_DONO'], {
+  it('hidrata filtros iniciais a partir de queryParams e reage a navegacoes subsequentes', () => {
+    const { component, queryParams$ } = createListPage(['ROLE_DONO'], {
       q: 'João',
       status: 'inactive',
       uf: 'sp',
@@ -231,5 +234,10 @@ describe('ClientsListPage', () => {
     expect(component.ufFilter()).toBe('SP');
     expect(component.page()).toBe(2);
     expect(component.pageSize()).toBe(8);
+
+    queryParams$.next({ q: 'Aurora', status: 'active' });
+    expect(component.search()).toBe('Aurora');
+    expect(component.statusFilter()).toBe('active');
+    expect(component.page()).toBe(1);
   });
 });

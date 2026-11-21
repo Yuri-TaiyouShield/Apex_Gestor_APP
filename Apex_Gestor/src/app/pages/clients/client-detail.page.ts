@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { IonButton, IonCard, IonCardContent, IonContent, IonIcon } from '@ionic/angular/standalone';
 import { finalize } from 'rxjs';
@@ -368,6 +369,7 @@ export class ClientDetailPage {
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly client = signal<Cliente | null>(null);
   readonly loading = signal(false);
@@ -379,7 +381,7 @@ export class ClientDetailPage {
   readonly canDisable = computed(() => this.session.hasAnyRole(CLIENT_DISABLE_ROLES));
 
   readonly breadcrumbs = computed<ApexBreadcrumb[]>(() => [
-    { label: 'Início', link: '/dashboard' },
+    { label: 'Início', link: '/' },
     { label: 'Clientes', link: '/clients' },
     { label: this.client()?.nomeRazao || 'Detalhes' }
   ]);
@@ -444,7 +446,10 @@ export class ClientDetailPage {
       : this.api.reactivate<Cliente>(`/api/clientes/${id}/reativar`);
 
     request$
-      .pipe(finalize(() => this.mutating.set(false)))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.mutating.set(false))
+      )
       .subscribe({
         next: (updated) => {
           this.client.set({ ...item, ...updated, status: updated?.status ?? (active ? 0 : 1) });
@@ -462,7 +467,10 @@ export class ClientDetailPage {
     this.errorTraceId.set(undefined);
     this.api
       .getById<Cliente>('/api/clientes', id)
-      .pipe(finalize(() => this.loading.set(false)))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.loading.set(false))
+      )
       .subscribe({
         next: (loaded) => this.client.set(loaded),
         error: (err: unknown) => {

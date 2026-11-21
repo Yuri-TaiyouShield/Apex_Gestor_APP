@@ -7,7 +7,8 @@ import {
   inject,
   input,
   output,
-  signal
+  signal,
+  viewChild
 } from '@angular/core';
 import { IonButton, IonIcon } from '@ionic/angular/standalone';
 
@@ -87,6 +88,7 @@ export interface ApexExtraAction {
       @if (hasOverflowItems()) {
         <div class="menu-anchor">
           <ion-button
+            #menuTrigger
             size="small"
             fill="clear"
             type="button"
@@ -100,7 +102,17 @@ export interface ApexExtraAction {
           </ion-button>
 
           @if (menuOpen()) {
-            <div class="actions-menu" role="menu" [attr.aria-label]="'Ações de ' + recordLabel()">
+            <div
+              #menuEl
+              class="actions-menu"
+              role="menu"
+              tabindex="-1"
+              [attr.aria-label]="'Ações de ' + recordLabel()"
+              [style.top.px]="menuPosition()?.top ?? null"
+              [style.left.px]="menuPosition()?.left ?? null"
+              [class.is-fixed]="menuPosition() !== null"
+              (keydown)="onMenuKeydown($event)"
+            >
               @if (compactMenu() && showToggleAction() && !isLocked()) {
                 <button
                   type="button"
@@ -184,6 +196,12 @@ export interface ApexExtraAction {
       z-index: var(--apex-z-dropdown);
     }
 
+    .actions-menu.is-fixed {
+      position: fixed;
+      right: auto;
+      z-index: var(--apex-z-modal);
+    }
+
     .menu-item {
       align-items: center;
       background: transparent;
@@ -201,8 +219,11 @@ export interface ApexExtraAction {
       width: 100%;
     }
 
-    .menu-item:hover:not(:disabled) {
+    .menu-item:hover:not(:disabled),
+    .menu-item:focus-visible:not(:disabled) {
       background: var(--apex-primary-faint);
+      outline: 2px solid var(--apex-focus-ring);
+      outline-offset: -2px;
     }
 
     .menu-item.is-danger {
@@ -225,6 +246,8 @@ export interface ApexExtraAction {
 })
 export class ApexRecordActionsComponent {
   private readonly hostRef = inject(ElementRef);
+  private readonly menuTriggerRef = viewChild<ElementRef<HTMLElement>>('menuTrigger');
+  private readonly menuElRef = viewChild<ElementRef<HTMLElement>>('menuEl');
 
   readonly canView = input(true);
   readonly canEdit = input(true);
@@ -245,6 +268,7 @@ export class ApexRecordActionsComponent {
   readonly extraAction = output<string>();
 
   readonly menuOpen = signal(false);
+  readonly menuPosition = signal<{ top: number; left: number } | null>(null);
 
   readonly showToggleAction = computed(() =>
     this.isActive()
@@ -270,33 +294,120 @@ export class ApexRecordActionsComponent {
     }
     const target = event.target as Node | null;
     if (target && !(this.hostRef.nativeElement as HTMLElement).contains(target)) {
-      this.menuOpen.set(false);
+      this.closeMenu();
     }
   }
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
+    if (!this.menuOpen()) {
+      return;
+    }
+    const focusInsideMenu = Boolean(
+      this.menuElRef()?.nativeElement.contains(document.activeElement)
+    );
+    this.closeMenu(focusInsideMenu);
+  }
+
+  @HostListener('window:scroll')
+  @HostListener('window:resize')
+  onViewportMove(): void {
     if (this.menuOpen()) {
-      this.menuOpen.set(false);
+      this.closeMenu();
     }
   }
 
   toggleMenu(): void {
-    this.menuOpen.update((open) => !open);
+    if (this.menuOpen()) {
+      this.closeMenu();
+      return;
+    }
+
+    this.menuPosition.set(this.computeFixedPosition());
+    this.menuOpen.set(true);
+    queueMicrotask(() => {
+      const firstItem = this.menuElRef()?.nativeElement.querySelector(
+        '[role="menuitem"]:not(:disabled)'
+      ) as HTMLElement | null;
+      firstItem?.focus();
+    });
+  }
+
+  onMenuKeydown(event: KeyboardEvent): void {
+    const menuEl = this.menuElRef()?.nativeElement;
+    if (!menuEl) {
+      return;
+    }
+    const items = Array.from(
+      menuEl.querySelectorAll('[role="menuitem"]:not(:disabled)')
+    ) as HTMLElement[];
+    if (items.length === 0) {
+      return;
+    }
+    const currentIndex = items.indexOf(document.activeElement as HTMLElement);
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      items[(currentIndex + 1) % items.length].focus();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      items[(currentIndex - 1 + items.length) % items.length].focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      items[0].focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      items[items.length - 1].focus();
+    }
   }
 
   triggerToggleFromMenu(): void {
-    this.menuOpen.set(false);
+    this.closeMenu();
     this.toggledStatus.emit();
   }
 
   triggerDeleteFromMenu(): void {
-    this.menuOpen.set(false);
+    this.closeMenu();
     this.deleted.emit();
   }
 
   triggerExtraAction(id: string): void {
-    this.menuOpen.set(false);
+    this.closeMenu();
     this.extraAction.emit(id);
+  }
+
+  private closeMenu(restoreTriggerFocus = false): void {
+    this.menuOpen.set(false);
+    this.menuPosition.set(null);
+    if (restoreTriggerFocus) {
+      const triggerEl = this.menuTriggerRef()?.nativeElement as (HTMLElement & { setFocus?: () => Promise<void> }) | undefined;
+      if (triggerEl && typeof triggerEl.setFocus === 'function') {
+        void triggerEl.setFocus();
+      } else {
+        triggerEl?.focus();
+      }
+    }
+  }
+
+  private computeFixedPosition(): { top: number; left: number } | null {
+    const triggerEl = this.menuTriggerRef()?.nativeElement;
+    if (!triggerEl || typeof triggerEl.getBoundingClientRect !== 'function') {
+      return null;
+    }
+    const rect = triggerEl.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      return null;
+    }
+    const menuWidth = 184;
+    const approxMenuHeight = 112;
+    const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800;
+
+    const left = Math.max(8, Math.min(rect.right - menuWidth, viewportWidth - menuWidth - 8));
+    const openUpward = rect.bottom + approxMenuHeight > viewportHeight - 12 && rect.top > approxMenuHeight;
+    const top = openUpward
+      ? Math.max(8, rect.top - approxMenuHeight - 4)
+      : Math.min(viewportHeight - 48, rect.bottom + 4);
+
+    return { top, left };
   }
 }

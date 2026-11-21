@@ -41,6 +41,16 @@ public class FornecedorService {
     }
 
     public Fornecedor salvar(Fornecedor fornecedor, Long empresaId, Long filialId) {
+        return salvar(fornecedor, empresaId, filialId, false, null);
+    }
+
+    public Fornecedor salvarComEnderecoPermitido(Fornecedor fornecedor, Long empresaId, Long filialId,
+            Long ownedEnderecoIdSnapshot) {
+        return salvar(fornecedor, empresaId, filialId, true, ownedEnderecoIdSnapshot);
+    }
+
+    private Fornecedor salvar(Fornecedor fornecedor, Long empresaId, Long filialId,
+            boolean usarSnapshotOwnedEndereco, Long ownedEnderecoIdSnapshot) {
         Long empresaAtual = empresaId == null ? 1L : empresaId;
         Long filialAtual = filialId == null ? 1L : filialId;
         if (fornecedor.getRazaoSocial() == null || fornecedor.getRazaoSocial().isBlank()) {
@@ -72,16 +82,18 @@ public class FornecedorService {
                     .orElseThrow(() -> new EntityNotFoundException("Fornecedor nao encontrado no escopo da empresa/filial."));
             Endereco enderecoAtual = fornecedor.getEndereco();
             Long incomingEndId = enderecoAtual.getIdEndereco();
+            Long ownedEndId = usarSnapshotOwnedEndereco
+                    ? ownedEnderecoIdSnapshot
+                    : (existente.getEndereco() == null ? null : existente.getEndereco().getIdEndereco());
             if (incomingEndId != null) {
                 boolean pertenceAoTenant = enderecoRepository
                         .findByIdEnderecoAndEmpresaIdAndFilialId(incomingEndId, empresaAtual, filialAtual)
                         .isPresent();
-                Long ownedEndId = existente.getEndereco() == null ? null : existente.getEndereco().getIdEndereco();
                 if (!pertenceAoTenant || !incomingEndId.equals(ownedEndId)) {
                     throw new AccessDeniedException("Endereco informado nao pertence ao fornecedor ou ao escopo da empresa/filial.");
                 }
-            } else if (existente.getEndereco() != null && existente.getEndereco().getIdEndereco() != null) {
-                enderecoAtual.setIdEndereco(existente.getEndereco().getIdEndereco());
+            } else if (ownedEndId != null) {
+                enderecoAtual.setIdEndereco(ownedEndId);
             }
         }
         fornecedor.getEndereco().setEmpresaId(empresaAtual);

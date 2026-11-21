@@ -568,7 +568,18 @@ describe('Design System UI & Declarative SVG Charts', () => {
 
     const menuItems = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
     expect(menuItems.map((b) => b.textContent?.trim())).toEqual(['Reativar', 'Exportar LGPD']);
-    menuItems[0].click();
+
+    const menuEl = el.querySelector('.actions-menu') as HTMLElement;
+    menuItems[0].focus();
+    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement).toBe(menuItems[1]);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(el.querySelector('.actions-menu')).toBeNull();
+
+    moreBtn.click();
+    fixture.detectChanges();
+    (el.querySelector('[role="menuitem"]') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(events).toEqual(['toggle']);
 

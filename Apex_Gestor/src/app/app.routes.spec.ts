@@ -1,7 +1,11 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
 import { routes } from './app.routes';
+import { AuthService } from './core/auth.service';
+import { APEX_NAV_ITEMS } from './core/feature-menu.config';
 import { ClientDetailPage } from './pages/clients/client-detail.page';
 import { ClientFormPage } from './pages/clients/client-form.page';
 import { ClientsListPage } from './pages/clients/clients-list.page';
@@ -43,5 +47,22 @@ describe('app.routes (clients sub-routes)', () => {
     expect(listComp).toBe(ClientsListPage);
     expect(formComp).toBe(ClientFormPage);
     expect(detailComp).toBe(ClientDetailPage);
+  });
+
+  it('mantem ROLE_SUPERVISOR sincronizado entre Dashboard, menu Clientes CRM e AuthService', () => {
+    const dashboardRoute = routes.find((r) => r.path === '');
+    const clientMenuItem = APEX_NAV_ITEMS.find((item) => item.path === '/clients');
+    const dashboardMenuItem = APEX_NAV_ITEMS.find((item) => item.path === '/');
+
+    expect(dashboardRoute?.data?.['roles']).toContain('ROLE_SUPERVISOR');
+    expect(dashboardMenuItem?.allowedRoles).toContain('ROLE_SUPERVISOR');
+    expect(clientMenuItem?.allowedRoles).toContain('ROLE_SUPERVISOR');
+    expect(clientMenuItem?.allowedRoles).toContain('ROLE_CONTADOR');
+
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()]
+    });
+    const auth = TestBed.inject(AuthService);
+    expect(auth.personaFromRoles(['ROLE_SUPERVISOR'])).toBe('gerente');
   });
 });

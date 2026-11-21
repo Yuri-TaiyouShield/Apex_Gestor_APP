@@ -151,11 +151,40 @@ class ClienteFornecedorCrudHardeningTests {
         assertThat(db.getEnderecos().iterator().next().getCep()).isEqualTo("70070100");
         assertThat(db.getEnderecos().iterator().next().getLogradouro()).isEqualTo("Quadra Central");
 
+        // ROLE_SUPERVISOR nao possui CUSTOMER_DISABLE e nao pode desativar via PUT
+        Map<String, Object> supervisorDisablePut = new java.util.LinkedHashMap<>(supervisorPut);
+        supervisorDisablePut.put("status", 0);
+        mvc.perform(put("/api/clientes/{id}", cliente.getIdCliente())
+                        .header("Authorization", supervisorTok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(supervisorDisablePut)))
+                .andExpect(status().isForbidden());
+        assertThat(clienteRepository.findById(cliente.getIdCliente()).orElseThrow().getStatus()).isEqualTo(1);
+
         mvc.perform(put("/api/clientes/{id}", cliente.getIdCliente())
                         .header("Authorization", donoTok)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(supervisorPut)))
                 .andExpect(status().isBadRequest());
+
+        // DONO com CUSTOMER_DISABLE pode desativar via PUT preenchendo metadados de retencao
+        Map<String, Object> donoDisablePut = clientePayload(
+                "Joao da Silva Desativado",
+                docReal,
+                "61999998888",
+                "joao@apex.local",
+                "70070100",
+                enderecoId);
+        donoDisablePut.put("status", 0);
+        mvc.perform(put("/api/clientes/{id}", cliente.getIdCliente())
+                        .header("Authorization", donoTok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(donoDisablePut)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(0));
+        Cliente desativadoViaPut = clienteRepository.findById(cliente.getIdCliente()).orElseThrow();
+        assertThat(desativadoViaPut.getDeletedAt()).isNotNull();
+        assertThat(desativadoViaPut.getMotivoRetencao()).isNotBlank();
     }
 
     @Test
@@ -206,6 +235,16 @@ class ClienteFornecedorCrudHardeningTests {
                         .content(json.writeValueAsString(fornPayload)))
                 .andExpect(status().isForbidden());
         assertThat(enderecoRepository.findById(enderecoBFornecedor).orElseThrow().getCep()).isEqualTo("71000100");
+
+        // PUT de Cliente no mesmo tenant A tentando alterar idEndereco de outro cliente A2 e bloqueado (403)
+        Cliente clienteA2 = criarCliente(empresaA, 1L, "Cliente A2", doc11());
+        Long enderecoA2 = clienteA2.getEnderecos().iterator().next().getIdEndereco();
+        mvc.perform(put("/api/clientes/{id}", clienteA.getIdCliente())
+                        .header("Authorization", donoATok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(clientePayload("Cliente A", clienteA.getCpfCnpj(), "6133334444", "a@a.com", "88888000", enderecoA2))))
+                .andExpect(status().isForbidden());
+        assertThat(enderecoRepository.findById(enderecoA2).orElseThrow().getCep()).isEqualTo("70070100");
     }
 
     private Map<String, Object> clientePayload(

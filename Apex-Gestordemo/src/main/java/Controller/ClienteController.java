@@ -113,21 +113,38 @@ public class ClienteController {
                         throw new ResponseStatusException(HttpStatus.CONFLICT,
                                 "Cliente anonimizado nao pode ser alterado ou reativado.");
                     }
+                    boolean desativandoViaPut = requestBody.status() != null
+                            && requestBody.status() == 0
+                            && existente.getStatus() != 0;
+                    if (desativandoViaPut) {
+                        authorizationService.require(request, ApexPermission.CUSTOMER_DISABLE, "Clientes",
+                                "desativar cliente");
+                    }
                     String anterior = resumoCliente(existente);
+                    java.util.Set<Long> enderecosPermitidos = existente.getEnderecos() == null
+                            ? java.util.Set.of()
+                            : existente.getEnderecos().stream()
+                                    .map(Model.Endereco::getIdEndereco)
+                                    .filter(java.util.Objects::nonNull)
+                                    .collect(Collectors.toSet());
                     Cliente salvo = clienteService.salvar(
                             toEntity(requestBody, existente, fullAccess),
                             empresaId(request),
-                            filialId(request));
+                            filialId(request),
+                            privacyGuardService.currentUserLogin(request),
+                            enderecosPermitidos);
                     registrarConsentimentoCadastro(salvo, requestBody, request);
                     auditTrailService.registrarPrivacidade(
-                            "CLIENTE_ATUALIZADO",
+                            desativandoViaPut ? "CLIENTE_DESATIVADO" : "CLIENTE_ATUALIZADO",
                             "Cliente",
                             salvo.getIdCliente(),
                             "Clientes",
                             anterior,
                             resumoCliente(salvo),
                             request,
-                            "Atualizacao operacional de cliente.");
+                            desativandoViaPut
+                                    ? "Desativacao de cliente via atualizacao cadastral."
+                                    : "Atualizacao operacional de cliente.");
                     return ResponseEntity.ok(toResponse(salvo, fullAccess));
                 })
                 .orElse(ResponseEntity.notFound().build());

@@ -14,7 +14,8 @@ import { of, throwError } from 'rxjs';
 
 import { ApexApiService } from '../../core/apex-api.service';
 import { AuthService } from '../../core/auth.service';
-import { Cliente } from '../../core/models';
+import { ApexRole, Cliente } from '../../core/models';
+import { SessionService } from '../../core/session.service';
 import { DialogService } from '../../core/ui/dialog.service';
 import { ToastService } from '../../core/ui/toast.service';
 import { ClientFormPage } from './client-form.page';
@@ -24,8 +25,10 @@ describe('ClientFormPage', () => {
   let apiSpy: jasmine.SpyObj<ApexApiService>;
   let dialogSpy: jasmine.SpyObj<DialogService>;
   let toastSpy: jasmine.SpyObj<ToastService>;
+  let activeRoles: ApexRole[];
 
-  function setupForm(idParam?: string) {
+  function setupForm(idParam?: string, roles: ApexRole[] = ['ROLE_DONO']) {
+    activeRoles = roles;
     sessionStorage.clear();
     saveClientsListState(
       { q: 'Aurora', status: 'active', uf: 'DF', sortKey: 'nomeRazao', sortDir: 'asc', page: 3, pageSize: 20 },
@@ -40,6 +43,12 @@ describe('ClientFormPage', () => {
         { provide: DialogService, useValue: dialogSpy },
         { provide: ToastService, useValue: toastSpy },
         { provide: AuthService, useValue: { user: signal({ usuarioId: 7, login: 'gerente' }) } },
+        {
+          provide: SessionService,
+          useValue: {
+            hasAnyRole: (required?: readonly ApexRole[]) => !required || required.some((r) => activeRoles.includes(r))
+          }
+        },
         {
           provide: ActivatedRoute,
           useValue: {
@@ -160,12 +169,17 @@ describe('ClientFormPage', () => {
     expect(component.form.controls.nomeRazao.value).toBe('Erro Teste');
   });
 
-  it('carrega cliente em edicao preservando PII mascarada, preserva pagina de origem e confirma cancelamento sujo', async () => {
-    const { component, el, router } = setupForm('12');
+  it('bloqueia campos pessoais e status em edicao mascarada de supervisor e exige CEP ao preencher endereco extra', async () => {
+    const { component, el, router } = setupForm('12', ['ROLE_SUPERVISOR']);
     const navSpy = spyOn(router, 'navigate').and.resolveTo(true);
 
     expect(apiSpy.getById).toHaveBeenCalledWith('/api/clientes', 12);
-    expect(el.textContent).toContain('Dados pessoais mascarados');
+    expect(el.textContent).toContain('Campos pessoais e endereços protegidos');
+    expect(component.form.controls.cpfCnpj.disabled).toBeTrue();
+    expect(component.form.controls.telefone.disabled).toBeTrue();
+    expect(component.enderecosArray.disabled).toBeTrue();
+    expect(component.form.controls.status.disabled).toBeTrue();
+    expect(el.querySelector('.add-address-row')).toBeNull();
 
     component.form.patchValue({ situacaoFiscal: 'Simples Nacional' });
     component.form.markAsDirty();
@@ -179,6 +193,20 @@ describe('ClientFormPage', () => {
     expect(navSpy).toHaveBeenCalledWith(['/clients'], {
       queryParams: { q: 'Aurora', status: 'active', uf: 'DF', page: '3' }
     });
+
+    TestBed.resetTestingModule();
+    const createView = setupForm(undefined, ['ROLE_DONO']);
+    createView.component.form.patchValue({
+      tipoDocumento: 1,
+      nomeRazao: 'Teste Endereco Extra',
+      cpfCnpj: '12345678901',
+      telefone: '61999990000'
+    });
+    createView.component.enderecosArray.at(0).patchValue({ cep: '70070100' });
+    createView.component.addAddress({ cidade: 'Goiânia' });
+    createView.component.save(false);
+    expect(apiSpy.create).not.toHaveBeenCalled();
+    expect(createView.component.enderecosArray.at(1).controls.cep.errors?.['requiredForAddress']).toBeDefined();
   });
 
   it('bloqueia edicao quando cliente esta anonimizado conforme LGPD', () => {

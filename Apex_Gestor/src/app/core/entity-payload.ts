@@ -30,19 +30,48 @@ export function resolveStatusValue(raw: unknown, fallback = 1): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+export function normalizeUf(rawUf: unknown, fallbackEstado?: unknown): string | undefined {
+  const candidates = [rawUf, fallbackEstado];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string') {
+      continue;
+    }
+    const trimmed = candidate.trim().toUpperCase();
+    if (/^[A-Z]{2}$/.test(trimmed)) {
+      return trimmed;
+    }
+  }
+  return undefined;
+}
+
+export function normalizeCep(raw: unknown): string {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) {
+    return '';
+  }
+  if (trimmed.includes('***')) {
+    return trimmed;
+  }
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length === 8 && trimmed.length > 9) {
+    return digits;
+  }
+  return trimmed;
+}
+
 export function normalizeEnderecoPayload(
   raw: Partial<Endereco> & EntityRow,
   options: PayloadBuildOptions = {}
 ): Endereco {
   const normalized: Endereco = {
-    cep: String(raw['cep'] ?? '').trim(),
+    cep: normalizeCep(raw['cep']),
     logradouro: cleanOptionalText(raw['logradouro']),
     numero: cleanOptionalText(raw['numero']),
     complemento: cleanOptionalText(raw['complemento']),
     bairro: cleanOptionalText(raw['bairro']),
     cidade: cleanOptionalText(raw['cidade']),
-    estado: cleanOptionalText(raw['estado'] ?? raw['uf']),
-    uf: cleanOptionalText(raw['uf'] ?? raw['estado'])
+    estado: cleanOptionalText(raw['estado']),
+    uf: normalizeUf(raw['uf'], raw['estado'])
   };
 
   if (options.isEdit) {

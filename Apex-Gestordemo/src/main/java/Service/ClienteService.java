@@ -45,6 +45,15 @@ public class ClienteService {
     }
 
     public Cliente salvar(Cliente cliente, Long empresaId, Long filialId) {
+        return salvar(cliente, empresaId, filialId, "sistema");
+    }
+
+    public Cliente salvar(Cliente cliente, Long empresaId, Long filialId, String actorLogin) {
+        return salvar(cliente, empresaId, filialId, actorLogin, null);
+    }
+
+    public Cliente salvar(Cliente cliente, Long empresaId, Long filialId, String actorLogin,
+            Set<Long> enderecosPermitidosSnapshot) {
         Long empresaAtual = empresaId == null ? 1L : empresaId;
         Long filialAtual = filialId == null ? 1L : filialId;
         if (cliente.getNomeRazao() == null || cliente.getNomeRazao().isBlank()) {
@@ -70,12 +79,17 @@ public class ClienteService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cliente anonimizado nao pode ser salvo.");
         }
 
-        Set<Long> enderecosPermitidos = existente == null || existente.getEnderecos() == null
-                ? Set.of()
-                : existente.getEnderecos().stream()
-                        .map(Endereco::getIdEndereco)
-                        .filter(java.util.Objects::nonNull)
-                        .collect(Collectors.toSet());
+        Set<Long> enderecosPermitidos;
+        if (enderecosPermitidosSnapshot != null) {
+            enderecosPermitidos = enderecosPermitidosSnapshot;
+        } else {
+            enderecosPermitidos = existente == null || existente.getEnderecos() == null
+                    ? Set.of()
+                    : existente.getEnderecos().stream()
+                            .map(Endereco::getIdEndereco)
+                            .filter(java.util.Objects::nonNull)
+                            .collect(Collectors.toSet());
+        }
 
         cliente.getEnderecos().forEach(endereco -> {
             if (endereco.getCep() == null || endereco.getCep().isBlank()) {
@@ -105,6 +119,8 @@ public class ClienteService {
             cliente.setDeletedAt(null);
             cliente.setDeletedBy(null);
             cliente.setMotivoRetencao(null);
+        } else if (existente != null && cliente.getStatus() == 0 && existente.getStatus() != 0) {
+            preencherMetadadosDesativacao(cliente, actorLogin);
         }
         if (cliente.getEmpresaId() == null) {
             cliente.setEmpresaId(empresaAtual);
@@ -151,11 +167,17 @@ public class ClienteService {
         if (cliente.getAnonimizadoEm() != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cliente anonimizado nao pode ser alterado ou desativado.");
         }
+        preencherMetadadosDesativacao(cliente, actorLogin);
+        return clienteRepository.save(cliente);
+    }
+
+    private void preencherMetadadosDesativacao(Cliente cliente, String actorLogin) {
         String ator = actorLogin == null || actorLogin.isBlank() ? "sistema" : actorLogin;
         cliente.setStatus(0);
-        cliente.setDeletedAt(LocalDateTime.now());
+        if (cliente.getDeletedAt() == null) {
+            cliente.setDeletedAt(LocalDateTime.now());
+        }
         cliente.setDeletedBy(ator);
         cliente.setMotivoRetencao("Registro mantido para historico operacional, financeiro e auditoria.");
-        return clienteRepository.save(cliente);
     }
 }

@@ -93,20 +93,33 @@ public class FornecedorController {
         boolean fullAccess = privacyGuardService.canViewSensitiveData(request);
         return fornecedorService.buscarPorId(id, empresaId(request), filialId(request))
                 .map(existente -> {
+                    boolean desativandoViaPut = requestBody.status() != null
+                            && requestBody.status() == 0
+                            && existente.getStatus() != 0;
+                    if (desativandoViaPut) {
+                        authorizationService.require(request, ApexPermission.SUPPLIER_DISABLE, "Fornecedores",
+                                "desativar fornecedor");
+                    }
                     String anterior = resumoFornecedor(existente);
-                    Fornecedor salvo = fornecedorService.salvar(
+                    Long ownedEnderecoId = existente.getEndereco() == null
+                            ? null
+                            : existente.getEndereco().getIdEndereco();
+                    Fornecedor salvo = fornecedorService.salvarComEnderecoPermitido(
                             toEntity(requestBody, existente, fullAccess),
                             empresaId(request),
-                            filialId(request));
+                            filialId(request),
+                            ownedEnderecoId);
                     auditTrailService.registrarPrivacidade(
-                            "FORNECEDOR_ATUALIZADO",
+                            desativandoViaPut ? "FORNECEDOR_DESATIVADO" : "FORNECEDOR_ATUALIZADO",
                             "Fornecedor",
                             salvo.getIdFornecedor(),
                             "Fornecedores",
                             anterior,
                             resumoFornecedor(salvo),
                             request,
-                            "Atualizacao operacional de fornecedor.");
+                            desativandoViaPut
+                                    ? "Desativacao de fornecedor via atualizacao cadastral."
+                                    : "Atualizacao operacional de fornecedor.");
                     return ResponseEntity.ok(toResponse(salvo, fullAccess));
                 })
                 .orElse(ResponseEntity.notFound().build());

@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { IonButton, IonCard, IonCardContent, IonContent, IonIcon } from '@ionic/angular/standalone';
-import { Subscription, catchError, finalize, of } from 'rxjs';
+import { Subscription, catchError, finalize, of, skip } from 'rxjs';
 
 import { parseApiError } from '../../core/api-error';
 import { ApexApiService } from '../../core/apex-api.service';
@@ -86,31 +87,31 @@ import {
         <section class="metric-grid" aria-label="Indicadores de clientes">
           <apex-kpi-card
             label="Total de clientes"
-            [value]="rows().length"
+            [value]="'' + rows().length"
             hint="cadastros na empresa"
             icon="people-outline"
-            tone="primary"
+            tone="blue"
             [loading]="loading()"
           />
           <apex-kpi-card
             label="Clientes ativos"
-            [value]="activeCount()"
+            [value]="'' + activeCount()"
             hint="em operação comercial"
             icon="checkmark-circle-outline"
-            tone="success"
+            tone="emerald"
             [loading]="loading()"
           />
           <apex-kpi-card
             label="Inativos"
-            [value]="inactiveCount()"
+            [value]="'' + inactiveCount()"
             hint="preservados para histórico"
             icon="ban-outline"
-            [tone]="inactiveCount() > 0 ? 'warning' : 'neutral'"
+            [tone]="inactiveCount() > 0 ? 'amber' : 'cyan'"
             [loading]="loading()"
           />
           <apex-kpi-card
             label="Resultado atual"
-            [value]="filteredRows().length"
+            [value]="'' + filteredRows().length"
             hint="conforme busca e filtros"
             icon="filter-outline"
             tone="cyan"
@@ -353,7 +354,7 @@ export class ClientsListPage {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly breadcrumbs: ApexBreadcrumb[] = [
-    { label: 'Início', link: '/dashboard' },
+    { label: 'Início', link: '/' },
     { label: 'Clientes' }
   ];
 
@@ -437,7 +438,12 @@ export class ClientsListPage {
       if (!term) {
         return true;
       }
-      const primaryAddress = row.enderecos?.[0];
+      const addressCandidates = (row.enderecos ?? []).flatMap((end) => [
+        end.cidade,
+        end.uf,
+        end.estado,
+        end.bairro
+      ]);
       const candidates = [
         row.idCliente,
         row.nomeRazao,
@@ -446,9 +452,7 @@ export class ClientsListPage {
         row.telefone,
         row.celular,
         row.email,
-        primaryAddress?.cidade,
-        primaryAddress?.uf,
-        primaryAddress?.estado
+        ...addressCandidates
       ];
       if (candidates.some((value) => String(value ?? '').toLowerCase().includes(term))) {
         return true;
@@ -498,9 +502,11 @@ export class ClientsListPage {
   );
 
   private activeLoadSub: Subscription | null = null;
+  private syncingUrl = false;
 
   constructor() {
     this.hydrateInitialState();
+    this.listenQueryParamChanges();
     this.load({ refresh: true });
     this.destroyRef.onDestroy(() => this.activeLoadSub?.unsubscribe());
   }
@@ -514,6 +520,7 @@ export class ClientsListPage {
     this.activeLoadSub = this.api
       .list<Cliente>('/api/clientes', { refresh: options.refresh })
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         catchError((err: unknown) => {
           const parsed = parseApiError(err, 'Não foi possível carregar os clientes da empresa.');
           this.loadErrorMessage.set(parsed.message);
@@ -524,6 +531,22 @@ export class ClientsListPage {
       )
       .subscribe((items) => {
         this.rows.set(Array.isArray(items) ? items : []);
+      });
+  }
+
+  private listenQueryParamChanges(): void {
+    if (!this.route.queryParams) {
+      return;
+    }
+    this.route.queryParams
+      .pipe(skip(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        if (this.syncingUrl) {
+          this.syncingUrl = false;
+          return;
+        }
+        this.applyQueryParamsRecord(params);
+        saveClientsListState(this.currentStateSnapshot(), this.userScope());
       });
   }
 
@@ -697,20 +720,7 @@ export class ClientsListPage {
     );
 
     if (hasQueryParams) {
-      this.search.set(typeof query['q'] === 'string' ? query['q'] : '');
-      const status = query['status'];
-      this.statusFilter.set(status === 'active' || status === 'inactive' ? status : 'all');
-      this.ufFilter.set(typeof query['uf'] === 'string' ? query['uf'].toUpperCase() : '');
-      if (typeof query['sort'] === 'string' && query['sort']) {
-        this.sortKey.set(query['sort']);
-      }
-      this.sortDir.set(query['dir'] === 'desc' ? 'desc' : 'asc');
-      const parsedPage = Number(query['page']);
-      this.page.set(Number.isFinite(parsedPage) && parsedPage > 0 ? Math.trunc(parsedPage) : 1);
-      const parsedSize = Number(query['size']);
-      if (Number.isFinite(parsedSize) && parsedSize > 0) {
-        this.pageSize.set(Math.trunc(parsedSize));
-      }
+      this.applyQueryParamsRecord(query);
       saveClientsListState(this.currentStateSnapshot(), this.userScope());
       return;
     }
@@ -742,6 +752,23 @@ export class ClientsListPage {
     }
   }
 
+  private applyQueryParamsRecord(query: Record<string, unknown>): void {
+    this.search.set(typeof query['q'] === 'string' ? query['q'] : '');
+    const status = query['status'];
+    this.statusFilter.set(status === 'active' || status === 'inactive' ? status : 'all');
+    this.ufFilter.set(typeof query['uf'] === 'string' ? query['uf'].toUpperCase() : '');
+    this.sortKey.set(
+      typeof query['sort'] === 'string' && query['sort'] ? query['sort'] : DEFAULT_CLIENTS_LIST_STATE.sortKey
+    );
+    this.sortDir.set(query['dir'] === 'desc' ? 'desc' : 'asc');
+    const parsedPage = Number(query['page']);
+    this.page.set(Number.isFinite(parsedPage) && parsedPage > 0 ? Math.trunc(parsedPage) : 1);
+    const parsedSize = Number(query['size']);
+    this.pageSize.set(
+      Number.isFinite(parsedSize) && parsedSize > 0 ? Math.trunc(parsedSize) : DEFAULT_CLIENTS_LIST_STATE.pageSize
+    );
+  }
+
   private currentStateSnapshot(): ClientsListState {
     return {
       q: this.search(),
@@ -761,10 +788,13 @@ export class ClientsListPage {
       return;
     }
     const queryParams = clientsStateToQueryParams(state);
+    this.syncingUrl = true;
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams,
       replaceUrl: true
+    }).finally(() => {
+      this.syncingUrl = false;
     });
   }
 }

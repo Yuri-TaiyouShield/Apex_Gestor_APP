@@ -105,7 +105,8 @@ export class AuthService {
       'ROLE_DESPACHANTE',
       'ROLE_AUDITOR',
       'ROLE_CONTADOR',
-      'ROLE_ADVOGADO'
+      'ROLE_ADVOGADO',
+      'ROLE_SUPERVISOR'
     ].includes(role))) {
       return 'gerente';
     }

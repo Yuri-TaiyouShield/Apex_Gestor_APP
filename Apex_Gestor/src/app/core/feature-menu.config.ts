@@ -37,9 +37,11 @@ const STAFF_ROLES: ApexRole[] = [
   'ROLE_GESTOR',
   'ROLE_AUDITOR',
   'ROLE_CONTADOR',
-  'ROLE_ADVOGADO'
+  'ROLE_ADVOGADO',
+  'ROLE_SUPERVISOR'
 ];
 const SALES_ROLES: ApexRole[] = ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_VENDEDOR', 'ROLE_CAIXA', 'ROLE_ADMIN', 'ROLE_GERENTE'];
+const CLIENT_MENU_ROLES: ApexRole[] = [...SALES_ROLES, 'ROLE_SUPERVISOR', 'ROLE_ADMINISTRACAO', 'ROLE_GESTOR', 'ROLE_AUDITOR', 'ROLE_CONTADOR'];
 const CASHIER_ROLES: ApexRole[] = ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_CAIXA', 'ROLE_ADMIN', 'ROLE_GERENTE'];
 const ADMIN_ACCESS_ROLES: ApexRole[] = ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO', 'ROLE_ADMIN_MASTER', 'ROLE_GERENTE'];
 const FINANCE_ROLES: ApexRole[] = ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_FINANCEIRO', 'ROLE_FINANCAS', 'ROLE_ADMIN', 'ROLE_GERENTE'];
@@ -67,7 +69,7 @@ export const APEX_NAV_ITEMS: ApexNavItem[] = [
   { label: 'Caixa', path: '/cashier', icon: 'cash-outline', audience: 'staff', group: 'principal', allowedRoles: CASHIER_ROLES },
   { label: 'Histórico de Vendas', path: '/sales-history', icon: 'receipt-outline', audience: 'staff', group: 'operacao', allowedRoles: SALES_ROLES },
   { label: 'Produtos / Estoque', path: '/products', icon: 'cube-outline', audience: 'staff', group: 'operacao', allowedRoles: SALES_ROLES },
-  { label: 'Clientes CRM', path: '/clients', icon: 'people-outline', audience: 'staff', group: 'operacao', allowedRoles: SALES_ROLES },
+  { label: 'Clientes CRM', path: '/clients', icon: 'people-outline', audience: 'staff', group: 'operacao', allowedRoles: CLIENT_MENU_ROLES },
   { label: 'Fornecedores', path: '/suppliers', icon: 'business-outline', audience: 'staff', group: 'operacao', allowedRoles: FINANCE_ROLES },
   { label: 'Compras / NF', path: '/invoice-entry', icon: 'document-text-outline', audience: 'staff', group: 'operacao', allowedRoles: FINANCE_ROLES },
   { label: 'Compliance Financeiro', path: '/finance', icon: 'shield-checkmark-outline', audience: 'staff', group: 'gestao', allowedRoles: FINANCE_COMPLIANCE_ROLES, requiredFeatures: ['FINANCIAL_CORE'] },

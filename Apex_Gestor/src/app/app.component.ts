@@ -1,7 +1,7 @@
 import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { Component, DestroyRef, ElementRef, HostListener, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, filter, map, of, startWith } from 'rxjs';
 import { IonApp, IonSplitPane, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonList, IonItem, IonIcon, IonLabel, IonMenuToggle, IonButtons, IonButton, IonRouterOutlet, MenuController } from '@ionic/angular/standalone';
 
@@ -129,6 +129,18 @@ export class AppComponent implements OnInit {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.clearTooltipTimer());
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(() => {
+        this.clearTooltip();
+        if (this.sidebar.isDrawerMode() && typeof this.menu.close === 'function') {
+          this.menuClosedByNavigation = true;
+          void this.closeMenu();
+        }
+      });
   }
 
   ngOnInit(): void {

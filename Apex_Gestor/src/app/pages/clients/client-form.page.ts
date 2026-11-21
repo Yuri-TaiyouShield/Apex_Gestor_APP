@@ -20,6 +20,7 @@ import { ApexApiService } from '../../core/apex-api.service';
 import { AuthService } from '../../core/auth.service';
 import { buildClientePayload } from '../../core/entity-payload';
 import { Cliente, Endereco } from '../../core/models';
+import { SessionService } from '../../core/session.service';
 import { DialogService } from '../../core/ui/dialog.service';
 import { ToastService } from '../../core/ui/toast.service';
 import {
@@ -32,6 +33,7 @@ import {
   ApexStatusBadgeComponent
 } from '../../shared/ui';
 import {
+  CLIENT_DISABLE_ROLES,
   isMaskedPiiValue,
   onlyDigits,
   readClientsReturnQueryParams,
@@ -60,10 +62,7 @@ function nonBlankValidator(): ValidatorFn {
 function cpfCnpjValidator(getDocType: () => number): ValidatorFn {
   return (control: AbstractControl): ValidationErrors | null => {
     const raw = String(control.value ?? '').trim();
-    if (!raw) {
-      return null;
-    }
-    if (isMaskedPiiValue(raw)) {
+    if (!raw || isMaskedPiiValue(raw)) {
       return null;
     }
     const digits = onlyDigits(raw);
@@ -86,6 +85,31 @@ function cepValidator(required: boolean): ValidatorFn {
     }
     const digits = onlyDigits(raw);
     return digits.length === 8 ? null : { invalidCep: 'Informe um CEP com 8 dígitos.' };
+  };
+}
+
+function secondaryAddressGroupValidator(): ValidatorFn {
+  return (group: AbstractControl): ValidationErrors | null => {
+    if (!(group instanceof FormGroup)) {
+      return null;
+    }
+    const cepCtrl = group.get('cep');
+    const cepVal = String(cepCtrl?.value ?? '').trim();
+    if (cepVal) {
+      return null;
+    }
+    const otherKeys = ['uf', 'estado', 'cidade', 'bairro', 'logradouro', 'numero', 'complemento'];
+    const hasOtherContent = otherKeys.some((key) => String(group.get(key)?.value ?? '').trim().length > 0);
+    if (!hasOtherContent) {
+      if (cepCtrl?.errors?.['requiredForAddress']) {
+        const next = { ...cepCtrl.errors };
+        delete next['requiredForAddress'];
+        cepCtrl.setErrors(Object.keys(next).length > 0 ? next : null);
+      }
+      return null;
+    }
+    cepCtrl?.setErrors({ ...(cepCtrl.errors ?? {}), requiredForAddress: 'Informe o CEP deste endereço.' });
+    return { addressRequiresCep: true };
   };
 }
 
@@ -153,8 +177,8 @@ function optionalEmailValidator(): ValidatorFn {
             <div class="lgpd-banner is-info" role="status">
               <ion-icon name="shield-checkmark-outline" aria-hidden="true"></ion-icon>
               <div>
-                <strong>Dados pessoais mascarados para seu perfil</strong>
-                <p>Valores mascarados serão preservados automaticamente no servidor se não forem substituídos.</p>
+                <strong>Campos pessoais e endereços protegidos para o seu perfil</strong>
+                <p>Dados pessoais e endereços ficam em modo somente leitura e serão preservados sem alteração ao salvar.</p>
               </div>
             </div>
           }
@@ -193,6 +217,7 @@ function optionalEmailValidator(): ValidatorFn {
                 <input
                   id="cpfCnpj"
                   type="text"
+                  maxlength="18"
                   class="field-control"
                   formControlName="cpfCnpj"
                   [placeholder]="docPlaceholder()"
@@ -210,6 +235,7 @@ function optionalEmailValidator(): ValidatorFn {
                 <input
                   id="nomeRazao"
                   type="text"
+                  maxlength="100"
                   class="field-control"
                   formControlName="nomeRazao"
                   placeholder="Ex.: Mercado Aurora Ltda ou João Silva"
@@ -225,6 +251,7 @@ function optionalEmailValidator(): ValidatorFn {
                 <input
                   id="nomeFantasia"
                   type="text"
+                  maxlength="100"
                   class="field-control"
                   formControlName="nomeFantasia"
                   placeholder="Opcional"
@@ -236,6 +263,7 @@ function optionalEmailValidator(): ValidatorFn {
                 <input
                   id="rgIe"
                   type="text"
+                  maxlength="20"
                   class="field-control"
                   formControlName="rgIe"
                   placeholder="Isento ou número do documento"
@@ -247,6 +275,7 @@ function optionalEmailValidator(): ValidatorFn {
                 <input
                   id="situacaoFiscal"
                   type="text"
+                  maxlength="60"
                   list="fiscal-options"
                   class="field-control"
                   formControlName="situacaoFiscal"
@@ -261,11 +290,18 @@ function optionalEmailValidator(): ValidatorFn {
               </div>
 
               <div class="field-group">
-                <label class="field-label" for="status">Status inicial / cadastral</label>
+                <label class="field-label" for="status">Status cadastral</label>
                 <select id="status" class="field-control" formControlName="status">
                   <option [ngValue]="1">Ativo</option>
-                  <option [ngValue]="0">Inativo</option>
+                  @if (canSelectInactiveStatus()) {
+                    <option [ngValue]="0">Inativo</option>
+                  }
                 </select>
+                @if (!isEdit()) {
+                  <small class="field-hint">Novos cadastros iniciam ativos na empresa.</small>
+                } @else if (!canDisable()) {
+                  <small class="field-hint">Somente perfis autorizados podem desativar o cadastro.</small>
+                }
               </div>
             </apex-form-section>
 
@@ -282,6 +318,7 @@ function optionalEmailValidator(): ValidatorFn {
                 <input
                   id="telefone"
                   type="tel"
+                  maxlength="15"
                   class="field-control"
                   formControlName="telefone"
                   placeholder="(61) 3333-0000"
@@ -297,6 +334,7 @@ function optionalEmailValidator(): ValidatorFn {
                 <input
                   id="celular"
                   type="tel"
+                  maxlength="15"
                   class="field-control"
                   formControlName="celular"
                   placeholder="(61) 99999-0000"
@@ -308,6 +346,7 @@ function optionalEmailValidator(): ValidatorFn {
                 <input
                   id="email"
                   type="email"
+                  maxlength="120"
                   class="field-control"
                   formControlName="email"
                   placeholder="contato@empresa.com.br"
@@ -332,7 +371,7 @@ function optionalEmailValidator(): ValidatorFn {
                       <strong>
                         {{ $index === 0 ? 'Endereço principal' : 'Endereço adicional #' + ($index + 1) }}
                       </strong>
-                      @if ($index > 0) {
+                      @if ($index > 0 && !dadosMascarados() && !anonimizado()) {
                         <ion-button
                           size="small"
                           fill="clear"
@@ -354,6 +393,7 @@ function optionalEmailValidator(): ValidatorFn {
                         <input
                           [id]="'cep-' + $index"
                           type="text"
+                          maxlength="9"
                           class="field-control"
                           formControlName="cep"
                           placeholder="70000-000"
@@ -369,6 +409,7 @@ function optionalEmailValidator(): ValidatorFn {
                         <input
                           [id]="'logradouro-' + $index"
                           type="text"
+                          maxlength="100"
                           class="field-control"
                           formControlName="logradouro"
                           placeholder="Av. Central, Quadra, Rua..."
@@ -380,6 +421,7 @@ function optionalEmailValidator(): ValidatorFn {
                         <input
                           [id]="'numero-' + $index"
                           type="text"
+                          maxlength="10"
                           class="field-control"
                           formControlName="numero"
                           placeholder="S/N"
@@ -391,6 +433,7 @@ function optionalEmailValidator(): ValidatorFn {
                         <input
                           [id]="'complemento-' + $index"
                           type="text"
+                          maxlength="100"
                           class="field-control"
                           formControlName="complemento"
                           placeholder="Sala, Bloco..."
@@ -402,6 +445,7 @@ function optionalEmailValidator(): ValidatorFn {
                         <input
                           [id]="'bairro-' + $index"
                           type="text"
+                          maxlength="100"
                           class="field-control"
                           formControlName="bairro"
                           placeholder="Bairro"
@@ -413,6 +457,7 @@ function optionalEmailValidator(): ValidatorFn {
                         <input
                           [id]="'cidade-' + $index"
                           type="text"
+                          maxlength="45"
                           class="field-control"
                           formControlName="cidade"
                           placeholder="Cidade"
@@ -436,6 +481,7 @@ function optionalEmailValidator(): ValidatorFn {
                         <input
                           [id]="'estado-' + $index"
                           type="text"
+                          maxlength="45"
                           class="field-control"
                           formControlName="estado"
                           placeholder="Distrito Federal"
@@ -445,12 +491,14 @@ function optionalEmailValidator(): ValidatorFn {
                   </div>
                 }
 
-                <div class="add-address-row">
-                  <ion-button fill="outline" size="small" type="button" (click)="addAddress()">
-                    <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
-                    Adicionar endereço
-                  </ion-button>
-                </div>
+                @if (!dadosMascarados() && !anonimizado()) {
+                  <div class="add-address-row">
+                    <ion-button fill="outline" size="small" type="button" (click)="addAddress()">
+                      <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
+                      Adicionar endereço
+                    </ion-button>
+                  </div>
+                }
               </div>
             </apex-form-section>
 
@@ -465,6 +513,7 @@ function optionalEmailValidator(): ValidatorFn {
                 <textarea
                   id="observacoes"
                   rows="3"
+                  maxlength="500"
                   class="field-control field-textarea"
                   formControlName="observacoes"
                   placeholder="Observações internas sobre entrega, preferência de horário ou faturamento..."
@@ -568,6 +617,11 @@ function optionalEmailValidator(): ValidatorFn {
       width: 100%;
     }
 
+    .field-control:disabled {
+      cursor: not-allowed;
+      opacity: 0.65;
+    }
+
     .field-control:focus {
       border-color: var(--apex-brand-primary);
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--apex-brand-primary) 20%, transparent);
@@ -581,6 +635,11 @@ function optionalEmailValidator(): ValidatorFn {
     .field-textarea {
       min-height: 88px;
       resize: vertical;
+    }
+
+    .field-hint {
+      color: var(--apex-text-muted);
+      font-size: var(--apex-font-size-2xs);
     }
 
     .field-error {
@@ -656,6 +715,7 @@ export class ClientFormPage {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(ApexApiService);
   private readonly auth = inject(AuthService);
+  private readonly session = inject(SessionService, { optional: true });
   private readonly dialog = inject(DialogService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
@@ -671,11 +731,20 @@ export class ClientFormPage {
   readonly dadosMascarados = signal(false);
   readonly loadedClientName = signal('');
   readonly loadedDataCadastro = signal<string | undefined>(undefined);
+  readonly loadedStatus = signal<number>(1);
 
   readonly errorMessage = signal('');
   readonly errorDetails = signal<string[]>([]);
   readonly errorTraceId = signal<string | undefined>(undefined);
   readonly docType = signal<number>(1);
+
+  readonly canDisable = computed(() =>
+    this.session ? this.session.hasAnyRole(CLIENT_DISABLE_ROLES) : true
+  );
+
+  readonly canSelectInactiveStatus = computed(() =>
+    this.isEdit() && (this.canDisable() || this.loadedStatus() === 0)
+  );
 
   readonly form = this.fb.group({
     tipoDocumento: this.fb.nonNullable.control<number>(1, [Validators.required]),
@@ -704,7 +773,7 @@ export class ClientFormPage {
 
   readonly breadcrumbs = computed<ApexBreadcrumb[]>(() => {
     const base: ApexBreadcrumb[] = [
-      { label: 'Início', link: '/dashboard' },
+      { label: 'Início', link: '/' },
       { label: 'Clientes', link: '/clients' }
     ];
     if (this.isEdit()) {
@@ -754,15 +823,24 @@ export class ClientFormPage {
     if (Number.isFinite(parsedId) && parsedId > 0) {
       this.clientId.set(Math.trunc(parsedId));
       this.loadExisting(Math.trunc(parsedId));
+    } else {
+      this.form.controls.status.setValue(1, { emitEvent: false });
+      this.form.controls.status.disable({ emitEvent: false });
     }
   }
 
   addAddress(initial: Partial<Endereco> = {}): void {
+    if (this.dadosMascarados() || this.anonimizado()) {
+      return;
+    }
     const required = this.enderecosArray.length === 0;
     this.enderecosArray.push(this.createAddressGroup(initial, required));
   }
 
   removeAddress(index: number): void {
+    if (this.dadosMascarados() || this.anonimizado()) {
+      return;
+    }
     if (index <= 0 || index >= this.enderecosArray.length) {
       return;
     }
@@ -787,6 +865,9 @@ export class ClientFormPage {
     }
     if (errors['required']) {
       return 'Campo obrigatório.';
+    }
+    if (typeof errors['requiredForAddress'] === 'string') {
+      return errors['requiredForAddress'];
     }
     if (typeof errors['invalidDocument'] === 'string') {
       return errors['invalidDocument'];
@@ -838,7 +919,10 @@ export class ClientFormPage {
       : this.api.create<Cliente>('/api/clientes', payload);
 
     request$
-      .pipe(finalize(() => this.saving.set(false)))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.saving.set(false))
+      )
       .subscribe({
         next: (saved) => {
           this.form.markAsPristine();
@@ -894,11 +978,15 @@ export class ClientFormPage {
     this.errorMessage.set('');
     this.api
       .getById<Cliente>('/api/clientes', id)
-      .pipe(finalize(() => this.loadingRecord.set(false)))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.loadingRecord.set(false))
+      )
       .subscribe({
         next: (client) => {
           this.loadedClientName.set(client.nomeRazao ?? '');
           this.loadedDataCadastro.set(client.dataCadastro);
+          this.loadedStatus.set(client.status ?? 1);
           this.anonimizado.set(Boolean(client.anonimizado));
           this.dadosMascarados.set(Boolean(client.dadosMascarados));
           const resolvedType = Number(client.tipoDocumento ?? 1) || 1;
@@ -927,6 +1015,12 @@ export class ClientFormPage {
           if (client.anonimizado) {
             this.form.disable({ emitEvent: false });
           } else {
+            if (!this.canDisable() && (client.status ?? 1) !== 0) {
+              this.form.controls.status.disable({ emitEvent: false });
+            }
+            if (client.dadosMascarados) {
+              this.lockMaskedPiiControls();
+            }
             this.form.markAsPristine();
           }
         },
@@ -936,6 +1030,15 @@ export class ClientFormPage {
           this.errorTraceId.set(parsed.traceId);
         }
       });
+  }
+
+  private lockMaskedPiiControls(): void {
+    this.form.controls.tipoDocumento.disable({ emitEvent: false });
+    this.form.controls.cpfCnpj.disable({ emitEvent: false });
+    this.form.controls.telefone.disable({ emitEvent: false });
+    this.form.controls.celular.disable({ emitEvent: false });
+    this.form.controls.email.disable({ emitEvent: false });
+    this.enderecosArray.disable({ emitEvent: false });
   }
 
   private resetForNextEntry(): void {
@@ -957,6 +1060,7 @@ export class ClientFormPage {
       email: '',
       observacoes: ''
     });
+    this.form.controls.status.disable({ emitEvent: false });
     this.enderecosArray.clear();
     this.enderecosArray.push(this.createAddressGroup({}, true));
     this.form.markAsPristine();
@@ -988,17 +1092,20 @@ export class ClientFormPage {
   }
 
   private createAddressGroup(addr: Partial<Endereco>, isPrimary: boolean): AddressFormGroup {
-    return this.fb.group({
-      idEndereco: this.fb.control<number | null>(addr.idEndereco ?? null),
-      cep: this.fb.nonNullable.control(addr.cep ?? '', [cepValidator(isPrimary)]),
-      uf: this.fb.nonNullable.control(addr.uf ?? ''),
-      estado: this.fb.nonNullable.control(addr.estado ?? ''),
-      cidade: this.fb.nonNullable.control(addr.cidade ?? ''),
-      bairro: this.fb.nonNullable.control(addr.bairro ?? ''),
-      logradouro: this.fb.nonNullable.control(addr.logradouro ?? ''),
-      numero: this.fb.nonNullable.control(addr.numero ?? ''),
-      complemento: this.fb.nonNullable.control(addr.complemento ?? '')
-    });
+    return this.fb.group(
+      {
+        idEndereco: this.fb.control<number | null>(addr.idEndereco ?? null),
+        cep: this.fb.nonNullable.control(addr.cep ?? '', [cepValidator(isPrimary)]),
+        uf: this.fb.nonNullable.control(addr.uf ?? ''),
+        estado: this.fb.nonNullable.control(addr.estado ?? ''),
+        cidade: this.fb.nonNullable.control(addr.cidade ?? ''),
+        bairro: this.fb.nonNullable.control(addr.bairro ?? ''),
+        logradouro: this.fb.nonNullable.control(addr.logradouro ?? ''),
+        numero: this.fb.nonNullable.control(addr.numero ?? ''),
+        complemento: this.fb.nonNullable.control(addr.complemento ?? '')
+      },
+      isPrimary ? undefined : { validators: secondaryAddressGroupValidator() }
+    );
   }
 
   private userScope(): string | number | undefined {
