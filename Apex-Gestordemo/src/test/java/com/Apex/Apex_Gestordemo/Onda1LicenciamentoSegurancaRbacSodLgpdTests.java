@@ -1,6 +1,7 @@
 package com.Apex.Apex_Gestordemo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -236,9 +237,9 @@ class Onda1LicenciamentoSegurancaRbacSodLgpdTests {
         for (String maskedViewer : List.of(adminMaster, admin, gerente)) {
             mvc.perform(get("/api/auditoria").header("Authorization", maskedViewer))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$[0].usuarioLogin").value("op***o"))
-                    .andExpect(jsonPath("$[0].ip").value("192.168.*.*"))
-                    .andExpect(jsonPath("$[0].dispositivo").value("Protegido (PII)"));
+                    .andExpect(jsonPath("$[?(@.acao=='CLIENTE_CONSULTA')].usuarioLogin").value(hasItem("op***o")))
+                    .andExpect(jsonPath("$[?(@.acao=='CLIENTE_CONSULTA')].ip").value(hasItem("192.168.*.*")))
+                    .andExpect(jsonPath("$[?(@.acao=='CLIENTE_CONSULTA')].dispositivo").value(hasItem("Protegido (PII)")));
 
             mvc.perform(get("/api/privacy/admin/clientes/{id}/export", cliente.getIdCliente())
                             .param("justificativa", "Tentativa bloqueada de exportacao")
@@ -254,8 +255,8 @@ class Onda1LicenciamentoSegurancaRbacSodLgpdTests {
         // DONO visualiza auditoria completa sem mascaramento, mas apenas SYSADMIN altera plano via sync-plan
         mvc.perform(get("/api/auditoria").header("Authorization", dono))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].usuarioLogin").value("operador.sigiloso"))
-                .andExpect(jsonPath("$[0].ip").value("192.168.77.88"));
+                .andExpect(jsonPath("$[?(@.acao=='CLIENTE_CONSULTA')].usuarioLogin").value(hasItem("operador.sigiloso")))
+                .andExpect(jsonPath("$[?(@.acao=='CLIENTE_CONSULTA')].ip").value(hasItem("192.168.77.88")));
 
         mvc.perform(post("/api/licenses/entitlement/sync-plan")
                         .header("Authorization", dono)
