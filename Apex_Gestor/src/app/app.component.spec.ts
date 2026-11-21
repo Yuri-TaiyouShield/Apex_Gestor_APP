@@ -301,10 +301,15 @@ describe('AppComponent shell', () => {
   });
 
   it('aplica inert no conteúdo principal quando drawer mobile está aberto e fecha no Escape', () => {
+    fixture.componentInstance.sidebar.viewportTier.set('desktop');
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('ion-menu ion-header')).toBeNull();
+
     fixture.componentInstance.sidebar.viewportTier.set('mobile');
     fixture.detectChanges();
+    expect(host.querySelector('ion-menu ion-header [aria-label="Fechar menu"]')).not.toBeNull();
 
-    const host = fixture.nativeElement as HTMLElement;
     const mainContent = host.querySelector('#main-content') as HTMLElement;
     expect(mainContent.hasAttribute('inert')).toBeFalse();
 
