@@ -5,9 +5,14 @@ import {
   cardOutline,
   cartOutline,
   cashOutline,
+  chevronBackOutline,
+  chevronForwardOutline,
+  closeOutline,
   cubeOutline,
   documentTextOutline,
   layersOutline,
+  logOutOutline,
+  menuOutline,
   moonOutline,
   peopleOutline,
   personCircleOutline,
@@ -50,7 +55,7 @@ describe('AppComponent shell', () => {
     hasAll: jasmine.Spy<() => boolean>;
   };
   let sessionTimeout: { start: jasmine.Spy };
-  let menu: { close: jasmine.Spy };
+  let menu: { close: jasmine.Spy; toggle: jasmine.Spy };
   let routerMock: { events: Subject<NavigationEnd>; url: string; createUrlTree: jasmine.Spy; serializeUrl: jasmine.Spy; navigateByUrl: jasmine.Spy };
   let fixture: ComponentFixture<AppComponent>;
 
@@ -61,9 +66,14 @@ describe('AppComponent shell', () => {
       'card-outline': cardOutline,
       'cart-outline': cartOutline,
       'cash-outline': cashOutline,
+      'chevron-back-outline': chevronBackOutline,
+      'chevron-forward-outline': chevronForwardOutline,
+      'close-outline': closeOutline,
       'cube-outline': cubeOutline,
       'document-text-outline': documentTextOutline,
       'layers-outline': layersOutline,
+      'log-out-outline': logOutOutline,
+      'menu-outline': menuOutline,
       'moon-outline': moonOutline,
       'people-outline': peopleOutline,
       'person-circle-outline': personCircleOutline,
@@ -107,7 +117,10 @@ describe('AppComponent shell', () => {
       hasAll: jasmine.createSpy('hasAll').and.returnValue(true)
     };
     sessionTimeout = { start: jasmine.createSpy('start') };
-    menu = { close: jasmine.createSpy('close').and.resolveTo() };
+    menu = {
+      close: jasmine.createSpy('close').and.resolveTo(),
+      toggle: jasmine.createSpy('toggle').and.resolveTo(true)
+    };
 
     TestBed.configureTestingModule({
       imports: [AppComponent],
@@ -235,5 +248,108 @@ describe('AppComponent shell', () => {
 
     expect(fixture.componentInstance.theme.isDark()).toBe(!initialDark);
     expect(document.documentElement.getAttribute('data-theme')).toBe(initialDark ? 'premium-light' : 'dark-executive');
+  });
+
+  it('recolhe e expande a sidebar preservando rótulos acessíveis e estado aria-expanded', async () => {
+    fixture.componentInstance.sidebar.viewportTier.set('desktop');
+    fixture.componentInstance.sidebar.setDesktopCollapsed(false);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const toggleBtn = host.querySelector('.sidebar-toggle-btn') as HTMLElement;
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+
+    await fixture.componentInstance.toggleSidebar();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.sidebar.isCollapsed()).toBeTrue();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    const labels = Array.from(host.querySelectorAll('ion-menu ion-item ion-label'));
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels.every((el) => el.classList.contains('apex-sr-only'))).toBeTrue();
+  });
+
+  it('responde ao atalho Ctrl+B fora de inputs e ignora quando o foco está em campo editável', () => {
+    fixture.componentInstance.sidebar.viewportTier.set('desktop');
+    fixture.componentInstance.sidebar.setDesktopCollapsed(false);
+    fixture.detectChanges();
+
+    const inputEl = document.createElement('input');
+    const ignoredEvent = new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, cancelable: true });
+    Object.defineProperty(ignoredEvent, 'target', { value: inputEl });
+    fixture.componentInstance.handleGlobalKeydown(ignoredEvent);
+    expect(fixture.componentInstance.sidebar.isCollapsed()).toBeFalse();
+
+    const triggerEvent = new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, cancelable: true });
+    Object.defineProperty(triggerEvent, 'target', { value: document.body });
+    fixture.componentInstance.handleGlobalKeydown(triggerEvent);
+    expect(fixture.componentInstance.sidebar.isCollapsed()).toBeTrue();
+  });
+
+  it('permite expandir e recolher grupos de submenus na sidebar expandida', () => {
+    fixture.componentInstance.sidebar.viewportTier.set('desktop');
+    fixture.componentInstance.sidebar.setDesktopCollapsed(false);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.isGroupExpanded('gestao')).toBeTrue();
+    fixture.componentInstance.toggleNavGroup('gestao');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isGroupExpanded('gestao')).toBeFalse();
+
+    fixture.componentInstance.toggleNavGroup('gestao');
+    expect(fixture.componentInstance.isGroupExpanded('gestao')).toBeTrue();
+  });
+
+  it('aplica inert no conteúdo principal quando drawer mobile está aberto e fecha no Escape', () => {
+    fixture.componentInstance.sidebar.viewportTier.set('mobile');
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const mainContent = host.querySelector('#main-content') as HTMLElement;
+    expect(mainContent.hasAttribute('inert')).toBeFalse();
+
+    fixture.componentInstance.onMenuDidOpen();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.sidebar.mobileOpen()).toBeTrue();
+    expect(mainContent.hasAttribute('inert')).toBeTrue();
+
+    fixture.componentInstance.handleGlobalKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(menu.close).toHaveBeenCalledWith('main-menu');
+
+    fixture.componentInstance.onMenuDidClose();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.sidebar.mobileOpen()).toBeFalse();
+    expect(mainContent.hasAttribute('inert')).toBeFalse();
+  });
+
+  it('exibe e limpa tooltip flutuante acessível via teclado quando recolhida', () => {
+    fixture.componentInstance.sidebar.viewportTier.set('desktop');
+    fixture.componentInstance.sidebar.setDesktopCollapsed(true);
+    fixture.detectChanges();
+
+    const btn = document.createElement('button');
+    spyOn(btn, 'getBoundingClientRect').and.returnValue({
+      top: 100,
+      right: 76,
+      bottom: 138,
+      left: 0,
+      width: 76,
+      height: 38,
+      x: 0,
+      y: 100,
+      toJSON: () => ({})
+    });
+
+    fixture.componentInstance.showItemTooltip({ currentTarget: btn } as unknown as Event, 'Clientes CRM', 'Operação', true);
+    fixture.detectChanges();
+
+    const tooltip = (fixture.nativeElement as HTMLElement).querySelector('.sidebar-tooltip');
+    expect(tooltip).not.toBeNull();
+    expect(tooltip?.getAttribute('aria-hidden')).toBe('true');
+    expect(tooltip?.textContent).toContain('Clientes CRM');
+
+    fixture.componentInstance.clearTooltip();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.sidebar-tooltip')).toBeNull();
   });
 });

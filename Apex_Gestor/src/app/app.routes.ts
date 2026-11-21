@@ -129,8 +129,8 @@ export const routes: Routes = [
   {
     path: 'expenses',
     title: 'Despesas',
-    canActivate: [roleGuard],
-    data: { entity: 'expenses', roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_FINANCEIRO', 'ROLE_ADMIN', 'ROLE_GERENTE'] },
+    canActivate: [roleGuard, featureGuard],
+    data: { entity: 'expenses', roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_FINANCEIRO', 'ROLE_ADMIN', 'ROLE_GERENTE'], features: ['FINANCIAL_CORE'] },
     loadComponent: () => import('./pages/entity-list.page').then((m) => m.EntityListPage)
   },
   {
@@ -192,8 +192,8 @@ export const routes: Routes = [
   {
     path: 'expense-types',
     title: 'Tipos de Despesa',
-    canActivate: [roleGuard],
-    data: { entity: 'expenseTypes', roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_FINANCEIRO', 'ROLE_ADMIN', 'ROLE_GERENTE'] },
+    canActivate: [roleGuard, featureGuard],
+    data: { entity: 'expenseTypes', roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_FINANCEIRO', 'ROLE_CONTADOR', 'ROLE_ADMIN', 'ROLE_GERENTE'], features: ['FINANCIAL_CORE'] },
     loadComponent: () => import('./pages/entity-list.page').then((m) => m.EntityListPage)
   },
   {
