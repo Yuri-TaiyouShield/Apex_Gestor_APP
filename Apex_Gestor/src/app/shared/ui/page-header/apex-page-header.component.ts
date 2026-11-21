@@ -111,5 +111,5 @@ export class ApexPageHeaderComponent {
   readonly kicker = input('');
   readonly title = input.required<string>();
   readonly subtitle = input('');
-  readonly breadcrumbs = input<ApexBreadcrumb[]>([]);
+  readonly breadcrumbs = input<readonly ApexBreadcrumb[]>([]);
 }
