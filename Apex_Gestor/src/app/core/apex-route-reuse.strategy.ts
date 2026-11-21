@@ -28,9 +28,35 @@ export class ApexRouteReuseStrategy implements RouteReuseStrategy {
     if (future.routeConfig !== current.routeConfig) {
       return false;
     }
-    return future.data?.['entity'] === current.data?.['entity']
+    const sameIdentity = future.data?.['entity'] === current.data?.['entity']
       && future.data?.['mode'] === current.data?.['mode']
-      && future.params === current.params
-      && future.queryParams === current.queryParams;
+      && shallowEqualRecord(future.params, current.params);
+
+    if (!sameIdentity) {
+      return false;
+    }
+
+    if (future.data?.['reuseOnQueryParams'] === true) {
+      return true;
+    }
+
+    return shallowEqualRecord(future.queryParams, current.queryParams);
   }
+}
+
+function shallowEqualRecord(
+  left: Record<string, unknown> | undefined,
+  right: Record<string, unknown> | undefined
+): boolean {
+  if (left === right) {
+    return true;
+  }
+  const a = left ?? {};
+  const b = right ?? {};
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) {
+    return false;
+  }
+  return keysA.every((key) => Object.prototype.hasOwnProperty.call(b, key) && Object.is(a[key], b[key]));
 }

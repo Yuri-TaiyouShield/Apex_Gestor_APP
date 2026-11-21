@@ -129,6 +129,12 @@ export class ApexApiService {
     return request;
   }
 
+  getById<T>(endpoint: string, id: number | string): Observable<T> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() => this.http.get<T>(this.config.apiUrl(`${endpoint}/${id}`)))
+    );
+  }
+
   create<T>(endpoint: string, payload: Partial<T>): Observable<T> {
     return this.readiness.waitForApi().pipe(
       switchMap(() => this.http.post<T>(this.config.apiUrl(endpoint), payload)),
@@ -148,6 +154,10 @@ export class ApexApiService {
       switchMap(() => this.http.patch<T>(this.config.apiUrl(path), payload)),
       tap(() => this.invalidate(path))
     );
+  }
+
+  reactivate<T>(path: string, payload: object = {}): Observable<T> {
+    return this.patch<T>(path, payload);
   }
 
   products(): Observable<Produto[]> {

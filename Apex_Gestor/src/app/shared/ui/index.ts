@@ -18,3 +18,17 @@ export {
   type ApexChartSlice,
   type ApexChartTone
 } from './charts/chart.models';
+export { ApexSearchBarComponent } from './search-bar/apex-search-bar.component';
+export { ApexFilterBarComponent, type ApexFilterOption } from './filter-bar/apex-filter-bar.component';
+export {
+  ApexDataTableComponent,
+  type ApexTableActionContext,
+  type ApexTableCellContext,
+  type ApexTableColumn,
+  type ApexTableSortChange
+} from './data-table/apex-data-table.component';
+export { ApexPaginationComponent } from './pagination/apex-pagination.component';
+export { ApexRecordActionsComponent, type ApexExtraAction } from './record-actions/apex-record-actions.component';
+export { ApexFormSectionComponent } from './form-section/apex-form-section.component';
+export { ApexFormActionsComponent } from './form-actions/apex-form-actions.component';
+export { ApexErrorSummaryComponent } from './error-summary/apex-error-summary.component';

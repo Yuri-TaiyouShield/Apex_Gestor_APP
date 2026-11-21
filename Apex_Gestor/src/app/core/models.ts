@@ -54,6 +54,9 @@ export interface Fornecedor {
   filialId?: number;
   dataCadastro?: string;
   endereco?: Endereco;
+  anonimizado?: boolean;
+  lgpdStatus?: string;
+  dadosMascarados?: boolean;
 }
 
 export interface Produto {
@@ -110,6 +113,9 @@ export interface Cliente {
   dataCadastro?: string;
   status?: number;
   enderecos?: Endereco[];
+  anonimizado?: boolean;
+  lgpdStatus?: string;
+  dadosMascarados?: boolean;
 }
 
 export interface Endereco {
@@ -562,10 +568,12 @@ export interface EntityField {
 export interface EntityConfig {
   key: string;
   title: string;
+  singularTitle?: string;
   subtitle: string;
   endpoint: string;
   idKey: string;
   searchKeys: string[];
+  searchPlaceholder?: string;
   columns: Array<{
     key: string;
     label: string;
@@ -573,6 +581,7 @@ export interface EntityConfig {
   }>;
   fields: EntityField[];
   deactivatePath?: (id: number | string) => string;
+  reactivatePath?: (id: number | string) => string;
 }
 
 export interface LoginRequest {
