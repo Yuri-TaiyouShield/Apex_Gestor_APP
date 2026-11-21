@@ -1,11 +1,18 @@
 package Model;
 
 import jakarta.persistence.*;
-import lombok.Data;
+import java.util.Objects;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
 
 @Entity
 @Table(name = "endereco")
-@Data
+@Getter
+@Setter
+@ToString
+@NoArgsConstructor
 public class Endereco {
 
     @Id
@@ -32,4 +39,20 @@ public class Endereco {
     private Long empresaId;
     @Column(name = "filial_id")
     private Long filialId;
+
+    @Override
+    public final boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof Endereco other)) {
+            return false;
+        }
+        return idEndereco != null && Objects.equals(idEndereco, other.getIdEndereco());
+    }
+
+    @Override
+    public final int hashCode() {
+        return Endereco.class.hashCode();
+    }
 }
