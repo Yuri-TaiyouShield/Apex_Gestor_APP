@@ -641,6 +641,248 @@ tbody tr:hover {
   }
 }
 
+/* --- Padroes Compartilhados de Formularios e Detalhes CRUD --- */
+.apex-form-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.apex-field-group {
+  display: grid;
+  gap: 5px;
+}
+
+.apex-field-label {
+  color: var(--apex-text-secondary);
+  font-size: var(--apex-font-size-xs);
+  font-weight: 650;
+}
+
+.apex-field-req {
+  color: var(--apex-status-danger);
+}
+
+.apex-field-control {
+  background: var(--apex-bg-input);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-text-primary);
+  font-family: inherit;
+  font-size: var(--apex-font-size-sm);
+  min-height: var(--apex-control-height);
+  padding: 8px 12px;
+  transition: border-color var(--apex-duration-fast) var(--apex-ease), box-shadow var(--apex-duration-fast) var(--apex-ease);
+  width: 100%;
+}
+
+.apex-field-control:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.apex-field-control:focus {
+  border-color: var(--apex-brand-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--apex-brand-primary) 20%, transparent);
+  outline: none;
+}
+
+.apex-field-control.is-invalid {
+  border-color: var(--apex-status-danger);
+}
+
+.apex-field-textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.apex-field-hint {
+  color: var(--apex-text-muted);
+  font-size: var(--apex-font-size-2xs);
+}
+
+.apex-field-error {
+  color: var(--apex-status-danger);
+  font-size: var(--apex-font-size-xs);
+  font-weight: 600;
+}
+
+.apex-filter-control {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.apex-filter-label {
+  color: var(--apex-text-muted);
+  font-size: var(--apex-font-size-xs);
+  font-weight: 650;
+}
+
+.apex-filter-select {
+  background: var(--apex-bg-input);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-sm);
+  color: var(--apex-text-primary);
+  font-family: inherit;
+  font-size: var(--apex-font-size-xs);
+  min-height: 32px;
+  padding: 4px 10px;
+}
+
+.apex-filter-toggle {
+  align-items: center;
+  color: var(--apex-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: var(--apex-font-size-xs);
+  font-weight: 600;
+  gap: 6px;
+}
+
+.apex-detail-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.apex-section-head {
+  align-items: center;
+  border-bottom: 1px solid var(--apex-border-subtle);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding-bottom: 10px;
+}
+
+.apex-section-head h2 {
+  color: var(--apex-text-primary);
+  font-size: 1rem;
+  font-weight: 750;
+  margin: 0;
+}
+
+.apex-spec-grid {
+  display: grid;
+  gap: 12px 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+
+.apex-spec-grid .span-full {
+  grid-column: 1 / -1;
+}
+
+.apex-spec-grid dt {
+  color: var(--apex-text-muted);
+  font-size: var(--apex-font-size-xs);
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.apex-spec-grid dd {
+  color: var(--apex-text-primary);
+  font-size: var(--apex-font-size-sm);
+  font-weight: 600;
+  margin: 0;
+  word-break: break-word;
+}
+
+.apex-banner {
+  align-items: flex-start;
+  border-radius: var(--apex-radius-md);
+  display: flex;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.apex-banner ion-icon {
+  flex: 0 0 auto;
+  font-size: 1.3rem;
+  margin-top: 2px;
+}
+
+.apex-banner strong {
+  display: block;
+  font-size: var(--apex-font-size-sm);
+}
+
+.apex-banner p {
+  color: var(--apex-text-secondary);
+  font-size: var(--apex-font-size-xs);
+  margin: 2px 0 0;
+}
+
+.apex-banner.is-info {
+  background: var(--apex-status-info-bg);
+  border: 1px solid var(--apex-status-info-border);
+  color: var(--apex-status-info);
+}
+
+.apex-banner.is-warning {
+  background: var(--apex-status-warning-bg);
+  border: 1px solid var(--apex-status-warning-border);
+  color: var(--apex-status-warning);
+}
+
+.apex-address-grid {
+  display: grid;
+  gap: 12px 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.apex-address-grid .span-2 {
+  grid-column: span 2;
+}
+
+.apex-mono {
+  font-family: var(--apex-font-mono);
+}
+
+.apex-table-body {
+  display: grid;
+  gap: 14px;
+}
+
+.apex-cell-primary {
+  display: grid;
+  gap: 2px;
+}
+
+.apex-cell-primary strong {
+  color: var(--apex-text-primary);
+  font-weight: 700;
+}
+
+.apex-cell-primary small {
+  color: var(--apex-text-muted);
+  font-size: var(--apex-font-size-xs);
+}
+
+.apex-skeleton-card {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+}
+
+@media (max-width: 960px) {
+  .apex-detail-grid,
+  .apex-address-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .apex-detail-grid,
+  .apex-spec-grid,
+  .apex-address-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .apex-address-grid .span-2 {
+    grid-column: span 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

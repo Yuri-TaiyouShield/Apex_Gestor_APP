@@ -9,6 +9,18 @@ import { APEX_NAV_ITEMS } from './core/feature-menu.config';
 import { ClientDetailPage } from './pages/clients/client-detail.page';
 import { ClientFormPage } from './pages/clients/client-form.page';
 import { ClientsListPage } from './pages/clients/clients-list.page';
+import { ExpenseDetailPage } from './pages/expenses/expense-detail.page';
+import { ExpenseFormPage } from './pages/expenses/expense-form.page';
+import { ExpensesListPage } from './pages/expenses/expenses-list.page';
+import { ProductDetailPage } from './pages/products/product-detail.page';
+import { ProductFormPage } from './pages/products/product-form.page';
+import { ProductsListPage } from './pages/products/products-list.page';
+import { SupplierDetailPage } from './pages/suppliers/supplier-detail.page';
+import { SupplierFormPage } from './pages/suppliers/supplier-form.page';
+import { SuppliersListPage } from './pages/suppliers/suppliers-list.page';
+import { UserDetailPage } from './pages/users/user-detail.page';
+import { UserFormPage } from './pages/users/user-form.page';
+import { UsersListPage } from './pages/users/users-list.page';
 
 describe('app.routes (clients sub-routes)', () => {
   it('resolve /clients/new antes de /clients/:id e aplica guardas RBAC coerentes com o backend', () => {
@@ -64,5 +76,102 @@ describe('app.routes (clients sub-routes)', () => {
     });
     const auth = TestBed.inject(AuthService);
     expect(auth.personaFromRoles(['ROLE_SUPERVISOR'])).toBe('gerente');
+  });
+
+  it('resolve /suppliers/new antes de /suppliers/:id e aplica guardas RBAC de Fornecedores', async () => {
+    const listRoute = routes.find((r) => r.path === 'suppliers');
+    const newRoute = routes.find((r) => r.path === 'suppliers/new');
+    const editRoute = routes.find((r) => r.path === 'suppliers/:id/edit');
+    const detailRoute = routes.find((r) => r.path === 'suppliers/:id');
+    const supplierMenuItem = APEX_NAV_ITEMS.find((item) => item.path === '/suppliers');
+
+    expect(listRoute).toBeDefined();
+    expect(newRoute).toBeDefined();
+    expect(editRoute).toBeDefined();
+    expect(detailRoute).toBeDefined();
+    expect(routes.indexOf(newRoute!)).toBeLessThan(routes.indexOf(detailRoute!));
+    expect(listRoute?.data?.['reuseOnQueryParams']).toBeTrue();
+
+    expect(newRoute?.data?.['roles']).not.toContain('ROLE_FINANCEIRO');
+    expect(editRoute?.data?.['roles']).not.toContain('ROLE_CONTADOR');
+    expect(listRoute?.data?.['roles']).toContain('ROLE_CONTADOR');
+    expect(detailRoute?.data?.['roles']).toContain('ROLE_DESPACHANTE');
+    expect(supplierMenuItem?.allowedRoles).toContain('ROLE_CONTADOR');
+
+    expect(await listRoute?.loadComponent?.()).toBe(SuppliersListPage);
+    expect(await newRoute?.loadComponent?.()).toBe(SupplierFormPage);
+    expect(await detailRoute?.loadComponent?.()).toBe(SupplierDetailPage);
+  });
+
+  it('resolve /products/new antes de /products/:id e diferencia ROLE_CAIXA vs ROLE_SUPERVISOR vs ROLE_DONO', async () => {
+    const listRoute = routes.find((r) => r.path === 'products');
+    const newRoute = routes.find((r) => r.path === 'products/new');
+    const editRoute = routes.find((r) => r.path === 'products/:id/edit');
+    const detailRoute = routes.find((r) => r.path === 'products/:id');
+    const menuItem = APEX_NAV_ITEMS.find((item) => item.path === '/products');
+
+    expect(listRoute).toBeDefined();
+    expect(newRoute).toBeDefined();
+    expect(editRoute).toBeDefined();
+    expect(detailRoute).toBeDefined();
+    expect(routes.indexOf(newRoute!)).toBeLessThan(routes.indexOf(detailRoute!));
+    expect(listRoute?.data?.['reuseOnQueryParams']).toBeTrue();
+
+    expect(listRoute?.data?.['roles']).toContain('ROLE_CAIXA');
+    expect(newRoute?.data?.['roles']).not.toContain('ROLE_SUPERVISOR');
+    expect(editRoute?.data?.['roles']).toContain('ROLE_SUPERVISOR');
+    expect(menuItem?.allowedRoles).toContain('ROLE_ESTOQUISTA');
+
+    expect(await listRoute?.loadComponent?.()).toBe(ProductsListPage);
+    expect(await newRoute?.loadComponent?.()).toBe(ProductFormPage);
+    expect(await detailRoute?.loadComponent?.()).toBe(ProductDetailPage);
+  });
+
+  it('resolve /users/new antes de /users/:id e aplica segregacao USER_VIEW vs USER_MANAGE', async () => {
+    const listRoute = routes.find((r) => r.path === 'users');
+    const newRoute = routes.find((r) => r.path === 'users/new');
+    const editRoute = routes.find((r) => r.path === 'users/:id/edit');
+    const detailRoute = routes.find((r) => r.path === 'users/:id');
+    const menuItem = APEX_NAV_ITEMS.find((item) => item.path === '/users');
+
+    expect(listRoute).toBeDefined();
+    expect(newRoute).toBeDefined();
+    expect(editRoute).toBeDefined();
+    expect(detailRoute).toBeDefined();
+    expect(routes.indexOf(newRoute!)).toBeLessThan(routes.indexOf(detailRoute!));
+    expect(listRoute?.data?.['reuseOnQueryParams']).toBeTrue();
+
+    expect(listRoute?.data?.['roles']).toContain('ROLE_GERENTE');
+    expect(newRoute?.data?.['roles']).not.toContain('ROLE_GERENTE');
+    expect(editRoute?.data?.['roles']).toContain('ROLE_ADMIN_MASTER');
+    expect(menuItem?.allowedRoles).toContain('ROLE_GESTOR');
+
+    expect(await listRoute?.loadComponent?.()).toBe(UsersListPage);
+    expect(await newRoute?.loadComponent?.()).toBe(UserFormPage);
+    expect(await detailRoute?.loadComponent?.()).toBe(UserDetailPage);
+  });
+
+  it('resolve /expenses/new antes de /expenses/:id preservando featureGuard FINANCIAL_CORE e RBAC', async () => {
+    const listRoute = routes.find((r) => r.path === 'expenses');
+    const newRoute = routes.find((r) => r.path === 'expenses/new');
+    const editRoute = routes.find((r) => r.path === 'expenses/:id/edit');
+    const detailRoute = routes.find((r) => r.path === 'expenses/:id');
+
+    expect(listRoute).toBeDefined();
+    expect(newRoute).toBeDefined();
+    expect(editRoute).toBeDefined();
+    expect(detailRoute).toBeDefined();
+    expect(routes.indexOf(newRoute!)).toBeLessThan(routes.indexOf(detailRoute!));
+    expect(listRoute?.data?.['reuseOnQueryParams']).toBeTrue();
+    expect(listRoute?.data?.['features']).toEqual(['FINANCIAL_CORE']);
+    expect(newRoute?.data?.['features']).toEqual(['FINANCIAL_CORE']);
+
+    expect(listRoute?.data?.['roles']).toContain('ROLE_CONTADOR');
+    expect(newRoute?.data?.['roles']).not.toContain('ROLE_AUDITOR');
+    expect(editRoute?.data?.['roles']).toContain('ROLE_FINANCEIRO');
+
+    expect(await listRoute?.loadComponent?.()).toBe(ExpensesListPage);
+    expect(await newRoute?.loadComponent?.()).toBe(ExpenseFormPage);
+    expect(await detailRoute?.loadComponent?.()).toBe(ExpenseDetailPage);
   });
 });

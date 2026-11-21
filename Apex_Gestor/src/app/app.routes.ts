@@ -1,6 +1,14 @@
 import { Routes } from '@angular/router';
 
 import { featureGuard, requireAuthGuard, roleGuard } from './core/auth.guard';
+import { EXPENSE_MANAGE_ROLES, EXPENSE_VIEW_ROLES } from './pages/expenses/expenses.constants';
+import {
+  PRODUCT_CREATE_ROLES,
+  PRODUCT_EDIT_ROLES,
+  PRODUCT_VIEW_ROLES
+} from './pages/products/products.constants';
+import { SUPPLIER_VIEW_ROLES, SUPPLIER_WRITE_ROLES } from './pages/suppliers/suppliers.constants';
+import { USER_MANAGE_ROLES, USER_VIEW_ROLES } from './pages/users/users.constants';
 
 const STAFF_DASHBOARD_ROLES = [
   'ROLE_SYSADMIN',
@@ -75,8 +83,29 @@ export const routes: Routes = [
     path: 'products',
     title: 'Produtos',
     canActivate: [roleGuard],
-    data: { entity: 'products', roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_FINANCEIRO', 'ROLE_VENDEDOR', 'ROLE_CAIXA', 'ROLE_ADMIN', 'ROLE_GERENTE'] },
-    loadComponent: () => import('./pages/entity-list.page').then((m) => m.EntityListPage)
+    data: { entity: 'products', reuseOnQueryParams: true, roles: PRODUCT_VIEW_ROLES },
+    loadComponent: () => import('./pages/products/products-list.page').then((m) => m.ProductsListPage)
+  },
+  {
+    path: 'products/new',
+    title: 'Novo produto',
+    canActivate: [roleGuard],
+    data: { mode: 'create', roles: PRODUCT_CREATE_ROLES },
+    loadComponent: () => import('./pages/products/product-form.page').then((m) => m.ProductFormPage)
+  },
+  {
+    path: 'products/:id/edit',
+    title: 'Editar produto',
+    canActivate: [roleGuard],
+    data: { mode: 'edit', roles: PRODUCT_EDIT_ROLES },
+    loadComponent: () => import('./pages/products/product-form.page').then((m) => m.ProductFormPage)
+  },
+  {
+    path: 'products/:id',
+    title: 'Detalhes do produto',
+    canActivate: [roleGuard],
+    data: { mode: 'detail', roles: PRODUCT_VIEW_ROLES },
+    loadComponent: () => import('./pages/products/product-detail.page').then((m) => m.ProductDetailPage)
   },
   {
     path: 'clients',
@@ -123,15 +152,57 @@ export const routes: Routes = [
     path: 'suppliers',
     title: 'Fornecedores',
     canActivate: [roleGuard],
-    data: { entity: 'suppliers', roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_FINANCEIRO', 'ROLE_ADMIN', 'ROLE_GERENTE'] },
-    loadComponent: () => import('./pages/entity-list.page').then((m) => m.EntityListPage)
+    data: { entity: 'suppliers', reuseOnQueryParams: true, roles: SUPPLIER_VIEW_ROLES },
+    loadComponent: () => import('./pages/suppliers/suppliers-list.page').then((m) => m.SuppliersListPage)
+  },
+  {
+    path: 'suppliers/new',
+    title: 'Novo fornecedor',
+    canActivate: [roleGuard],
+    data: { mode: 'create', roles: SUPPLIER_WRITE_ROLES },
+    loadComponent: () => import('./pages/suppliers/supplier-form.page').then((m) => m.SupplierFormPage)
+  },
+  {
+    path: 'suppliers/:id/edit',
+    title: 'Editar fornecedor',
+    canActivate: [roleGuard],
+    data: { mode: 'edit', roles: SUPPLIER_WRITE_ROLES },
+    loadComponent: () => import('./pages/suppliers/supplier-form.page').then((m) => m.SupplierFormPage)
+  },
+  {
+    path: 'suppliers/:id',
+    title: 'Detalhes do fornecedor',
+    canActivate: [roleGuard],
+    data: { mode: 'detail', roles: SUPPLIER_VIEW_ROLES },
+    loadComponent: () => import('./pages/suppliers/supplier-detail.page').then((m) => m.SupplierDetailPage)
   },
   {
     path: 'users',
-    title: 'Funcionarios',
+    title: 'Funcionários e Usuários',
     canActivate: [roleGuard],
-    data: { entity: 'users', roles: ADMIN_MANAGEMENT_ROLES },
-    loadComponent: () => import('./pages/entity-list.page').then((m) => m.EntityListPage)
+    data: { entity: 'users', reuseOnQueryParams: true, roles: USER_VIEW_ROLES },
+    loadComponent: () => import('./pages/users/users-list.page').then((m) => m.UsersListPage)
+  },
+  {
+    path: 'users/new',
+    title: 'Novo funcionário',
+    canActivate: [roleGuard],
+    data: { mode: 'create', roles: USER_MANAGE_ROLES },
+    loadComponent: () => import('./pages/users/user-form.page').then((m) => m.UserFormPage)
+  },
+  {
+    path: 'users/:id/edit',
+    title: 'Editar funcionário',
+    canActivate: [roleGuard],
+    data: { mode: 'edit', roles: USER_MANAGE_ROLES },
+    loadComponent: () => import('./pages/users/user-form.page').then((m) => m.UserFormPage)
+  },
+  {
+    path: 'users/:id',
+    title: 'Detalhes do funcionário',
+    canActivate: [roleGuard],
+    data: { mode: 'detail', roles: USER_VIEW_ROLES },
+    loadComponent: () => import('./pages/users/user-detail.page').then((m) => m.UserDetailPage)
   },
   {
     path: 'pos',
@@ -165,8 +236,29 @@ export const routes: Routes = [
     path: 'expenses',
     title: 'Despesas',
     canActivate: [roleGuard, featureGuard],
-    data: { entity: 'expenses', roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_FINANCEIRO', 'ROLE_ADMIN', 'ROLE_GERENTE'], features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/entity-list.page').then((m) => m.EntityListPage)
+    data: { entity: 'expenses', reuseOnQueryParams: true, roles: EXPENSE_VIEW_ROLES, features: ['FINANCIAL_CORE'] },
+    loadComponent: () => import('./pages/expenses/expenses-list.page').then((m) => m.ExpensesListPage)
+  },
+  {
+    path: 'expenses/new',
+    title: 'Nova despesa',
+    canActivate: [roleGuard, featureGuard],
+    data: { mode: 'create', roles: EXPENSE_MANAGE_ROLES, features: ['FINANCIAL_CORE'] },
+    loadComponent: () => import('./pages/expenses/expense-form.page').then((m) => m.ExpenseFormPage)
+  },
+  {
+    path: 'expenses/:id/edit',
+    title: 'Editar despesa',
+    canActivate: [roleGuard, featureGuard],
+    data: { mode: 'edit', roles: EXPENSE_MANAGE_ROLES, features: ['FINANCIAL_CORE'] },
+    loadComponent: () => import('./pages/expenses/expense-form.page').then((m) => m.ExpenseFormPage)
+  },
+  {
+    path: 'expenses/:id',
+    title: 'Detalhes da despesa',
+    canActivate: [roleGuard, featureGuard],
+    data: { mode: 'detail', roles: EXPENSE_VIEW_ROLES, features: ['FINANCIAL_CORE'] },
+    loadComponent: () => import('./pages/expenses/expense-detail.page').then((m) => m.ExpenseDetailPage)
   },
   {
     path: 'finance',

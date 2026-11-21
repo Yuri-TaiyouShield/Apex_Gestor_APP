@@ -1,4 +1,4 @@
-import { Cliente, Endereco, EntityConfig } from './models';
+import { Categoria, Cliente, Despesa, Endereco, EntityConfig, Fornecedor, Perfil, Produto, TipoDespesa, Usuario } from './models';
 
 export type EntityRow = Record<string, unknown>;
 
@@ -228,6 +228,184 @@ export function formModelFromRow(config: Pick<EntityConfig, 'key'>, row: EntityR
     }
   }
   return clone;
+}
+
+export function buildFornecedorPayload(
+  model: Partial<Fornecedor> & EntityRow,
+  options: PayloadBuildOptions = {}
+): Partial<Fornecedor> {
+  const rawEnd = asRecord(model['endereco']) ?? {};
+  const rawCnpj = String(model['cnpj'] ?? '').trim();
+  const cnpj = rawCnpj.includes('***') ? rawCnpj : rawCnpj.replace(/\D/g, '') || rawCnpj;
+
+  const payload: Partial<Fornecedor> & EntityRow = {
+    razaoSocial: String(model['razaoSocial'] ?? '').trim(),
+    nomeFantasia: String(model['nomeFantasia'] ?? '').trim(),
+    cnpj,
+    inscricaoEstadual: cleanOptionalText(model['inscricaoEstadual']),
+    email: cleanOptionalText(model['email']),
+    telefone: String(model['telefone'] ?? '').trim(),
+    celular: cleanOptionalText(model['celular']),
+    situacaoFiscal: cleanOptionalText(model['situacaoFiscal']),
+    condicoesPagamento: cleanOptionalText(model['condicoesPagamento']),
+    dadosBancarios: cleanOptionalText(model['dadosBancarios']),
+    observacoes: cleanOptionalText(model['observacoes']),
+    status: resolveStatusValue(model['status'], 1),
+    endereco: normalizeEnderecoPayload(rawEnd, options)
+  };
+
+  if (options.isEdit) {
+    const idFornecedor = toOptionalPositiveInt(model['idFornecedor']);
+    if (idFornecedor !== undefined) {
+      payload['idFornecedor'] = idFornecedor;
+    }
+  }
+  return payload;
+}
+
+export function buildProdutoPayload(
+  model: Partial<Produto> & EntityRow,
+  options: PayloadBuildOptions = {}
+): Partial<Produto> & EntityRow {
+  const catId = toOptionalPositiveInt(
+    model['categoriaId'] ?? asRecord(model['categoria'])?.['idCategoria']
+  );
+  const fornId = toOptionalPositiveInt(
+    model['fornecedorId'] ?? asRecord(model['fornecedor'])?.['idFornecedor']
+  );
+
+  const rawDataAquisicao = cleanOptionalText(model['dataAquisicao']);
+  const dataAquisicao = rawDataAquisicao
+    ? rawDataAquisicao.includes('T')
+      ? rawDataAquisicao
+      : `${rawDataAquisicao}T00:00:00`
+    : undefined;
+
+  const payload: Partial<Produto> & EntityRow = {
+    descricao: String(model['descricao'] ?? '').trim(),
+    codigoBarras: cleanOptionalText(model['codigoBarras']),
+    codigoInterno: cleanOptionalText(model['codigoInterno']),
+    codigoOriginal: cleanOptionalText(model['codigoOriginal']),
+    marca: cleanOptionalText(model['marca']),
+    grupo: cleanOptionalText(model['grupo']),
+    subgrupo: cleanOptionalText(model['subgrupo']),
+    unidadeMedida: cleanOptionalText(model['unidadeMedida']),
+    embalagem: cleanOptionalText(model['embalagem']),
+    dataAquisicao,
+    localizacao: cleanOptionalText(model['localizacao']),
+    situacaoFiscal: cleanOptionalText(model['situacaoFiscal']),
+    ncm: cleanOptionalText(model['ncm']),
+    cfop: cleanOptionalText(model['cfop']),
+    observacoes: cleanOptionalText(model['observacoes']),
+    custo: toNonNegativeNumber(model['custo'], 0),
+    valorVenda: toNonNegativeNumber(model['valorVenda'], 0),
+    margem: toOptionalNumber(model['margem']),
+    quantidadeEstoque: Math.trunc(toNonNegativeNumber(model['quantidadeEstoque'], 0)),
+    estoqueMinimo: Math.trunc(toNonNegativeNumber(model['estoqueMinimo'], 0)),
+    icms: toOptionalNumber(model['icms']),
+    ipi: toOptionalNumber(model['ipi']),
+    pis: toOptionalNumber(model['pis']),
+    cofins: toOptionalNumber(model['cofins']),
+    status: resolveStatusValue(model['status'], 1)
+  };
+
+  if (catId !== undefined) {
+    payload['categoria'] = { idCategoria: catId } as Categoria;
+  }
+  if (fornId !== undefined) {
+    payload['fornecedor'] = { idFornecedor: fornId } as Fornecedor;
+  }
+
+  if (options.isEdit) {
+    const idProduto = toOptionalPositiveInt(model['idProduto']);
+    if (idProduto !== undefined) {
+      payload['idProduto'] = idProduto;
+    }
+  }
+  return payload;
+}
+
+export function buildUsuarioPayload(
+  model: Partial<Usuario> & EntityRow,
+  options: PayloadBuildOptions = {}
+): Partial<Usuario> & EntityRow {
+  const perfilId = toOptionalPositiveInt(
+    model['perfilId'] ?? asRecord(model['perfil'])?.['idPerfil']
+  );
+
+  const payload: Partial<Usuario> & EntityRow = {
+    nome: String(model['nome'] ?? '').trim(),
+    login: String(model['login'] ?? '').trim(),
+    dataNascimento: cleanOptionalText(model['dataNascimento']) ?? '1990-01-01',
+    status: resolveStatusValue(model['status'], 1)
+  };
+  if (perfilId !== undefined) {
+    payload['perfil'] = { idPerfil: perfilId } as Perfil;
+  }
+
+  const senha = typeof model['senha'] === 'string' ? model['senha'].trim() : '';
+  if (senha) {
+    payload['senha'] = senha;
+  } else if (!options.isEdit) {
+    payload['senha'] = '';
+  }
+
+  if (options.isEdit) {
+    const idUsuario = toOptionalPositiveInt(model['idUsuario']);
+    if (idUsuario !== undefined) {
+      payload['idUsuario'] = idUsuario;
+    }
+  }
+  return payload;
+}
+
+export function buildDespesaPayload(
+  model: Partial<Despesa> & EntityRow
+): Partial<Despesa> & EntityRow {
+  const tipoDespesaId = toOptionalPositiveInt(
+    model['tipoDespesaId'] ?? asRecord(model['tipoDespesa'])?.['idTipoDespesa']
+  );
+  const planoContaId = toOptionalPositiveInt(model['planoContaId']);
+  const centroCustoId = toOptionalPositiveInt(model['centroCustoId']);
+
+  const payload: Partial<Despesa> & EntityRow = {
+    descricao: String(model['descricao'] ?? '').trim(),
+    valor: toNonNegativeNumber(model['valor'], 0)
+  };
+
+  for (const dateKey of ['dataVencimento', 'dataCompetencia', 'dataEmissao'] as const) {
+    const cleaned = cleanOptionalText(model[dateKey]);
+    if (cleaned) {
+      payload[dateKey] = cleaned;
+    }
+  }
+  if (tipoDespesaId !== undefined) {
+    payload['tipoDespesaId'] = tipoDespesaId;
+    payload['tipoDespesa'] = { idTipoDespesa: tipoDespesaId } as TipoDespesa;
+  }
+  if (planoContaId !== undefined) {
+    payload['planoContaId'] = planoContaId;
+  }
+  if (centroCustoId !== undefined) {
+    payload['centroCustoId'] = centroCustoId;
+  }
+  return payload;
+}
+
+function toNonNegativeNumber(value: unknown, fallback = 0): number {
+  if (value === null || value === undefined || String(value).trim() === '') {
+    return fallback;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+function toOptionalNumber(value: unknown): number | undefined {
+  if (value === null || value === undefined || String(value).trim() === '') {
+    return undefined;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function hasAddressContent(endereco: Endereco): boolean {

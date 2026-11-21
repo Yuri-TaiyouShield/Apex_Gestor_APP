@@ -15,7 +15,7 @@ import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import java.util.Objects;
+import java.math.BigDecimal;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -83,17 +83,26 @@ public class ProdutoController {
         return produtoService.buscarPorId(id, empresaId(request), filialId(request))
                 .map(existente -> {
                     requirePricePermission(request, existente.getValorVenda(), requestBody.valorVenda());
+                    boolean desativandoViaPut = requestBody.status() != null
+                            && requestBody.status() == 0
+                            && existente.getStatus() != 0;
+                    if (desativandoViaPut) {
+                        authorizationService.require(request, ApexPermission.PRODUCT_DISABLE, "Produtos",
+                                "desativar produto");
+                    }
                     String anterior = resumoProduto(existente);
                     Produto salvo = produtoService.salvar(toEntity(requestBody, existente), empresaId(request), filialId(request));
                     auditTrailService.registrarPrivacidade(
-                            "PRODUTO_ATUALIZADO",
+                            desativandoViaPut ? "PRODUTO_DESATIVADO" : "PRODUTO_ATUALIZADO",
                             "Produto",
                             salvo.getIdProduto(),
                             "Produtos",
                             anterior,
                             resumoProduto(salvo),
                             request,
-                            "Atualizacao operacional de produto.");
+                            desativandoViaPut
+                                    ? "Inativacao de produto via atualizacao cadastral."
+                                    : "Atualizacao operacional de produto.");
                     return ResponseEntity.ok(toResponse(salvo, privacyGuardService.canViewSensitiveData(request)));
                 })
                 .orElse(ResponseEntity.notFound().build());
@@ -160,8 +169,11 @@ public class ProdutoController {
         return produto;
     }
 
-    private void requirePricePermission(HttpServletRequest request, Object previousPrice, Object nextPrice) {
-        if (!Objects.equals(previousPrice, nextPrice)) {
+    private void requirePricePermission(HttpServletRequest request, BigDecimal previousPrice, BigDecimal nextPrice) {
+        boolean unchanged = previousPrice == null
+                ? nextPrice == null
+                : (nextPrice != null && previousPrice.compareTo(nextPrice) == 0);
+        if (!unchanged) {
             authorizationService.require(request, ApexPermission.PRODUCT_PRICE_UPDATE, "Produtos", "alterar preco");
         }
     }

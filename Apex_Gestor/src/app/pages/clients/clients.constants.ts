@@ -1,5 +1,21 @@
 import { AuthService } from '../../core/auth.service';
+import {
+  CrudListDefaults,
+  CrudListState,
+  crudStateToQueryParams,
+  loadCrudListState,
+  readCrudReturnQueryParams,
+  resolveAuthUserScope,
+  saveCrudListState
+} from '../../core/crud-list-state';
+import {
+  formatDocumentDisplay,
+  isMaskedPiiValue,
+  onlyDigits
+} from '../../core/form-validators';
 import { ApexRole } from '../../core/models';
+
+export { formatDocumentDisplay, isMaskedPiiValue, onlyDigits };
 
 export const CLIENT_VIEW_ROLES: ApexRole[] = [
   'ROLE_SYSADMIN',
@@ -59,115 +75,62 @@ export const DEFAULT_CLIENTS_LIST_STATE: ClientsListState = {
   pageSize: 20
 };
 
-export function isMaskedPiiValue(value: unknown): boolean {
-  if (typeof value !== 'string') {
-    return false;
-  }
-  const trimmed = value.trim();
-  return trimmed.includes('***') || trimmed.includes('(**)');
-}
-
-export function onlyDigits(value: string): string {
-  return value.replace(/\D/g, '');
-}
-
-export function formatDocumentDisplay(value?: string): string {
-  if (!value) {
-    return '-';
-  }
-  if (isMaskedPiiValue(value)) {
-    return value;
-  }
-  const digits = onlyDigits(value);
-  if (digits.length === 11) {
-    return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
-  }
-  if (digits.length === 14) {
-    return digits.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
-  }
-  return value;
-}
+const CLIENTS_DEFAULTS: CrudListDefaults = {
+  status: DEFAULT_CLIENTS_LIST_STATE.status,
+  sortKey: DEFAULT_CLIENTS_LIST_STATE.sortKey,
+  sortDir: DEFAULT_CLIENTS_LIST_STATE.sortDir,
+  pageSize: DEFAULT_CLIENTS_LIST_STATE.pageSize,
+  extraKeys: ['uf']
+};
 
 export function resolveClientUserScope(auth: AuthService | null | undefined): string | number | undefined {
-  const user = auth && typeof auth.user === 'function' ? auth.user() : null;
-  return user?.usuarioId ?? user?.login;
-}
-
-export function clientsListStorageKey(userKey: string | number | undefined): string {
-  const scope = userKey !== undefined && userKey !== null && String(userKey).trim() !== ''
-    ? String(userKey)
-    : 'anon';
-  return `apex.list.state.clients.${scope}`;
+  return resolveAuthUserScope(auth);
 }
 
 export function saveClientsListState(
   state: ClientsListState,
   userKey: string | number | undefined
 ): void {
-  try {
-    sessionStorage.setItem(clientsListStorageKey(userKey), JSON.stringify(state));
-  } catch {
-    // Armazenamento indisponivel em contexto restrito; segue sem persistir filtros.
-  }
+  saveCrudListState('clients', toGenericState(state), userKey);
 }
 
 export function loadClientsListState(
   userKey: string | number | undefined
 ): Partial<ClientsListState> | null {
-  try {
-    const raw = sessionStorage.getItem(clientsListStorageKey(userKey));
-    if (!raw) {
-      return null;
-    }
-    const parsed = JSON.parse(raw) as Partial<ClientsListState>;
-    return parsed && typeof parsed === 'object' ? parsed : null;
-  } catch {
+  const loaded = loadCrudListState('clients', userKey);
+  if (!loaded) {
     return null;
   }
+  return {
+    q: loaded.q,
+    status: loaded.status === 'active' || loaded.status === 'inactive' ? loaded.status : 'all',
+    uf: loaded.extra?.['uf'] ?? '',
+    sortKey: loaded.sortKey,
+    sortDir: loaded.sortDir,
+    page: loaded.page,
+    pageSize: loaded.pageSize
+  };
 }
 
 export function clientsStateToQueryParams(state: ClientsListState): Record<string, string> {
-  const params: Record<string, string> = {};
-  if (state.q.trim()) {
-    params['q'] = state.q.trim();
-  }
-  if (state.status !== DEFAULT_CLIENTS_LIST_STATE.status) {
-    params['status'] = state.status;
-  }
-  if (state.uf.trim()) {
-    params['uf'] = state.uf.trim().toUpperCase();
-  }
-  if (state.sortKey !== DEFAULT_CLIENTS_LIST_STATE.sortKey) {
-    params['sort'] = state.sortKey;
-  }
-  if (state.sortDir !== DEFAULT_CLIENTS_LIST_STATE.sortDir) {
-    params['dir'] = state.sortDir;
-  }
-  if (state.page > 1) {
-    params['page'] = String(state.page);
-  }
-  if (state.pageSize !== DEFAULT_CLIENTS_LIST_STATE.pageSize) {
-    params['size'] = String(state.pageSize);
-  }
-  return params;
+  return crudStateToQueryParams(toGenericState(state), CLIENTS_DEFAULTS);
 }
 
 export function readClientsReturnQueryParams(
   userKey: string | number | undefined,
   options: { resetPage?: boolean } = {}
 ): Record<string, string> {
-  const stored = loadClientsListState(userKey);
-  if (!stored) {
-    return {};
-  }
-  const merged: ClientsListState = {
-    q: typeof stored.q === 'string' ? stored.q : DEFAULT_CLIENTS_LIST_STATE.q,
-    status: stored.status === 'active' || stored.status === 'inactive' ? stored.status : 'all',
-    uf: typeof stored.uf === 'string' ? stored.uf : '',
-    sortKey: typeof stored.sortKey === 'string' && stored.sortKey ? stored.sortKey : DEFAULT_CLIENTS_LIST_STATE.sortKey,
-    sortDir: stored.sortDir === 'desc' ? 'desc' : 'asc',
-    page: options.resetPage ? 1 : (typeof stored.page === 'number' && stored.page > 0 ? stored.page : 1),
-    pageSize: typeof stored.pageSize === 'number' && stored.pageSize > 0 ? stored.pageSize : DEFAULT_CLIENTS_LIST_STATE.pageSize
+  return readCrudReturnQueryParams('clients', userKey, CLIENTS_DEFAULTS, options);
+}
+
+function toGenericState(state: ClientsListState): CrudListState {
+  return {
+    q: state.q,
+    status: state.status,
+    extra: state.uf.trim() ? { uf: state.uf.trim().toUpperCase() } : {},
+    sortKey: state.sortKey,
+    sortDir: state.sortDir,
+    page: state.page,
+    pageSize: state.pageSize
   };
-  return clientsStateToQueryParams(merged);
 }

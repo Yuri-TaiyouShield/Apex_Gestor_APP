@@ -18,7 +18,8 @@ export type ApexRole =
   | 'ROLE_AUDITOR'
   | 'ROLE_CONTADOR'
   | 'ROLE_ADVOGADO'
-  | 'ROLE_SUPERVISOR';
+  | 'ROLE_SUPERVISOR'
+  | 'ROLE_ESTOQUISTA';
 
 export interface Identifiable {
   [key: string]: unknown;
@@ -77,6 +78,7 @@ export interface Produto {
   enriquecimentoCatalogoStatus?: string;
   unidadeMedida?: string;
   embalagem?: string;
+  dataAquisicao?: string;
   quantidadeEstoque: number;
   estoqueMinimo?: number;
   valorVenda: number;
@@ -135,10 +137,13 @@ export interface Usuario {
   idUsuario?: number;
   nome: string;
   login: string;
+  senha?: string;
+  dataNascimento?: string;
   status?: number;
   perfil?: {
     idPerfil?: number;
     nome?: string;
+    status?: number;
   };
 }
 
@@ -340,6 +345,7 @@ export interface Despesa {
   dataEmissao?: string;
   status?: number;
   tipoDespesaId?: number;
+  tipoDespesaNome?: string;
   tipoDespesa?: TipoDespesa;
   planoContaId?: number | null;
   planoContaCodigo?: string;

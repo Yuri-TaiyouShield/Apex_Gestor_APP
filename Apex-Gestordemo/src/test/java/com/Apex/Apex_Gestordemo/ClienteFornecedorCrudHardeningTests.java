@@ -8,15 +8,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import Model.Categoria;
 import Model.Cliente;
 import Model.Endereco;
 import Model.Fornecedor;
+import Model.Produto;
+import Repository.CategoriaRepository;
 import Repository.ClienteRepository;
 import Repository.EnderecoRepository;
 import Repository.FornecedorRepository;
+import Repository.ProdutoRepository;
 import Service.JwtTokenService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -51,6 +56,8 @@ class ClienteFornecedorCrudHardeningTests {
     @Autowired private ClienteRepository clienteRepository;
     @Autowired private FornecedorRepository fornecedorRepository;
     @Autowired private EnderecoRepository enderecoRepository;
+    @Autowired private CategoriaRepository categoriaRepository;
+    @Autowired private ProdutoRepository produtoRepository;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -245,6 +252,69 @@ class ClienteFornecedorCrudHardeningTests {
                         .content(json.writeValueAsString(clientePayload("Cliente A", clienteA.getCpfCnpj(), "6133334444", "a@a.com", "88888000", enderecoA2))))
                 .andExpect(status().isForbidden());
         assertThat(enderecoRepository.findById(enderecoA2).orElseThrow().getCep()).isEqualTo("70070100");
+    }
+
+    @Test
+    void exigeProductDisableAoInativarProdutoViaPutEPermiteSupervisorManterMesmoPrecoComEscalaDiferente() throws Exception {
+        long empresaId = SEQ.incrementAndGet();
+        long filialId = 1L;
+        Fornecedor fornecedor = criarFornecedor(empresaId, filialId, "Fornecedor Produto", doc14());
+        Categoria categoria = new Categoria();
+        categoria.setDescricao("Geral " + empresaId);
+        categoria.setStatus(1);
+        categoria.setEmpresaId(empresaId);
+        categoria.setFilialId(filialId);
+        categoria = categoriaRepository.save(categoria);
+
+        Produto produto = new Produto();
+        produto.setDescricao("Produto Teste");
+        produto.setCodigoBarras("789" + empresaId);
+        produto.setCusto(new BigDecimal("12.00"));
+        produto.setValorVenda(new BigDecimal("25.50"));
+        produto.setQuantidadeEstoque(10);
+        produto.setEstoqueMinimo(2);
+        produto.setStatus(1);
+        produto.setEmpresaId(empresaId);
+        produto.setFilialId(filialId);
+        produto.setCategoria(categoria);
+        produto.setFornecedor(fornecedor);
+        produto = produtoRepository.save(produto);
+
+        String supTok = token(empresaId + 1, "sup_" + empresaId, "ROLE_SUPERVISOR", empresaId, filialId);
+        String gerenteTok = token(empresaId + 2, "ger_" + empresaId, "ROLE_GERENTE", empresaId, filialId);
+
+        Map<String, Object> supervisorEditSamePrice = new java.util.LinkedHashMap<>();
+        supervisorEditSamePrice.put("descricao", "Produto Teste Atualizado");
+        supervisorEditSamePrice.put("codigoBarras", produto.getCodigoBarras());
+        supervisorEditSamePrice.put("custo", 12);
+        supervisorEditSamePrice.put("valorVenda", 25.5);
+        supervisorEditSamePrice.put("quantidadeEstoque", 10);
+        supervisorEditSamePrice.put("estoqueMinimo", 2);
+        supervisorEditSamePrice.put("status", 1);
+        supervisorEditSamePrice.put("categoria", Map.of("idCategoria", categoria.getIdCategoria()));
+        supervisorEditSamePrice.put("fornecedor", Map.of("idFornecedor", fornecedor.getIdFornecedor()));
+
+        mvc.perform(put("/api/produtos/{id}", produto.getIdProduto())
+                        .header("Authorization", supTok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(supervisorEditSamePrice)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.descricao").value("Produto Teste Atualizado"));
+
+        supervisorEditSamePrice.put("status", 0);
+        mvc.perform(put("/api/produtos/{id}", produto.getIdProduto())
+                        .header("Authorization", supTok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(supervisorEditSamePrice)))
+                .andExpect(status().isForbidden());
+        assertThat(produtoRepository.findById(produto.getIdProduto()).orElseThrow().getStatus()).isEqualTo(1);
+
+        mvc.perform(put("/api/produtos/{id}", produto.getIdProduto())
+                        .header("Authorization", gerenteTok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(supervisorEditSamePrice)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(0));
     }
 
     private Map<String, Object> clientePayload(
