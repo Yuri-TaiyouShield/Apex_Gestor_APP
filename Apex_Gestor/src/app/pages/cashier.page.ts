@@ -6,6 +6,7 @@ import { Observable, catchError, finalize, of } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
 import { CaixaSessao, CreditoCliente, FormaPagamento, RecebimentoPagamento, Venda } from '../core/models';
+import { DialogService } from '../core/ui/dialog.service';
 import { currency, date } from '../core/view-utils';
 
 interface PaymentLine extends RecebimentoPagamento { key: number; }
@@ -88,6 +89,7 @@ interface PaymentLine extends RecebimentoPagamento { key: number; }
 })
 export class CashierPage {
   private readonly api = inject(ApexApiService);
+  private readonly dialog = inject(DialogService);
   readonly money = currency; readonly asDate = date;
   readonly cashier = signal<CaixaSessao | null>(null); readonly pendingSales = signal<Venda[]>([]); readonly paymentMethods = signal<FormaPagamento[]>([]); readonly selectedSale = signal<Venda | null>(null);
   readonly credits = signal<CreditoCliente[]>([]); readonly paymentLines = signal<PaymentLine[]>([]);
@@ -188,12 +190,22 @@ export class CashierPage {
     });
   }
 
-  rejectSelected(): void {
+  async rejectSelected(): Promise<void> {
     const sale = this.selectedSale();
     if (!sale) {
       return;
     }
-    const motivo = window.prompt('Motivo obrigatório para devolver a venda ao Vendedor:')?.trim();
+    const motivo = await this.dialog.prompt({
+      title: 'Devolver venda ao vendedor',
+      message: `Informe o motivo para devolver a venda #${sale.idVenda}.`,
+      label: 'Motivo da recusa',
+      placeholder: 'Descreva o ajuste necessário...',
+      required: true,
+      requiredMessage: 'Informe o motivo da recusa.',
+      confirmLabel: 'Devolver venda',
+      cancelLabel: 'Cancelar',
+      tone: 'warning'
+    });
     if (!motivo) {
       this.warn('Informe o motivo da recusa.');
       return;
@@ -227,16 +239,36 @@ export class CashierPage {
     }
   }
 
-  withdraw(): void {
+  async withdraw(): Promise<void> {
     const c = this.cashier();
-    if (c && window.confirm(`Registrar sangria de ${this.money(this.safeAmount())}?`)) {
+    if (!c) {
+      return;
+    }
+    const confirmed = await this.dialog.confirm({
+      title: 'Confirmar sangria?',
+      message: `Registrar sangria de ${this.money(this.safeAmount())}?`,
+      confirmLabel: 'Confirmar sangria',
+      cancelLabel: 'Cancelar',
+      tone: 'warning'
+    });
+    if (confirmed) {
       this.run(this.api.cashierWithdraw(c.idCaixaSessao, this.safeAmount(), this.note), 'Sangria registrada.');
     }
   }
 
-  close(): void {
+  async close(): Promise<void> {
     const c = this.cashier();
-    if (c && window.confirm('Fechar e conciliar este caixa?')) {
+    if (!c) {
+      return;
+    }
+    const confirmed = await this.dialog.confirm({
+      title: 'Fechar e conciliar caixa?',
+      message: 'Confirmar fechamento e conciliação do saldo contado deste caixa?',
+      confirmLabel: 'Fechar caixa',
+      cancelLabel: 'Cancelar',
+      tone: 'danger'
+    });
+    if (confirmed) {
       this.run(this.api.closeCashier(c.idCaixaSessao, Number(this.countedBalance || 0)), 'Caixa fechado e conciliado.');
     }
   }

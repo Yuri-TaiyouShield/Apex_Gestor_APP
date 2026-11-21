@@ -7,6 +7,7 @@ import { catchError, finalize, of } from 'rxjs';
 import { ApexApiService } from '../core/apex-api.service';
 import { SessionService } from '../core/session.service';
 import { Venda, VendaDevolucaoRequest, VendaStatus } from '../core/models';
+import { DialogService } from '../core/ui/dialog.service';
 import { currency, date } from '../core/view-utils';
 
 @Component({
@@ -36,7 +37,9 @@ import { currency, date } from '../core/view-utils';
   `]
 })
 export class SalesHistoryPage {
-  private readonly api = inject(ApexApiService); private readonly session = inject(SessionService);
+  private readonly api = inject(ApexApiService);
+  private readonly session = inject(SessionService);
+  private readonly dialog = inject(DialogService);
   readonly sales = signal<Venda[]>([]); readonly selected = signal<Venda | null>(null); readonly loading = signal(false); readonly message = signal(''); readonly error = signal(false);
   readonly money = currency; readonly asDate = date; query = ''; status = '';
   readonly statuses: VendaStatus[] = ['EM_ATENDIMENTO', 'AGUARDANDO_CAIXA', 'EM_PAGAMENTO', 'PAGA', 'FINALIZADA', 'CANCELADA', 'DEVOLVIDA', 'TROCA_PARCIAL', 'TROCA_TOTAL'];
@@ -45,11 +48,80 @@ export class SalesHistoryPage {
   ionViewWillEnter(): void { this.load(); }
   load(): void { this.loading.set(true); this.api.salesHistory(this.query, this.status).pipe(catchError((e) => { this.message.set(e?.error?.detail || 'Não foi possível consultar o histórico.'); this.error.set(true); return of([]); }), finalize(() => this.loading.set(false))).subscribe((value) => { this.sales.set(value); if (!this.error()) this.message.set(`${value.length} venda(s) encontrada(s).`); }); }
   select(sale: Venda): void { this.selected.set(sale); }
-  operateReturn(sale: Venda, tipo: VendaDevolucaoRequest['tipo']): void {
-    const motivo = window.prompt('Informe o motivo obrigatório:')?.trim(); if (!motivo) { this.message.set('Motivo obrigatório.'); this.error.set(true); return; }
+  async operateReturn(sale: Venda, tipo: VendaDevolucaoRequest['tipo']): Promise<void> {
+    const actionLabel = tipo === 'TROCA' ? 'Troca de item' : tipo === 'PARCIAL' ? 'Devolução parcial' : 'Devolução total';
+    const motivo = await this.dialog.prompt({
+      title: `${actionLabel} · Venda #${sale.idVenda}`,
+      message: 'Informe o motivo operacional para registrar a movimentação auditável.',
+      label: 'Motivo obrigatório',
+      placeholder: 'Descreva o motivo...',
+      required: true,
+      requiredMessage: 'Motivo obrigatório.',
+      confirmLabel: 'Continuar',
+      cancelLabel: 'Cancelar',
+      tone: tipo === 'TOTAL' ? 'danger' : 'warning'
+    });
+    if (!motivo) {
+      this.message.set('Motivo obrigatório.');
+      this.error.set(true);
+      return;
+    }
+
     let itens: VendaDevolucaoRequest['itens'];
-    if (tipo === 'TOTAL') itens = sale.itens.map((item) => ({ produtoOriginalId: item.produtoId, quantidade: item.quantidade }));
-    else { const produtoId = Number(window.prompt('ID do produto original:', String(sale.itens[0]?.produtoId ?? ''))); const quantidade = Number(window.prompt('Quantidade:', '1')); if (!produtoId || quantidade < 1) return; const produtoNovoId = tipo === 'TROCA' ? Number(window.prompt('ID do novo produto:')) : undefined; if (tipo === 'TROCA' && !produtoNovoId) return; itens = [{ produtoOriginalId: produtoId, produtoNovoId, quantidade }]; }
-    this.loading.set(true); this.api.returnSale(sale.idVenda, { tipo, motivo, itens }).pipe(catchError((e) => { this.message.set(e?.error?.detail || 'Troca/devolução não concluída.'); this.error.set(true); return of(null); }), finalize(() => this.loading.set(false))).subscribe((result) => { if (!result) return; this.message.set(`${tipo} registrada com vínculo à venda original.`); this.error.set(false); this.selected.set(null); this.load(); });
+    if (tipo === 'TOTAL') {
+      itens = sale.itens.map((item) => ({ produtoOriginalId: item.produtoId, quantidade: item.quantidade }));
+    } else {
+      const produtoPrompt = await this.dialog.prompt({
+        title: `${actionLabel} · Produto de origem`,
+        label: 'ID do produto original',
+        initialValue: String(sale.itens[0]?.produtoId ?? ''),
+        required: true,
+        confirmLabel: 'Avançar',
+        cancelLabel: 'Cancelar'
+      });
+      const produtoId = Number(produtoPrompt);
+      if (!produtoPrompt || !Number.isFinite(produtoId) || produtoId <= 0) return;
+
+      const qtdPrompt = await this.dialog.prompt({
+        title: `${actionLabel} · Quantidade`,
+        label: 'Quantidade a movimentar',
+        initialValue: '1',
+        required: true,
+        confirmLabel: tipo === 'TROCA' ? 'Avançar' : 'Confirmar',
+        cancelLabel: 'Cancelar'
+      });
+      const quantidade = Number(qtdPrompt);
+      if (!qtdPrompt || !Number.isFinite(quantidade) || quantidade < 1) return;
+
+      let produtoNovoId: number | undefined;
+      if (tipo === 'TROCA') {
+        const novoPrompt = await this.dialog.prompt({
+          title: 'Troca · Novo produto',
+          label: 'ID do novo produto substituto',
+          required: true,
+          confirmLabel: 'Confirmar troca',
+          cancelLabel: 'Cancelar'
+        });
+        produtoNovoId = Number(novoPrompt);
+        if (!novoPrompt || !Number.isFinite(produtoNovoId) || produtoNovoId <= 0) return;
+      }
+      itens = [{ produtoOriginalId: produtoId, produtoNovoId, quantidade }];
+    }
+
+    this.loading.set(true);
+    this.api.returnSale(sale.idVenda, { tipo, motivo, itens }).pipe(
+      catchError((e) => {
+        this.message.set(e?.error?.detail || 'Troca/devolução não concluída.');
+        this.error.set(true);
+        return of(null);
+      }),
+      finalize(() => this.loading.set(false))
+    ).subscribe((result) => {
+      if (!result) return;
+      this.message.set(`${tipo} registrada com vínculo à venda original.`);
+      this.error.set(false);
+      this.selected.set(null);
+      this.load();
+    });
   }
 }

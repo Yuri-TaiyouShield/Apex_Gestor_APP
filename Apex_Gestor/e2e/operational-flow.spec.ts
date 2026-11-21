@@ -111,8 +111,9 @@ test.describe.serial('homologação operacional v1', () => {
     await page.locator('ion-searchbar input').fill(String(saleId));
     await page.getByRole('button', { name: 'Buscar' }).click();
     await page.getByRole('button', { name: 'Detalhes' }).first().click();
-    page.once('dialog', (dialog) => dialog.dismiss());
+    // Solicita devolucao parcial pelo modal acessivel DialogService e cancela sem informar motivo
     await page.getByRole('button', { name: /Devolução parcial/ }).click();
+    await page.locator('[role="dialog"]').getByRole('button', { name: 'Cancelar' }).click();
     await expect(page.getByText('Motivo obrigatório.')).toBeVisible();
     await menuLink(page, 'Financeiro').click();
     await expect(page.locator('h1:visible')).toContainText('Contas e conciliação');
@@ -134,7 +135,6 @@ test.describe.serial('homologação operacional v1', () => {
   test('inatividade apenas encerra a sessão e mantém o usuário no frontend', async ({ page }) => {
     await login(page, 'v5_vendedor');
     const frontendOrigin = new URL(page.url()).origin;
-    page.once('dialog', (dialog) => dialog.dismiss());
 
     await page.evaluate(() => {
       localStorage.setItem('apex.session.timeoutMinutes', '0.03');

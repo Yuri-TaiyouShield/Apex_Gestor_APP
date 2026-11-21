@@ -160,6 +160,13 @@ export class ApexApiService {
     return this.patch<T>(path, payload);
   }
 
+  delete<T>(path: string): Observable<T> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() => this.http.delete<T>(this.config.apiUrl(path))),
+      tap(() => this.invalidate(path))
+    );
+  }
+
   products(): Observable<Produto[]> {
     return this.list<Produto>('/api/produtos');
   }

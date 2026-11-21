@@ -6,6 +6,7 @@ import { catchError, of } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
 import { CartItem, Cliente, CondicaoPagamento, Produto } from '../core/models';
+import { DialogService } from '../core/ui/dialog.service';
 import { currency } from '../core/view-utils';
 
 @Component({
@@ -87,6 +88,7 @@ import { currency } from '../core/view-utils';
 })
 export class PointOfSalePage {
   private readonly api = inject(ApexApiService);
+  private readonly dialog = inject(DialogService);
   readonly money = currency;
   readonly products = signal<Produto[]>([]);
   readonly clients = signal<Cliente[]>([]);
@@ -133,5 +135,17 @@ export class PointOfSalePage {
       .pipe(catchError((error) => { this.message.set(error?.error?.detail || 'Não foi possível enviar a venda ao Caixa.'); this.apiOffline.set(true); return of(null); }))
       .subscribe((response) => { this.sending.set(false); if (!response) return; this.items.set([]); this.desconto.set(0); this.message.set(`Venda #${String((response as { idVenda?: number }).idVenda ?? '')} enviada com status AGUARDANDO_CAIXA.`); });
   }
-  cancelCurrentSale(): void { if (window.confirm('Limpar a venda atual?')) { this.items.set([]); this.desconto.set(0); this.message.set('Venda descartada sem movimentar estoque.'); } }
+  async cancelCurrentSale(): Promise<void> {
+    const confirmed = await this.dialog.confirm({
+      title: 'Limpar a venda atual?',
+      message: 'Os itens adicionados serão descartados sem movimentar estoque.',
+      confirmLabel: 'Limpar venda',
+      cancelLabel: 'Continuar venda',
+      tone: 'warning'
+    });
+    if (!confirmed) return;
+    this.items.set([]);
+    this.desconto.set(0);
+    this.message.set('Venda descartada sem movimentar estoque.');
+  }
 }

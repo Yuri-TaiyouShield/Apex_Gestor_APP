@@ -4,11 +4,13 @@ import { Subject } from 'rxjs';
 
 import { AuthService } from './auth.service';
 import { SessionTimeoutService } from './session-timeout.service';
+import { DialogService } from './ui/dialog.service';
 
 describe('SessionTimeoutService', () => {
   const events = new Subject<NavigationEnd>();
   let auth: { isAuthenticated: jasmine.Spy; logout: jasmine.Spy };
   let router: { events: Subject<NavigationEnd>; navigate: jasmine.Spy };
+  let dialog: jasmine.SpyObj<DialogService>;
 
   beforeEach(() => {
     localStorage.setItem('apex.session.timeoutMinutes', '5');
@@ -20,12 +22,14 @@ describe('SessionTimeoutService', () => {
       events,
       navigate: jasmine.createSpy('navigate').and.resolveTo(true)
     };
-    spyOn(window, 'confirm').and.returnValue(false);
+    dialog = jasmine.createSpyObj<DialogService>('DialogService', ['confirm', 'cancel']);
+    dialog.confirm.and.resolveTo(false);
 
     TestBed.configureTestingModule({
       providers: [
         SessionTimeoutService,
         { provide: AuthService, useValue: auth },
+        { provide: DialogService, useValue: dialog },
         { provide: Router, useValue: router }
       ]
     });
@@ -57,12 +61,14 @@ describe('SessionTimeoutService', () => {
   }));
 
   it('propõe continuidade 4 minutos antes do encerramento e reinicia o ciclo', fakeAsync(() => {
-    (window.confirm as jasmine.Spy).and.returnValue(true);
+    dialog.confirm.and.resolveTo(true);
     TestBed.inject(SessionTimeoutService).start();
 
     tick(4 * 60_000);
 
-    expect(window.confirm).toHaveBeenCalledWith('Sua sessão será encerrada por inatividade. Deseja continuar conectado?');
+    expect(dialog.confirm).toHaveBeenCalledWith(jasmine.objectContaining({
+      message: 'Sua sessão será encerrada por inatividade. Deseja continuar conectado?'
+    }));
     expect(auth.logout).not.toHaveBeenCalled();
 
     tick(60_000);
@@ -104,15 +110,17 @@ describe('SessionTimeoutService', () => {
   }));
 
   it('alerta imediato quando o prazo configurado é menor que a antecedência do aviso', fakeAsync(() => {
+    dialog.confirm.and.returnValue(new Promise(() => {}));
     localStorage.setItem('apex.session.timeoutMinutes', '0.5');
 
     TestBed.inject(SessionTimeoutService).start();
 
     tick();
-    expect(window.confirm).toHaveBeenCalled();
+    expect(dialog.confirm).toHaveBeenCalled();
     expect(auth.logout).not.toHaveBeenCalled();
 
     tick(30_000);
+    expect(dialog.cancel).toHaveBeenCalled();
     expect(auth.logout).toHaveBeenCalledWith('idle');
   }));
 

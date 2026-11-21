@@ -1,175 +1,171 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute } from '@angular/router';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { addIcons } from 'ionicons';
 import {
-  add,
+  addOutline,
   albumsOutline,
+  alertCircleOutline,
   banOutline,
-  cashOutline,
   checkmarkCircleOutline,
   chevronBackOutline,
+  chevronDownOutline,
   chevronForwardOutline,
-  cloudOfflineOutline,
+  chevronUpOutline,
+  closeOutline,
   createOutline,
-  cubeOutline,
+  ellipsisVerticalOutline,
+  eyeOutline,
   filterOutline,
-  layersOutline,
-  receiptOutline,
-  syncOutline,
-  warningOutline
+  searchOutline,
+  swapVerticalOutline,
+  syncOutline
 } from 'ionicons/icons';
-import { of, throwError } from 'rxjs';
+import { BehaviorSubject, of, throwError } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
+import { AuthService } from '../core/auth.service';
 import { ApexRole } from '../core/models';
 import { SessionService } from '../core/session.service';
+import { DialogService } from '../core/ui/dialog.service';
+import { ToastService } from '../core/ui/toast.service';
 import { EntityListPage } from './entity-list.page';
 
-describe('EntityListPage', () => {
+describe('EntityListPage (Tier B)', () => {
   let activeRoles: ApexRole[];
-  let entityKey: string;
-  let api: jasmine.SpyObj<ApexApiService>;
-  let fixture: ComponentFixture<EntityListPage>;
-  let component: EntityListPage;
+  let apiSpy: jasmine.SpyObj<ApexApiService>;
+  let dialogSpy: jasmine.SpyObj<DialogService>;
+  let toastSpy: jasmine.SpyObj<ToastService>;
 
-  beforeAll(() => {
-    addIcons({
-      add,
-      'albums-outline': albumsOutline,
-      'ban-outline': banOutline,
-      'cash-outline': cashOutline,
-      'checkmark-circle-outline': checkmarkCircleOutline,
-      'chevron-back-outline': chevronBackOutline,
-      'chevron-forward-outline': chevronForwardOutline,
-      'cloud-offline-outline': cloudOfflineOutline,
-      'create-outline': createOutline,
-      'cube-outline': cubeOutline,
-      'filter-outline': filterOutline,
-      'layers-outline': layersOutline,
-      'receipt-outline': receiptOutline,
-      'sync-outline': syncOutline,
-      'warning-outline': warningOutline
-    });
-  });
-
-  function createPage(entity: string, roles: ApexRole[], initialRows: Array<Record<string, unknown>> = []): void {
-    entityKey = entity;
+  function createPage(entity: string, roles: ApexRole[], rows: Array<Record<string, unknown>> = []) {
     activeRoles = roles;
+    sessionStorage.clear();
+    apiSpy.list.and.returnValue(of(rows));
 
-    api = jasmine.createSpyObj<ApexApiService>('ApexApiService', [
-      'list',
-      'create',
-      'update',
-      'patch',
-      'pagarDespesa',
-      'listTiposDespesa',
-      'listPlanoContas',
-      'listCentrosCusto'
-    ]);
-    api.list.and.returnValue(of(initialRows));
-    api.create.and.returnValue(of({ idDespesa: 90, descricao: 'Nova despesa', valor: 100, status: 1 }));
-    api.update.and.returnValue(of({ idDespesa: 90, descricao: 'Atualizada', valor: 100, status: 1 }));
-    api.patch.and.returnValue(of({ idDespesa: 90, status: 0 }));
-    api.pagarDespesa.and.returnValue(of({ idDespesa: 90, descricao: 'Paga', valor: 100, dataPagamento: '2026-11-17', status: 1 }));
-    api.listTiposDespesa.and.returnValue(of([]));
-    api.listPlanoContas.and.returnValue(of([]));
-    api.listCentrosCusto.and.returnValue(of([]));
-
-    const sessionStub = {
-      hasAnyRole: (required?: readonly ApexRole[]) => {
-        if (!required || required.length === 0) {
-          return true;
-        }
-        const held = new Set(activeRoles);
-        return required.some((role) => held.has(role));
-      }
-    };
-
-    TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [EntityListPage],
       providers: [
-        { provide: ApexApiService, useValue: api },
-        { provide: SessionService, useValue: sessionStub },
-        { provide: ActivatedRoute, useValue: { data: of({ entity: entityKey }) } }
+        provideRouter([]),
+        { provide: ApexApiService, useValue: apiSpy },
+        { provide: DialogService, useValue: dialogSpy },
+        { provide: ToastService, useValue: toastSpy },
+        { provide: AuthService, useValue: { user: signal({ usuarioId: 10, login: 'gestor' }) } },
+        {
+          provide: SessionService,
+          useValue: {
+            roles: () => activeRoles,
+            hasAnyRole: (required?: readonly ApexRole[]) => !required || required.some((r) => activeRoles.includes(r))
+          }
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            data: new BehaviorSubject({ entity }).asObservable(),
+            queryParams: new BehaviorSubject({}).asObservable(),
+            snapshot: { queryParams: {}, paramMap: convertToParamMap({}) }
+          }
+        }
       ]
     });
 
-    fixture = TestBed.createComponent(EntityListPage);
-    component = fixture.componentInstance;
+    const fixture = TestBed.createComponent(EntityListPage);
     fixture.detectChanges();
+    return {
+      fixture,
+      component: fixture.componentInstance,
+      el: fixture.nativeElement as HTMLElement,
+      router: TestBed.inject(Router)
+    };
   }
 
-  it('remove status e dataPagamento do payload de despesas e não envia tipoDespesa fictício', () => {
-    createPage('expenses', ['ROLE_FINANCEIRO']);
+  beforeEach(() => {
+    addIcons({
+      'add-outline': addOutline,
+      'albums-outline': albumsOutline,
+      'alert-circle-outline': alertCircleOutline,
+      'ban-outline': banOutline,
+      'checkmark-circle-outline': checkmarkCircleOutline,
+      'chevron-back-outline': chevronBackOutline,
+      'chevron-down-outline': chevronDownOutline,
+      'chevron-forward-outline': chevronForwardOutline,
+      'chevron-up-outline': chevronUpOutline,
+      'close-outline': closeOutline,
+      'create-outline': createOutline,
+      'ellipsis-vertical-outline': ellipsisVerticalOutline,
+      'eye-outline': eyeOutline,
+      'filter-outline': filterOutline,
+      'search-outline': searchOutline,
+      'swap-vertical-outline': swapVerticalOutline,
+      'sync-outline': syncOutline
+    });
 
-    component.formModel = {
-      descricao: 'Conta de Água',
-      valor: '180.5',
-      status: 0,
-      dataPagamento: '2026-11-10',
-      dataCompetencia: '2026-11-01',
-      dataVencimento: ''
-    };
+    apiSpy = jasmine.createSpyObj<ApexApiService>('ApexApiService', ['list', 'patch']);
+    apiSpy.patch.and.returnValue(of({ status: 0 }));
 
-    component.save();
+    dialogSpy = jasmine.createSpyObj<DialogService>('DialogService', ['confirm']);
+    dialogSpy.confirm.and.resolveTo(true);
 
-    expect(api.create).toHaveBeenCalledTimes(1);
-    const payload = api.create.calls.mostRecent().args[1] as Record<string, unknown>;
-    expect(payload['descricao']).toBe('Conta de Água');
-    expect(payload['valor']).toBe(180.5);
-    expect(payload['dataCompetencia']).toBe('2026-11-01');
-    expect('status' in payload).toBeFalse();
-    expect('dataPagamento' in payload).toBeFalse();
-    expect('tipoDespesa' in payload).toBeFalse();
-    expect('dataVencimento' in payload).toBeFalse();
+    toastSpy = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'danger', 'warning', 'info']);
   });
 
-  it('mantém offline=false e exibe mensagem do backend em erros HTTP 400/403, marcando offline apenas em falha de rede', () => {
-    createPage('expenses', ['ROLE_FINANCEIRO']);
+  it('abre em modo listagem pura sem formulario embutido e navega para /new, /edit e /:id', () => {
+    const rows = [
+      { idCategoria: 1, descricao: 'Construção Pesada', status: 1 },
+      { idCategoria: 2, descricao: 'Elétrica Desativada', status: 0 }
+    ];
+    const { component, el, router } = createPage('categories', ['ROLE_DONO'], rows);
+    const navSpy = spyOn(router, 'navigate').and.resolveTo(true);
 
-    api.create.and.returnValue(
-      throwError(() => ({ status: 400, error: { detail: 'Plano de contas incompatível com a despesa.' } }))
-    );
-    component.formModel = { descricao: 'Energia', valor: 200 };
-    component.save();
+    expect(apiSpy.list).toHaveBeenCalledWith('/api/categorias', { refresh: true });
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelectorAll('tbody tr').length).toBe(2);
 
-    expect(component.offline()).toBeFalse();
-    expect(component.saveState()).toBe('error');
-    expect(component.formMessage()).toBe('Plano de contas incompatível com a despesa.');
+    component.setSearch('Pesada');
+    expect(component.filteredRows().length).toBe(1);
 
-    api.create.and.returnValue(throwError(() => ({ status: 403 })));
-    component.save();
+    component.goToNew();
+    expect(navSpy).toHaveBeenCalledWith(['/categories', 'new']);
 
-    expect(component.offline()).toBeFalse();
-    expect(component.formMessage()).toBe('Nao foi possivel concluir a operacao.');
+    component.goToDetail(rows[0]);
+    expect(navSpy).toHaveBeenCalledWith(['/categories', 1]);
 
-    api.create.and.returnValue(throwError(() => ({ status: 0 })));
-    component.save();
-
-    expect(component.offline()).toBeTrue();
-    expect(component.formMessage()).toContain('Não foi possível salvar com a API');
+    component.goToEdit(rows[0]);
+    expect(navSpy).toHaveBeenCalledWith(['/categories', 1, 'edit']);
   });
 
-  it('calcula Valor aberto apenas sobre despesas ativas e não pagas, com hint ativas em aberto', () => {
-    createPage('expenses', ['ROLE_FINANCEIRO'], [
-      { idDespesa: 1, descricao: 'Aberta 1', valor: 300, status: 1 },
-      { idDespesa: 2, descricao: 'Paga', valor: 500, status: 1, dataPagamento: '2026-11-10' },
-      { idDespesa: 3, descricao: 'Cancelada', valor: 900, status: 0 },
-      { idDespesa: 4, descricao: 'Aberta 2', valor: 150.5, status: 1, dataPagamento: null }
-    ]);
+  it('carrega expenseTypes com somenteAtivos=false e protege tipos globais e perfis superiores', async () => {
+    const expenseTypes = [
+      { idTipoDespesa: 1, nome: 'Despesas Gerais', status: 1, empresaId: null },
+      { idTipoDespesa: 2, nome: 'Manutenção Frota', status: 1, empresaId: 1 }
+    ];
+    const contador = createPage('expenseTypes', ['ROLE_CONTADOR'], expenseTypes);
+    expect(apiSpy.list).toHaveBeenCalledWith('/api/despesas/tipos?somenteAtivos=false', { refresh: true });
+    expect(contador.component.canCreate()).toBeTrue();
+    expect(contador.component.canEditRow(expenseTypes[0])).toBeFalse();
+    expect(contador.component.canEditRow(expenseTypes[1])).toBeTrue();
 
-    const openMetric = component.metrics().find((m) => m.label === 'Valor aberto');
-    expect(openMetric).toBeDefined();
-    expect(openMetric?.value.replace(/\u00a0/g, ' ')).toBe('R$ 450,50');
-    expect(openMetric?.hint).toBe('ativas em aberto');
-  });
+    TestBed.resetTestingModule();
+    const auditor = createPage('expenseTypes', ['ROLE_AUDITOR'], expenseTypes);
+    expect(auditor.component.canCreate()).toBeFalse();
 
-  it('permite ROLE_CONTADOR gerenciar expenseTypes mantendo bloqueio em expenses', () => {
-    createPage('expenseTypes', ['ROLE_CONTADOR']);
-    expect(component.canManageEntity()).toBeTrue();
+    TestBed.resetTestingModule();
+    const profiles = [
+      { idPerfil: 1, nome: 'DONO', status: 1 },
+      { idPerfil: 2, nome: 'CAIXA', status: 1 }
+    ];
+    const adminMaster = createPage('profiles', ['ROLE_ADMIN_MASTER'], profiles);
+    expect(adminMaster.component.canEditRow(profiles[0])).toBeFalse();
+    expect(adminMaster.component.canEditRow(profiles[1])).toBeTrue();
 
-    createPage('expenses', ['ROLE_CONTADOR']);
-    expect(component.canManageEntity()).toBeFalse();
+    await adminMaster.component.confirmDeactivate(profiles[1]);
+    expect(dialogSpy.confirm).toHaveBeenCalled();
+    expect(apiSpy.patch).toHaveBeenCalledWith('/api/perfis/2/desativar');
+
+    TestBed.resetTestingModule();
+    apiSpy.list.and.returnValue(throwError(() => ({ status: 500, error: { detail: 'Erro na listagem' } })));
+    const errView = createPage('categories', ['ROLE_DONO'], []);
+    apiSpy.list.and.returnValue(throwError(() => ({ status: 500, error: { detail: 'Erro na listagem' } })));
+    errView.component.load({ refresh: true });
+    expect(errView.component.loadErrorMessage()).toBe('Erro na listagem');
   });
 });

@@ -9,9 +9,14 @@ import { APEX_NAV_ITEMS } from './core/feature-menu.config';
 import { ClientDetailPage } from './pages/clients/client-detail.page';
 import { ClientFormPage } from './pages/clients/client-form.page';
 import { ClientsListPage } from './pages/clients/clients-list.page';
+import { EntityDetailPage } from './pages/entity-detail.page';
+import { EntityFormPage } from './pages/entity-form.page';
+import { EntityListPage } from './pages/entity-list.page';
 import { ExpenseDetailPage } from './pages/expenses/expense-detail.page';
 import { ExpenseFormPage } from './pages/expenses/expense-form.page';
 import { ExpensesListPage } from './pages/expenses/expenses-list.page';
+import { PaymentConditionFormPage } from './pages/payment-condition-form.page';
+import { PaymentConditionsPage } from './pages/payment-conditions.page';
 import { ProductDetailPage } from './pages/products/product-detail.page';
 import { ProductFormPage } from './pages/products/product-form.page';
 import { ProductsListPage } from './pages/products/products-list.page';
@@ -173,5 +178,34 @@ describe('app.routes (clients sub-routes)', () => {
     expect(await listRoute?.loadComponent?.()).toBe(ExpensesListPage);
     expect(await newRoute?.loadComponent?.()).toBe(ExpenseFormPage);
     expect(await detailRoute?.loadComponent?.()).toBe(ExpenseDetailPage);
+  });
+
+  it('resolve sub-rotas Tier B e Condicoes de Pagamento na ordem /new -> /:id/edit -> /:id com RBAC', async () => {
+    for (const basePath of ['expense-types', 'payment-methods', 'categories', 'product-groups', 'menus', 'profiles']) {
+      const listRoute = routes.find((r) => r.path === basePath);
+      const newRoute = routes.find((r) => r.path === `${basePath}/new`);
+      const editRoute = routes.find((r) => r.path === `${basePath}/:id/edit`);
+      const detailRoute = routes.find((r) => r.path === `${basePath}/:id`);
+
+      expect(listRoute).withContext(basePath).toBeDefined();
+      expect(newRoute).withContext(`${basePath}/new`).toBeDefined();
+      expect(editRoute).withContext(`${basePath}/:id/edit`).toBeDefined();
+      expect(detailRoute).withContext(`${basePath}/:id`).toBeDefined();
+      expect(routes.indexOf(newRoute!)).toBeLessThan(routes.indexOf(detailRoute!));
+      expect(listRoute?.data?.['reuseOnQueryParams']).toBeTrue();
+
+      expect(await listRoute?.loadComponent?.()).toBe(EntityListPage);
+      expect(await newRoute?.loadComponent?.()).toBe(EntityFormPage);
+      expect(await detailRoute?.loadComponent?.()).toBe(EntityDetailPage);
+    }
+
+    const pcList = routes.find((r) => r.path === 'payment-conditions');
+    const pcNew = routes.find((r) => r.path === 'payment-conditions/new');
+    const pcEdit = routes.find((r) => r.path === 'payment-conditions/:id/edit');
+    expect(pcList?.data?.['reuseOnQueryParams']).toBeTrue();
+    expect(pcNew?.data?.['roles']).not.toContain('ROLE_AUDITOR');
+    expect(await pcList?.loadComponent?.()).toBe(PaymentConditionsPage);
+    expect(await pcNew?.loadComponent?.()).toBe(PaymentConditionFormPage);
+    expect(await pcEdit?.loadComponent?.()).toBe(PaymentConditionFormPage);
   });
 });
