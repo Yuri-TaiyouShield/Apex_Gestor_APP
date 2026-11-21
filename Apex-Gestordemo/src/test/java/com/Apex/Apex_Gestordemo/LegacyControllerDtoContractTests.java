@@ -28,7 +28,8 @@ class LegacyControllerDtoContractTests {
                 FluxoCaixaController.class,
                 IndicadoresAdministrativosController.class,
                 LicenseController.class,
-                GovernancaSegregacaoController.class);
+                GovernancaSegregacaoController.class,
+                OrcamentoEmpresarialController.class);
         for (Class<?> controller : controllers) {
             for (Method method : controller.getDeclaredMethods()) {
                 if (isEndpoint(method)) {
@@ -52,7 +53,8 @@ class LegacyControllerDtoContractTests {
                 FluxoCaixaController.class,
                 IndicadoresAdministrativosController.class,
                 LicenseController.class,
-                GovernancaSegregacaoController.class);
+                GovernancaSegregacaoController.class,
+                OrcamentoEmpresarialController.class);
         for (Class<?> controller : financialControllers) {
             for (Method method : controller.getDeclaredMethods()) {
                 if (isEndpoint(method)) {

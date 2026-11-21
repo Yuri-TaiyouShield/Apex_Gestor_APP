@@ -76,6 +76,7 @@ export const APEX_NAV_ITEMS: ApexNavItem[] = [
   { label: 'DRE Gerencial', path: '/finance/dre', icon: 'analytics-outline', audience: 'staff', group: 'gestao', allowedRoles: FINANCE_FOUNDATION_ROLES, requiredFeatures: ['FINANCIAL_CORE'] },
   { label: 'Fluxo de Caixa', path: '/finance/cash-flow', icon: 'wallet-outline', audience: 'staff', group: 'gestao', allowedRoles: FINANCE_FOUNDATION_ROLES, requiredFeatures: ['FINANCIAL_CORE'] },
   { label: 'Inteligência Administrativa', path: '/finance/indicators', icon: 'calculator-outline', audience: 'staff', group: 'gestao', allowedRoles: FINANCE_FOUNDATION_ROLES, requiredFeatures: ['FINANCIAL_CORE'] },
+  { label: 'Orçamento Empresarial', path: '/finance/budget', icon: 'pie-chart-outline', audience: 'staff', group: 'gestao', allowedRoles: FINANCE_FOUNDATION_ROLES, requiredFeatures: ['FINANCIAL_CORE', 'ADVANCED_FINANCE'] },
   { label: 'Condições de Pagamento', path: '/payment-conditions', icon: 'card-outline', audience: 'staff', group: 'gestao', allowedRoles: FINANCE_ROLES },
   { label: 'Relatórios', path: '/reports', icon: 'bar-chart-outline', audience: 'staff', group: 'gestao', allowedRoles: FINANCE_FOUNDATION_ROLES, requiredFeatures: ['FINANCIAL_CORE'] },
   { label: 'Funcionários / Ponto', path: '/users', icon: 'person-circle-outline', audience: 'staff', group: 'admin', allowedRoles: ADMIN_ACCESS_ROLES },

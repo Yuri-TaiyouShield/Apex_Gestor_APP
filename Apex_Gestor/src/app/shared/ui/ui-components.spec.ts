@@ -9,6 +9,7 @@ import {
   ApexBreadcrumb,
   ApexChartPoint,
   ApexChartSlice,
+  ApexComparisonBarsChartComponent,
   ApexDialogHostComponent,
   ApexDonutChartComponent,
   ApexEmptyStateComponent,
@@ -321,5 +322,21 @@ describe('Design System UI & Declarative SVG Charts', () => {
     fixture.detectChanges();
 
     await expectAsync(promptPromise).toBeResolvedTo('APX-99');
+  });
+
+  it('renderiza ApexComparisonBarsChartComponent com grupos Orçado x Realizado x Projetado e tabela acessível', () => {
+    TestBed.configureTestingModule({
+      imports: [ApexComparisonBarsChartComponent]
+    });
+    const fixture = TestBed.createComponent(ApexComparisonBarsChartComponent);
+    fixture.componentRef.setInput('items', [
+      { label: 'nov/26', orcado: 10000, realizado: 8500, projetado: 9800 },
+      { label: 'dez/26', orcado: 12000, realizado: 0, projetado: 12000 }
+    ]);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('svg .bar-group').length).toBe(2);
+    expect(el.querySelectorAll('table.apex-sr-only tbody tr').length).toBe(2);
   });
 });

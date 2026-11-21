@@ -1983,4 +1983,332 @@ export interface IndicadoresQueryParams {
   consolidarFiliais?: boolean;
 }
 
+// ============================================================================
+// Sublote 5.1 - Orcamento Empresarial (Contratos Java x TypeScript)
+// ============================================================================
+
+export type TipoPeriodicidadeOrcamento = 'MENSAL' | 'TRIMESTRAL' | 'ANUAL';
+
+export type StatusVersaoOrcamento = 'RASCUNHO' | 'SUBMETIDO' | 'APROVADO' | 'REJEITADO' | 'ARQUIVADO';
+
+export type AcaoOrcamentoAprovacao = 'SUBMETIDO' | 'APROVADO' | 'REJEITADO' | 'REABERTO' | 'ARQUIVADO';
+
+export interface OrcamentoItemInput {
+  planoContaId: number;
+  centroCustoId?: number | null;
+  filialAlocacaoId?: number | null;
+  competenciaAnoMes: string;
+  valorOrcado: number;
+  observacao?: string | null;
+}
+
+export interface CriarOrcamentoRequest {
+  codigo: string;
+  nome: string;
+  descricao?: string | null;
+  periodicidade: TipoPeriodicidadeOrcamento;
+  anoReferencia: number;
+  periodoReferencia?: number | null;
+  escopoMultifilial: boolean;
+  centroCustoPadraoId?: number | null;
+  preencherBaseHistorica: boolean;
+  percentualAjusteBaseHistorica?: number | null;
+  itens?: OrcamentoItemInput[];
+  idempotencyKey?: string;
+}
+
+export interface AtualizarItensOrcamentoRequest {
+  version: number;
+  itens: OrcamentoItemInput[];
+  justificativaRevisao?: string | null;
+}
+
+export interface GerarBaseOrcamentoRequest {
+  version: number;
+  anoHistoricoReferencia?: number | null;
+  percentualAjuste?: number | null;
+  substituirItensExistentes: boolean;
+}
+
+export interface TransicaoOrcamentoRequest {
+  acao: AcaoOrcamentoAprovacao;
+  version: number;
+  parecer?: string | null;
+  idempotencyKey?: string;
+}
+
+export interface CriarNovaVersaoOrcamentoRequest {
+  versaoOrigemId?: number | null;
+  rotuloVersao?: string | null;
+  justificativaRevisao?: string | null;
+}
+
+export interface OrcamentoFilialOpcao {
+  idFilial: number;
+  codigo: string;
+  nome: string;
+}
+
+export interface OrcamentoOpcoesResponse {
+  filiais: OrcamentoFilialOpcao[];
+  planoContas: PlanoContasResponse[];
+  centrosCusto: CentroCustoResponse[];
+  parametrosInteligencia: ParametroInteligenciaAdministrativa;
+  alcadaGerenteMaximo?: number | null;
+  exigirAprovadorDistinto: boolean;
+  permitirExcecaoUnipessoal: boolean;
+  autoaprovacaoPermitidaParaUsuarioAtual: boolean;
+  competenciasEncerradas: string[];
+}
+
+export interface OrcamentoItemDetalhe {
+  idOrcamentoItem: number;
+  planoContaId: number;
+  contaPaiId?: number | null;
+  planoContaCodigo: string;
+  planoContaNome: string;
+  tipoConta?: TipoContaGerencial | null;
+  natureza?: NaturezaContaGerencial | null;
+  classificacaoCusto?: ClassificacaoCusto | null;
+  grupoDre?: GrupoDreGerencial | null;
+  centroCustoId?: number | null;
+  centroCustoCodigo?: string | null;
+  centroCustoNome?: string | null;
+  filialAlocacaoId?: number | null;
+  filialAlocacaoNome?: string | null;
+  competenciaAnoMes: string;
+  competenciaEncerrada: boolean;
+  valorOrcado: number;
+  observacao?: string | null;
+  version: number;
+}
+
+export interface OrcamentoAprovacaoHistorico {
+  idOrcamentoAprovacao: number;
+  orcamentoVersaoId: number;
+  acao: AcaoOrcamentoAprovacao;
+  statusAnterior: StatusVersaoOrcamento;
+  statusNovo: StatusVersaoOrcamento;
+  usuarioId?: number | null;
+  usuarioLogin: string;
+  papelUsuario?: string | null;
+  parecer?: string | null;
+  autoaprovacaoUnipessoal: boolean;
+  snapshotHash?: string | null;
+  criadoEm: string;
+}
+
+export interface OrcamentoVersaoResumo {
+  idOrcamentoVersao: number;
+  numeroVersao: number;
+  versaoOrigemId?: number | null;
+  rotuloVersao: string;
+  status: StatusVersaoOrcamento;
+  vigente: boolean;
+  justificativaRevisao?: string | null;
+  totalReceitasOrcadas: number;
+  totalDeducoesOrcadas: number;
+  totalCmvOrcado: number;
+  totalDespesasOrcadas: number;
+  totalInvestimentosOrcados: number;
+  resultadoLiquidoOrcado: number;
+  margemLiquidaOrcadaPct: number;
+  snapshotHash?: string | null;
+  submetidoPorUsuarioId?: number | null;
+  submetidoPor?: string | null;
+  submetidoEm?: string | null;
+  aprovadoPorUsuarioId?: number | null;
+  aprovadoPor?: string | null;
+  aprovadoEm?: string | null;
+  criadoPor?: string | null;
+  criadoEm: string;
+  version: number;
+}
+
+export interface OrcamentoResumo {
+  idOrcamento: number;
+  empresaId: number;
+  filialId: number;
+  filialNome: string;
+  codigo: string;
+  nome: string;
+  descricao?: string | null;
+  periodicidade: TipoPeriodicidadeOrcamento;
+  anoReferencia: number;
+  mesInicio: number;
+  mesFim: number;
+  dataInicio: string;
+  dataFim: string;
+  escopoMultifilial: boolean;
+  centroCustoPadraoId?: number | null;
+  centroCustoPadraoNome?: string | null;
+  versaoVigenteId?: number | null;
+  versaoVigenteNumero?: number | null;
+  statusVigente?: StatusVersaoOrcamento | null;
+  totalVersoes: number;
+  totalReceitasOrcadas: number;
+  totalDespesasOrcadas: number;
+  resultadoLiquidoOrcado: number;
+  periodoEncerrado: boolean;
+  ativo: boolean;
+  criadoPor?: string | null;
+  criadoEm: string;
+  version: number;
+}
+
+export interface OrcamentoDetalheResponse {
+  orcamento: OrcamentoResumo;
+  versaoSelecionada: OrcamentoVersaoResumo;
+  versoes: OrcamentoVersaoResumo[];
+  itens: OrcamentoItemDetalhe[];
+  historicoAprovacoes: OrcamentoAprovacaoHistorico[];
+  podeEditarItens: boolean;
+  podeSubmeter: boolean;
+  podeAprovar: boolean;
+  podeReabrir: boolean;
+  podeCriarNovaVersao: boolean;
+  bloqueioSodMesmoUsuario: boolean;
+  motivoBloqueioEdicaoOuSod?: string | null;
+}
+
+export interface OrcamentoIndicadoresExecucao {
+  receitaBrutaOrcada: number;
+  receitaBrutaRealizada: number;
+  receitaLiquidaOrcada: number;
+  receitaLiquidaRealizada: number;
+  deducoesOrcadas: number;
+  deducoesRealizadas: number;
+  cmvOrcado: number;
+  cmvRealizado: number;
+  lucroBrutoOrcado: number;
+  lucroBrutoRealizado: number;
+  despesaOrcada: number;
+  despesaRealizada: number;
+  lucroOrcado: number;
+  lucroRealizado: number;
+  margemOrcadaPercentual: number;
+  margemRealizadaPercentual: number;
+  investimentoOrcado: number;
+  desvioAbsolutoReceita: number;
+  desvioPercentualReceita: number;
+  desvioAbsolutoDespesa: number;
+  desvioPercentualDespesa: number;
+  desvioAbsolutoLucro: number;
+  desvioPercentualLucro: number;
+  saldoOrcamentarioReceita: number;
+  saldoOrcamentarioDespesa: number;
+  saldoOrcamentarioLucro: number;
+  percentualExecucaoReceita: number;
+  percentualExecucaoDespesa: number;
+  percentualExecucaoGeral: number;
+  valorComprometidoEmAberto: number;
+  valorComprometidoTotal: number;
+  percentualComprometimentoOrcamento: number;
+  receitaProjetadaEncerramento: number;
+  despesaProjetadaEncerramento: number;
+  lucroProjetadoEncerramento: number;
+  margemProjetadaPercentual: number;
+  classificacaoDesvioReceita: 'FAVORAVEL' | 'DESFAVORAVEL' | 'NO_ALVO' | string;
+  classificacaoDesvioDespesa: 'FAVORAVEL' | 'DESFAVORAVEL' | 'NO_ALVO' | string;
+  classificacaoDesvioLucro: 'FAVORAVEL' | 'DESFAVORAVEL' | 'NO_ALVO' | string;
+  lancamentosSemClassificacao: number;
+  valorSemClassificacao: number;
+  premissaProjecao: string;
+}
+
+export interface OrcamentoComparativoLinha {
+  planoContaId: number;
+  contaPaiId?: number | null;
+  codigo: string;
+  nome: string;
+  tipoConta?: TipoContaGerencial | null;
+  natureza?: NaturezaContaGerencial | null;
+  classificacaoCusto?: ClassificacaoCusto | null;
+  grupoDre?: GrupoDreGerencial | null;
+  sintetica: boolean;
+  valorOrcado: number;
+  valorRealizado: number;
+  valorComprometidoEmAberto: number;
+  valorComprometidoTotal: number;
+  valorProjetado: number;
+  desvioAbsoluto: number;
+  desvioPercentual: number;
+  saldoOrcamentario: number;
+  percentualExecucao: number;
+  percentualComprometimento: number;
+  classificacaoDesvio: 'FAVORAVEL' | 'DESFAVORAVEL' | 'NO_ALVO' | string;
+  statusSemaforo: 'VERDE' | 'AMARELO' | 'VERMELHO' | 'NEUTRO' | string;
+  filhas: OrcamentoComparativoLinha[];
+}
+
+export interface OrcamentoSerieMensal {
+  competenciaAnoMes: string;
+  rotuloMes: string;
+  competenciaEncerrada: boolean;
+  receitaOrcada: number;
+  receitaRealizada: number;
+  despesaOrcada: number;
+  despesaRealizada: number;
+  despesaComprometida: number;
+  lucroOrcado: number;
+  lucroRealizado: number;
+  lucroProjetado: number;
+}
+
+export interface OrcamentoDimensaoResumo {
+  referenciaId?: number | null;
+  codigo: string;
+  nome: string;
+  tipoInterpretacao: string;
+  valorOrcado: number;
+  valorRealizado: number;
+  valorComprometidoTotal: number;
+  valorProjetado: number;
+  desvioAbsoluto: number;
+  desvioPercentual: number;
+  saldoOrcamentario: number;
+  percentualExecucao: number;
+  classificacaoDesvio: string;
+}
+
+export interface OrcamentoComparativoResponse {
+  orcamentoId: number;
+  versaoId: number;
+  numeroVersao: number;
+  rotuloVersao: string;
+  statusVersao: StatusVersaoOrcamento;
+  codigoOrcamento: string;
+  nomeOrcamento: string;
+  periodicidade: TipoPeriodicidadeOrcamento;
+  dataInicio: string;
+  dataFim: string;
+  empresaId: number;
+  filialFiltroId?: number | null;
+  consolidadoEmpresa: boolean;
+  centroCustoFiltroId?: number | null;
+  indicadores: OrcamentoIndicadoresExecucao;
+  linhasHierarquicas: OrcamentoComparativoLinha[];
+  porGrupoDre: OrcamentoDimensaoResumo[];
+  porCentroCusto: OrcamentoDimensaoResumo[];
+  porFilial: OrcamentoDimensaoResumo[];
+  serieMensal: OrcamentoSerieMensal[];
+  alertasClassificacao: string[];
+}
+
+export interface OrcamentoDashboardResponse {
+  orcamentoDestaque?: OrcamentoResumo | null;
+  indicadores?: OrcamentoIndicadoresExecucao | null;
+  evolucaoMensal: OrcamentoSerieMensal[];
+  porGrupoDre: OrcamentoDimensaoResumo[];
+  porCentroCusto: OrcamentoDimensaoResumo[];
+  porFilial: OrcamentoDimensaoResumo[];
+  topDesviosFavoraveis: OrcamentoComparativoLinha[];
+  topDesviosDesfavoraveis: OrcamentoComparativoLinha[];
+  orcamentosDisponiveis: OrcamentoResumo[];
+  semOrcamentoNoFiltro: boolean;
+  mensagemStatus: string;
+  alertas: string[];
+}
+
+
 

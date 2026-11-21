@@ -5,6 +5,9 @@
   "description": "Apex Gestor enterprise monorepo governance for backend API, Angular/Ionic clients and Electron PDV.",
   "scripts": {
     "prepare": "husky",
+    "dev:backend": "node scripts/run-maven.cjs spring-boot:run",
+    "dev:frontend": "npm --prefix Apex_Gestor run start:web",
+    "dev:desktop": "npm --prefix Apex_Gestor run start:electron",
     "backend:test": "node scripts/run-maven.cjs -q test",
     "backend:package": "node scripts/run-maven.cjs -q -DskipTests package",
     "frontend:lint": "npm --prefix Apex_Gestor run lint",

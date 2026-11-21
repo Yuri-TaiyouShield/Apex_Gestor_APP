@@ -1,0 +1,390 @@
+.budget-shell {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  max-width: 1480px;
+  margin: 0 auto;
+  color: var(--apex-text-primary);
+}
+
+.header-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.card {
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-subtle);
+  border-radius: var(--apex-radius-lg, 14px);
+  padding: 18px;
+  box-shadow: var(--apex-shadow-sm);
+}
+
+.card h2,
+.card h3 {
+  margin: 0 0 8px;
+  color: var(--apex-text-primary);
+}
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.muted,
+.sub {
+  color: var(--apex-text-muted);
+  font-size: 0.85rem;
+}
+
+.filter-grid,
+.form-grid,
+.inline-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--apex-text-secondary, var(--apex-text-primary));
+}
+
+.field input,
+.field select,
+.field textarea,
+.table-input {
+  background: var(--apex-bg-subtle, var(--apex-bg-surface));
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md, 8px);
+  color: var(--apex-text-primary);
+  font-family: inherit;
+  font-size: 0.9rem;
+  padding: 8px 10px;
+}
+
+.table-input {
+  max-width: 130px;
+}
+
+.field--checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+}
+
+.field--checkbox input {
+  width: 16px;
+  height: 16px;
+}
+
+.field--full {
+  grid-column: 1 / -1;
+}
+
+.field--inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.budget-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--apex-border-subtle);
+  padding-bottom: 8px;
+}
+
+.tab-btn {
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: 999px;
+  color: var(--apex-text-muted);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.86rem;
+  padding: 8px 14px;
+  transition: all 0.15s ease;
+}
+
+.tab-btn.active {
+  background: var(--apex-brand-primary, #1d4ed8);
+  border-color: var(--apex-brand-primary, #1d4ed8);
+  color: #ffffff;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.dashboard-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.dimensions-grid,
+.split-list-create,
+.gov-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 16px;
+}
+
+.desvios-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.desvios-block h3 {
+  font-size: 0.92rem;
+  margin-bottom: 8px;
+}
+
+.desvio-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--apex-bg-subtle, rgba(148, 163, 184, 0.08));
+  margin-bottom: 6px;
+}
+
+.desvio-row small {
+  display: block;
+  color: var(--apex-text-muted);
+}
+
+.pill {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pill--danger {
+  background: rgba(220, 38, 38, 0.14);
+  color: #dc2626;
+}
+
+.pill--success {
+  background: rgba(5, 150, 105, 0.14);
+  color: #059669;
+}
+
+.pill--info {
+  background: rgba(29, 78, 216, 0.12);
+  color: var(--apex-brand-primary, #1d4ed8);
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.87rem;
+}
+
+.data-table th,
+.data-table td {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--apex-border-subtle);
+}
+
+.data-table th {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--apex-text-muted);
+}
+
+.sintetica-row {
+  background: rgba(29, 78, 216, 0.05);
+  font-weight: 700;
+}
+
+.selected-row {
+  background: rgba(29, 78, 216, 0.08);
+}
+
+.actions-cell,
+.workflow-actions,
+.save-bar,
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.save-bar {
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.base-hist-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin: 14px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.1);
+}
+
+.workflow-box {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.meta-kv {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 0.88rem;
+}
+
+.hash-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(15, 118, 110, 0.08);
+  border: 1px solid rgba(15, 118, 110, 0.25);
+  font-size: 0.82rem;
+  word-break: break-all;
+}
+
+.btn {
+  border: 1px solid transparent;
+  border-radius: var(--apex-radius-md, 8px);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 0.86rem;
+  padding: 8px 14px;
+  text-decoration: none;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn--sm {
+  padding: 5px 10px;
+  font-size: 0.8rem;
+}
+
+.btn--primary {
+  background: var(--apex-brand-primary, #1d4ed8);
+  color: #ffffff;
+}
+
+.btn--success {
+  background: #059669;
+  color: #ffffff;
+}
+
+.btn--danger {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.btn--outline {
+  background: transparent;
+  border-color: var(--apex-border-default);
+  color: var(--apex-text-primary);
+}
+
+.btn--ghost {
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--apex-text-primary);
+}
+
+.alert {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+}
+
+.alert--success {
+  background: rgba(5, 150, 105, 0.14);
+  border: 1px solid rgba(5, 150, 105, 0.35);
+}
+
+.alert--error {
+  background: rgba(220, 38, 38, 0.14);
+  border: 1px solid rgba(220, 38, 38, 0.35);
+}
+
+.alert--warning {
+  background: rgba(217, 119, 6, 0.14);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  margin-bottom: 12px;
+}
+
+.alert--info {
+  background: rgba(29, 78, 216, 0.1);
+  border: 1px solid rgba(29, 78, 216, 0.3);
+  margin-bottom: 12px;
+}
+
+.alert__close {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font-size: 1.2rem;
+}
+
+@media (max-width: 960px) {
+  .dashboard-split,
+  .dimensions-grid,
+  .split-list-create,
+  .gov-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .budget-shell {
+    padding: 12px;
+  }
+
+  .budget-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .tab-btn {
+    white-space: nowrap;
+  }
+}

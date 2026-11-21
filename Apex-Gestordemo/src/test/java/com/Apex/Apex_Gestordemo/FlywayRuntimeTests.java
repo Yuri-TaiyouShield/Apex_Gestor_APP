@@ -33,7 +33,7 @@ class FlywayRuntimeTests {
                 SELECT COUNT(*)
                 FROM flyway_schema_history
                 WHERE success = TRUE
-                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17')
+                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18')
                 """, Integer.class);
         Integer caixaSessao = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
@@ -86,9 +86,15 @@ class FlywayRuntimeTests {
         Integer politicaSod = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'politica_segregacao_aprovacao'
                 """, Integer.class);
+        Integer orcamentoEmpresarial = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'orcamento_empresarial'
+                """, Integer.class);
+        Integer orcamentoItem = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'orcamento_item'
+                """, Integer.class);
 
         assertThat(historico).isEqualTo(1);
-        assertThat(migrations).isEqualTo(16);
+        assertThat(migrations).isEqualTo(17);
         assertThat(caixaSessao).isEqualTo(1);
         assertThat(condicoesPagamento).isEqualTo(1);
         assertThat(categoriaEmpresa).isEqualTo(1);
@@ -101,5 +107,7 @@ class FlywayRuntimeTests {
         assertThat(saldoReceber).isEqualTo(1);
         assertThat(empresaPlanoLicenca).isEqualTo(1);
         assertThat(politicaSod).isEqualTo(1);
+        assertThat(orcamentoEmpresarial).isEqualTo(1);
+        assertThat(orcamentoItem).isEqualTo(1);
     }
 }

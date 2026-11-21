@@ -9,8 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import Service.JwtTokenService;
+import Service.PlanoContasService;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -59,14 +61,15 @@ class MySqlOperationalFlowTests {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtTokenService jwtTokenService;
+    @Autowired PlanoContasService planoContasService;
     private final ObjectMapper json = new ObjectMapper();
 
     @Test
     void mysqlValidaFlywayTenantRbacVendaCaixaFinanceiroEstoqueDevolucaoELgpd() throws Exception {
         Integer migrations = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1 AND version IN ('2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17')",
+                "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1 AND version IN ('2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18')",
                 Integer.class);
-        assertThat(migrations).isEqualTo(16);
+        assertThat(migrations).isEqualTo(17);
 
         mvc.perform(get("/api/caixa/atual"))
                 .andExpect(status().isUnauthorized());
@@ -207,6 +210,74 @@ class MySqlOperationalFlowTests {
         String users = mvc.perform(get("/api/usuarios").header("Authorization", bearer(manager)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(users).doesNotContain("senha", "hash", "refreshToken", "accessToken");
+
+        // Sublote 5.1 (V18): Smoke HTTP completo em MySQL 8.4 real (criacao, submissao, aprovacao SoD, comparativo, exportacao)
+        String owner = login("v5_dono");
+        String managerActive = login("v5_gerente");
+        jdbc.update("""
+                UPDATE empresa_plano_licenca
+                   SET features_habilitadas = CONCAT(features_habilitadas, ',ADVANCED_FINANCE')
+                 WHERE empresa_id = 1
+                   AND features_habilitadas NOT LIKE '%ADVANCED_FINANCE%'
+                """);
+        planoContasService.inicializarPadrao(1L, 1L, null);
+        Long contaReceitaId = id("SELECT id_plano_conta FROM plano_contas_gerencial WHERE empresa_id=1 AND filial_id=1 AND codigo='1.01' LIMIT 1");
+        YearMonth ym = YearMonth.now();
+        String orcBody = json.writeValueAsString(Map.of(
+                "codigo", "ORC-MYSQL-V18",
+                "nome", "Orcamento MySQL 8.4 Smoke",
+                "periodicidade", "MENSAL",
+                "anoReferencia", ym.getYear(),
+                "periodoReferencia", ym.getMonthValue(),
+                "escopoMultifilial", false,
+                "itens", List.of(Map.of(
+                        "planoContaId", contaReceitaId,
+                        "competenciaAnoMes", ym.toString(),
+                        "valorOrcado", new BigDecimal("15000.00")))));
+        String orcResp = mvc.perform(post("/api/financeiro/orcamentos")
+                        .header("Authorization", bearer(managerActive))
+                        .header("Idempotency-Key", "mysql-v18-create")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orcBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.versaoSelecionada.status").value("RASCUNHO"))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode orcNode = json.readTree(orcResp);
+        long orcId = orcNode.get("orcamento").get("idOrcamento").asLong();
+        long verId = orcNode.get("versaoSelecionada").get("idOrcamentoVersao").asLong();
+        long verNum = orcNode.get("versaoSelecionada").get("version").asLong();
+
+        String subResp = mvc.perform(post("/api/financeiro/orcamentos/{id}/versoes/{vid}/transicao", orcId, verId)
+                        .header("Authorization", bearer(managerActive))
+                        .header("Idempotency-Key", "mysql-v18-sub")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "version", verNum, "acao", "SUBMETIDO", "parecer", "Submissao em MySQL 8.4 real"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.versaoSelecionada.status").value("SUBMETIDO"))
+                .andReturn().getResponse().getContentAsString();
+        long verNum2 = json.readTree(subResp).get("versaoSelecionada").get("version").asLong();
+
+        mvc.perform(post("/api/financeiro/orcamentos/{id}/versoes/{vid}/transicao", orcId, verId)
+                        .header("Authorization", bearer(owner))
+                        .header("Idempotency-Key", "mysql-v18-apr")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "version", verNum2, "acao", "APROVADO", "parecer", "Aprovacao SoD em MySQL 8.4 real"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.versaoSelecionada.status").value("APROVADO"))
+                .andExpect(jsonPath("$.versaoSelecionada.snapshotHash").isNotEmpty());
+
+        mvc.perform(get("/api/financeiro/orcamentos/{id}/comparativo", orcId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.indicadores.receitaBrutaOrcada").value(15000.0));
+        mvc.perform(get("/api/financeiro/orcamentos/{id}/exportar", orcId)
+                        .param("formato", "JSON")
+                        .header("Authorization", bearer(owner)))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orcamento_versao_aud WHERE orcamento_id=?", Integer.class, orcId))
+                .isGreaterThanOrEqualTo(3);
     }
 
     private String login(String login) throws Exception {

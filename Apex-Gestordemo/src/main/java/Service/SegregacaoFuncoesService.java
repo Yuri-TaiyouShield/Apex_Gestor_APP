@@ -142,13 +142,30 @@ public class SegregacaoFuncoesService {
             BigDecimal valorOperacao,
             String justificativa,
             HttpServletRequest request) {
+        return validarAprovacaoInterna(
+                dominioRaw,
+                submetidoPorUsuarioId,
+                valorOperacao,
+                justificativa,
+                null,
+                request);
+    }
+
+    @Transactional
+    public ValidacaoSegregacaoResponseDTO validarAprovacaoInterna(
+            String dominioRaw,
+            Long submetidoPorUsuarioId,
+            BigDecimal valorOperacao,
+            String justificativa,
+            Long filialPoliticaId,
+            HttpServletRequest request) {
         String dominio = normalizeDomain(dominioRaw);
         if (submetidoPorUsuarioId == null || submetidoPorUsuarioId <= 0) {
             throw new IllegalArgumentException("Identificador do usuario solicitante e obrigatorio para validacao SoD.");
         }
 
         Long empresaId = tenantScopeService.empresaId(request);
-        Long filialId = tenantScopeService.filialId(request);
+        Long filialId = filialPoliticaId != null ? filialPoliticaId : tenantScopeService.filialId(request);
         Long aprovadoPorUsuarioId = privacyGuardService.currentUserId(request);
         if (aprovadoPorUsuarioId == null || aprovadoPorUsuarioId <= 0) {
             throw new SegregationOfDutiesViolationException(

@@ -75,9 +75,21 @@ import {
   SimulacaoInvestimentoRequest,
   SimulacaoPrecificacaoRequest,
   SimulacaoPrecificacaoResponse,
+  StatusVersaoOrcamento,
   TaxCalculationRequest,
   TipoDespesa,
+  TipoPeriodicidadeOrcamento,
   TransferenciaInternaRequest,
+  TransicaoOrcamentoRequest,
+  AtualizarItensOrcamentoRequest,
+  CriarNovaVersaoOrcamentoRequest,
+  CriarOrcamentoRequest,
+  GerarBaseOrcamentoRequest,
+  OrcamentoComparativoResponse,
+  OrcamentoDashboardResponse,
+  OrcamentoDetalheResponse,
+  OrcamentoOpcoesResponse,
+  OrcamentoResumo,
   Usuario,
   Venda,
   VendaDevolucaoRequest
@@ -844,6 +856,187 @@ export class ApexApiService {
       '/api/financeiro/indicadores/investimentos/simular',
       payload,
       params
+    );
+  }
+
+  // =========================================================================
+  // Sublote 5.1 - Orcamento Empresarial
+  // =========================================================================
+
+  getOrcamentoOpcoes(anoReferencia?: number): Observable<OrcamentoOpcoesResponse> {
+    const params = this.buildParams({
+      anoReferencia: anoReferencia !== undefined ? String(anoReferencia) : undefined
+    });
+    return this.getWithOptionalParams<OrcamentoOpcoesResponse>('/api/financeiro/orcamentos/opcoes', params);
+  }
+
+  listarOrcamentos(query: {
+    anoReferencia?: number | null;
+    periodicidade?: TipoPeriodicidadeOrcamento | null;
+    status?: StatusVersaoOrcamento | null;
+    filialFiltroId?: number | null;
+    somenteAtivos?: boolean;
+  } = {}): Observable<OrcamentoResumo[]> {
+    const params = this.buildParams({
+      anoReferencia: query.anoReferencia !== undefined && query.anoReferencia !== null ? String(query.anoReferencia) : undefined,
+      periodicidade: query.periodicidade ?? undefined,
+      status: query.status ?? undefined,
+      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
+      somenteAtivos: query.somenteAtivos
+    });
+    return this.getWithOptionalParams<OrcamentoResumo[]>('/api/financeiro/orcamentos', params);
+  }
+
+  getOrcamentoDashboard(query: {
+    orcamentoId?: number | null;
+    anoReferencia?: number | null;
+    periodicidade?: TipoPeriodicidadeOrcamento | null;
+    filialFiltroId?: number | null;
+    consolidarFiliais?: boolean;
+    centroCustoFiltroId?: number | null;
+  } = {}): Observable<OrcamentoDashboardResponse> {
+    const params = this.buildParams({
+      orcamentoId: query.orcamentoId !== undefined && query.orcamentoId !== null ? String(query.orcamentoId) : undefined,
+      anoReferencia: query.anoReferencia !== undefined && query.anoReferencia !== null ? String(query.anoReferencia) : undefined,
+      periodicidade: query.periodicidade ?? undefined,
+      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
+      consolidarFiliais: query.consolidarFiliais,
+      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
+    });
+    return this.getWithOptionalParams<OrcamentoDashboardResponse>('/api/financeiro/orcamentos/dashboard', params);
+  }
+
+  getOrcamentoDetalhe(id: number, versaoId?: number | null): Observable<OrcamentoDetalheResponse> {
+    const params = this.buildParams({
+      versaoId: versaoId !== undefined && versaoId !== null ? String(versaoId) : undefined
+    });
+    return this.getWithOptionalParams<OrcamentoDetalheResponse>(`/api/financeiro/orcamentos/${id}`, params);
+  }
+
+  criarOrcamento(payload: CriarOrcamentoRequest): Observable<OrcamentoDetalheResponse> {
+    const idempotencyKey = payload.idempotencyKey ?? this.newIdempotencyKey();
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.post<OrcamentoDetalheResponse>(
+          this.config.apiUrl('/api/financeiro/orcamentos'),
+          { ...payload, idempotencyKey },
+          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
+        )
+      ),
+      tap(() => this.invalidate('/api/financeiro/orcamentos'))
+    );
+  }
+
+  atualizarItensOrcamento(
+    orcamentoId: number,
+    versaoId: number,
+    payload: AtualizarItensOrcamentoRequest
+  ): Observable<OrcamentoDetalheResponse> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.put<OrcamentoDetalheResponse>(
+          this.config.apiUrl(`/api/financeiro/orcamentos/${orcamentoId}/versoes/${versaoId}/itens`),
+          payload
+        )
+      ),
+      tap(() => this.invalidate('/api/financeiro/orcamentos'))
+    );
+  }
+
+  gerarBaseHistoricaOrcamento(
+    orcamentoId: number,
+    versaoId: number,
+    payload: GerarBaseOrcamentoRequest
+  ): Observable<OrcamentoDetalheResponse> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.post<OrcamentoDetalheResponse>(
+          this.config.apiUrl(`/api/financeiro/orcamentos/${orcamentoId}/versoes/${versaoId}/gerar-base-historica`),
+          payload
+        )
+      ),
+      tap(() => this.invalidate('/api/financeiro/orcamentos'))
+    );
+  }
+
+  transicionarVersaoOrcamento(
+    orcamentoId: number,
+    versaoId: number,
+    payload: TransicaoOrcamentoRequest
+  ): Observable<OrcamentoDetalheResponse> {
+    const idempotencyKey = payload.idempotencyKey ?? this.newIdempotencyKey();
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.post<OrcamentoDetalheResponse>(
+          this.config.apiUrl(`/api/financeiro/orcamentos/${orcamentoId}/versoes/${versaoId}/transicao`),
+          { ...payload, idempotencyKey },
+          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
+        )
+      ),
+      tap(() => this.invalidate('/api/financeiro/orcamentos'))
+    );
+  }
+
+  criarNovaVersaoOrcamento(
+    orcamentoId: number,
+    payload: CriarNovaVersaoOrcamentoRequest = {}
+  ): Observable<OrcamentoDetalheResponse> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.post<OrcamentoDetalheResponse>(
+          this.config.apiUrl(`/api/financeiro/orcamentos/${orcamentoId}/nova-versao`),
+          payload
+        )
+      ),
+      tap(() => this.invalidate('/api/financeiro/orcamentos'))
+    );
+  }
+
+  getOrcamentoComparativo(
+    orcamentoId: number,
+    query: {
+      versaoId?: number | null;
+      filialFiltroId?: number | null;
+      consolidarFiliais?: boolean;
+      centroCustoFiltroId?: number | null;
+    } = {}
+  ): Observable<OrcamentoComparativoResponse> {
+    const params = this.buildParams({
+      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
+      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
+      consolidarFiliais: query.consolidarFiliais,
+      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
+    });
+    return this.getWithOptionalParams<OrcamentoComparativoResponse>(
+      `/api/financeiro/orcamentos/${orcamentoId}/comparativo`,
+      params
+    );
+  }
+
+  exportarOrcamento(
+    orcamentoId: number,
+    formato: 'CSV' | 'JSON',
+    query: {
+      versaoId?: number | null;
+      filialFiltroId?: number | null;
+      consolidarFiliais?: boolean;
+      centroCustoFiltroId?: number | null;
+    } = {}
+  ): Observable<string> {
+    const params = this.buildParams({
+      formato,
+      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
+      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
+      consolidarFiliais: query.consolidarFiliais,
+      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
+    });
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.get(this.config.apiUrl(`/api/financeiro/orcamentos/${orcamentoId}/exportar`), {
+          params,
+          responseType: 'text'
+        })
+      )
     );
   }
 

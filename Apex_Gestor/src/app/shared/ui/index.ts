@@ -7,6 +7,10 @@ export { ApexPageHeaderComponent, type ApexBreadcrumb } from './page-header/apex
 export { ApexKpiCardComponent } from './kpi-card/apex-kpi-card.component';
 export { ApexSparklineChartComponent } from './charts/apex-sparkline-chart.component';
 export { ApexTrendChartComponent, type ApexTrendChartMode } from './charts/apex-trend-chart.component';
+export {
+  ApexComparisonBarsChartComponent,
+  type ApexComparisonBarItem
+} from './charts/apex-comparison-bars-chart.component';
 export { ApexDonutChartComponent } from './charts/apex-donut-chart.component';
 export {
   APEX_SERIES_COLORS,

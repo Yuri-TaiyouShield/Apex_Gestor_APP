@@ -169,6 +169,13 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/finance-indicators.page').then((m) => m.FinanceIndicatorsPage)
   },
   {
+    path: 'finance/budget',
+    title: 'Orçamento Empresarial',
+    canActivate: [roleGuard, featureGuard],
+    data: { roles: FINANCE_FOUNDATION_ROLES, features: ['FINANCIAL_CORE', 'ADVANCED_FINANCE'] },
+    loadComponent: () => import('./pages/finance-budget.page').then((m) => m.FinanceBudgetPage)
+  },
+  {
     path: 'finance-operations',
     title: 'Financeiro operacional',
     canActivate: [roleGuard, featureGuard],
