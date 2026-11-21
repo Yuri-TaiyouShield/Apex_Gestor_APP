@@ -41,18 +41,19 @@ public class Endereco {
     private Long filialId;
 
     @Override
-    public final boolean equals(Object o) {
+    public boolean equals(Object o) {
         if (this == o) {
             return true;
         }
         if (!(o instanceof Endereco other)) {
             return false;
         }
-        return idEndereco != null && Objects.equals(idEndereco, other.getIdEndereco());
+        Long thisId = getIdEndereco();
+        return thisId != null && Objects.equals(thisId, other.getIdEndereco());
     }
 
     @Override
-    public final int hashCode() {
+    public int hashCode() {
         return Endereco.class.hashCode();
     }
 }

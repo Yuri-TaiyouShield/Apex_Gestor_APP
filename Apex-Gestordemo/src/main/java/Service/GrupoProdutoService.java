@@ -5,6 +5,7 @@ import Repository.GrupoProdutoRepository;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -41,6 +42,15 @@ public class GrupoProdutoService {
         if (grupoProduto.getNome() == null || grupoProduto.getNome().isBlank()) {
             throw new IllegalArgumentException("Nome do grupo de produto e obrigatorio.");
         }
+        if (grupoProduto.getIdGrupoProduto() != null) {
+            GrupoProduto existente = grupoProdutoRepository
+                    .findVisibleById(grupoProduto.getIdGrupoProduto(), empresaId, filialId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Grupo de produto nao encontrado no escopo da empresa/filial."));
+            if (existente.getEmpresaId() == null) {
+                throw new AccessDeniedException("Registros globais do catalogo nao podem ser alterados pelo tenant.");
+            }
+        }
         if (grupoProduto.getStatus() == 0) {
             grupoProduto.setStatus(1);
         }
@@ -62,6 +72,9 @@ public class GrupoProdutoService {
     public GrupoProduto desativar(Long id, Long empresaId, Long filialId) {
         GrupoProduto grupoProduto = buscarPorId(id, empresaId, filialId)
                 .orElseThrow(() -> new RuntimeException("Grupo de produto nao encontrado no escopo da empresa/filial."));
+        if (grupoProduto.getEmpresaId() == null) {
+            throw new AccessDeniedException("Registros globais do catalogo nao podem ser alterados pelo tenant.");
+        }
         String anterior = resumo(grupoProduto);
         grupoProduto.setStatus(0);
         grupoProduto.setEmpresaId(empresaId);

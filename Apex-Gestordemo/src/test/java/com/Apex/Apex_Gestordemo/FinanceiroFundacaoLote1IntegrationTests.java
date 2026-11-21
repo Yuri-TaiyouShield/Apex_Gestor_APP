@@ -26,6 +26,7 @@ import Model.FinancialAuditEvent;
 import Model.FormaPagamento;
 import Model.Fornecedor;
 import Model.GrupoDreGerencial;
+import Model.GrupoProduto;
 import Model.NaturezaContaGerencial;
 import Model.OrigemClassificacaoFinanceira;
 import Model.Perfil;
@@ -54,6 +55,7 @@ import Repository.FilialRepository;
 import Repository.FinancialAuditEventRepository;
 import Repository.FormaPagamentoRepository;
 import Repository.FornecedorRepository;
+import Repository.GrupoProdutoRepository;
 import Repository.PerfilRepository;
 import Repository.PlanoContasGerencialRepository;
 import Repository.ProdutoRepository;
@@ -127,6 +129,7 @@ class FinanceiroFundacaoLote1IntegrationTests {
     @Autowired private PerfilRepository perfilRepository;
     @Autowired private UsuarioRepository usuarioRepository;
     @Autowired private CategoriaRepository categoriaRepository;
+    @Autowired private GrupoProdutoRepository grupoProdutoRepository;
     @Autowired private FormaPagamentoRepository formaPagamentoRepository;
     @Autowired private TipoDespesaRepository tipoDespesaRepository;
     @Autowired private DespesaRepository despesaRepository;
@@ -723,6 +726,14 @@ class FinanceiroFundacaoLote1IntegrationTests {
         globalCat.setFilialId(null);
         globalCat = categoriaRepository.save(globalCat);
 
+        GrupoProduto globalGrupo = new GrupoProduto();
+        globalGrupo.setNome("Global Grupo " + SEQ.incrementAndGet());
+        globalGrupo.setDescricao("Grupo global");
+        globalGrupo.setStatus(1);
+        globalGrupo.setEmpresaId(null);
+        globalGrupo.setFilialId(null);
+        globalGrupo = grupoProdutoRepository.save(globalGrupo);
+
         mvc.perform(put("/api/despesas/tipos/" + globalTipo.getIdTipoDespesa())
                         .header("Authorization", bearer(token1))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -747,6 +758,16 @@ class FinanceiroFundacaoLote1IntegrationTests {
                 .andExpect(status().isForbidden());
 
         mvc.perform(patch("/api/categorias/" + globalCat.getIdCategoria() + "/desativar")
+                        .header("Authorization", bearer(token1)))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(put("/api/grupos-produtos/" + globalGrupo.getIdGrupoProduto())
+                        .header("Authorization", bearer(token1))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nome\":\"Grupo Alterado\",\"descricao\":\"Desc\",\"status\":1}"))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(patch("/api/grupos-produtos/" + globalGrupo.getIdGrupoProduto() + "/desativar")
                         .header("Authorization", bearer(token1)))
                 .andExpect(status().isForbidden());
     }
