@@ -44,7 +44,7 @@ public class FinanceiroOperacionalController {
         Long empresaId = empresa(request);
         Long filialId = filial(request);
         Map<Long, String> clientesById = clienteRepository
-                .findByEmpresaIdAndFilialIdAndDeletedAtIsNullOrderByNomeRazaoAsc(empresaId, filialId)
+                .findByEmpresaIdAndFilialIdOrderByNomeRazaoAsc(empresaId, filialId)
                 .stream()
                 .collect(Collectors.toMap(Model.Cliente::getIdCliente, Model.Cliente::getNomeRazao, (a, b) -> a));
         Map<Long, String> vendasById = vendaRepository

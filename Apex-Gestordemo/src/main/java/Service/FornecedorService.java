@@ -1,12 +1,15 @@
 package Service;
 
+import Model.Endereco;
 import Model.Fornecedor;
+import Repository.EnderecoRepository;
 import Repository.FornecedorRepository;
 import jakarta.persistence.EntityNotFoundException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -14,6 +17,8 @@ public class FornecedorService {
 
     @Autowired
     private FornecedorRepository fornecedorRepository;
+    @Autowired
+    private EnderecoRepository enderecoRepository;
 
     public List<Fornecedor> listarTodos() {
         return fornecedorRepository.findAll();
@@ -60,10 +65,27 @@ public class FornecedorService {
         if (fornecedor.getIdFornecedor() == null && fornecedor.getStatus() == 0) {
             fornecedor.setStatus(1);
         }
-        if (fornecedor.getIdFornecedor() != null
-                && buscarPorId(fornecedor.getIdFornecedor(), empresaAtual, filialAtual).isEmpty()) {
-            throw new EntityNotFoundException("Fornecedor nao encontrado no escopo da empresa/filial.");
+        if (fornecedor.getIdFornecedor() == null) {
+            fornecedor.getEndereco().setIdEndereco(null);
+        } else {
+            Fornecedor existente = buscarPorId(fornecedor.getIdFornecedor(), empresaAtual, filialAtual)
+                    .orElseThrow(() -> new EntityNotFoundException("Fornecedor nao encontrado no escopo da empresa/filial."));
+            Endereco enderecoAtual = fornecedor.getEndereco();
+            Long incomingEndId = enderecoAtual.getIdEndereco();
+            if (incomingEndId != null) {
+                boolean pertenceAoTenant = enderecoRepository
+                        .findByIdEnderecoAndEmpresaIdAndFilialId(incomingEndId, empresaAtual, filialAtual)
+                        .isPresent();
+                Long ownedEndId = existente.getEndereco() == null ? null : existente.getEndereco().getIdEndereco();
+                if (!pertenceAoTenant || !incomingEndId.equals(ownedEndId)) {
+                    throw new AccessDeniedException("Endereco informado nao pertence ao fornecedor ou ao escopo da empresa/filial.");
+                }
+            } else if (existente.getEndereco() != null && existente.getEndereco().getIdEndereco() != null) {
+                enderecoAtual.setIdEndereco(existente.getEndereco().getIdEndereco());
+            }
         }
+        fornecedor.getEndereco().setEmpresaId(empresaAtual);
+        fornecedor.getEndereco().setFilialId(filialAtual);
         fornecedor.setEmpresaId(empresaAtual);
         fornecedor.setFilialId(filialAtual);
         return fornecedorRepository.save(fornecedor);

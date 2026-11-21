@@ -70,7 +70,8 @@ public class FornecedorController {
     public ResponseEntity<FornecedorResponseDTO> criar(@Valid @RequestBody FornecedorRequestDTO requestBody,
             HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.SUPPLIER_CREATE, "Fornecedores", "criar fornecedor");
-        Fornecedor salvo = fornecedorService.salvar(toEntity(requestBody, null), empresaId(request), filialId(request));
+        boolean fullAccess = privacyGuardService.canViewSensitiveData(request);
+        Fornecedor salvo = fornecedorService.salvar(toEntity(requestBody, null, true), empresaId(request), filialId(request));
         auditTrailService.registrarPrivacidade(
                 "FORNECEDOR_CRIADO",
                 "Fornecedor",
@@ -80,7 +81,7 @@ public class FornecedorController {
                 resumoFornecedor(salvo),
                 request,
                 "Cadastro operacional de fornecedor.");
-        return new ResponseEntity<>(toResponse(salvo, privacyGuardService.canViewSensitiveData(request)),
+        return new ResponseEntity<>(toResponse(salvo, fullAccess),
                 HttpStatus.CREATED);
     }
 
@@ -89,10 +90,14 @@ public class FornecedorController {
             @Valid @RequestBody FornecedorRequestDTO requestBody,
             HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.SUPPLIER_UPDATE, "Fornecedores", "atualizar fornecedor");
+        boolean fullAccess = privacyGuardService.canViewSensitiveData(request);
         return fornecedorService.buscarPorId(id, empresaId(request), filialId(request))
                 .map(existente -> {
                     String anterior = resumoFornecedor(existente);
-                    Fornecedor salvo = fornecedorService.salvar(toEntity(requestBody, existente), empresaId(request), filialId(request));
+                    Fornecedor salvo = fornecedorService.salvar(
+                            toEntity(requestBody, existente, fullAccess),
+                            empresaId(request),
+                            filialId(request));
                     auditTrailService.registrarPrivacidade(
                             "FORNECEDOR_ATUALIZADO",
                             "Fornecedor",
@@ -102,7 +107,7 @@ public class FornecedorController {
                             resumoFornecedor(salvo),
                             request,
                             "Atualizacao operacional de fornecedor.");
-                    return ResponseEntity.ok(toResponse(salvo, privacyGuardService.canViewSensitiveData(request)));
+                    return ResponseEntity.ok(toResponse(salvo, fullAccess));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -127,26 +132,49 @@ public class FornecedorController {
         }
     }
 
-    private Fornecedor toEntity(FornecedorRequestDTO request, Fornecedor existente) {
+    private Fornecedor toEntity(FornecedorRequestDTO request, Fornecedor existente, boolean fullAccess) {
         Fornecedor fornecedor = existente == null ? new Fornecedor() : existente;
         if (request.status() != null) {
             fornecedor.setStatus(request.status());
         }
         fornecedor.setRazaoSocial(request.razaoSocial());
         fornecedor.setNomeFantasia(request.nomeFantasia());
-        fornecedor.setCnpj(privacyGuardService.normalizeDocument(request.cnpj()));
         fornecedor.setInscricaoEstadual(request.inscricaoEstadual());
-        fornecedor.setEmail(request.email());
-        fornecedor.setTelefone(privacyGuardService.normalizeDocument(request.telefone()));
-        fornecedor.setCelular(privacyGuardService.normalizeDocument(request.celular()));
         fornecedor.setSituacaoFiscal(request.situacaoFiscal());
         fornecedor.setCondicoesPagamento(request.condicoesPagamento());
-        fornecedor.setDadosBancarios(request.dadosBancarios());
         fornecedor.setObservacoes(request.observacoes());
-        if (request.endereco() != null) {
-            fornecedor.setEndereco(request.endereco().toEntity());
+        if (existente == null || fullAccess) {
+            rejectMaskedPii(request);
+            fornecedor.setCnpj(privacyGuardService.normalizeDocument(request.cnpj()));
+            fornecedor.setEmail(request.email());
+            fornecedor.setTelefone(privacyGuardService.normalizeDocument(request.telefone()));
+            fornecedor.setCelular(privacyGuardService.normalizeDocument(request.celular()));
+            fornecedor.setDadosBancarios(request.dadosBancarios());
+            if (request.endereco() != null) {
+                fornecedor.setEndereco(request.endereco().toEntity());
+            }
         }
         return fornecedor;
+    }
+
+    private void rejectMaskedPii(FornecedorRequestDTO request) {
+        if (privacyGuardService.isMaskedValue(request.cnpj())
+                || privacyGuardService.isMaskedValue(request.email())
+                || privacyGuardService.isMaskedValue(request.telefone())
+                || privacyGuardService.isMaskedValue(request.celular())
+                || privacyGuardService.isMaskedValue(request.dadosBancarios())) {
+            throw new IllegalArgumentException("Payload contem marcadores de mascara LGPD e nao pode ser persistido.");
+        }
+        EnderecoResumoDTO endereco = request.endereco();
+        if (endereco != null && (privacyGuardService.isMaskedValue(endereco.cep())
+                || privacyGuardService.isMaskedValue(endereco.logradouro())
+                || privacyGuardService.isMaskedValue(endereco.bairro())
+                || privacyGuardService.isMaskedValue(endereco.numero())
+                || privacyGuardService.isMaskedValue(endereco.complemento())
+                || privacyGuardService.isMaskedValue(endereco.cidade())
+                || privacyGuardService.isMaskedValue(endereco.estado()))) {
+            throw new IllegalArgumentException("Endereco contem marcadores de mascara LGPD e nao pode ser persistido.");
+        }
     }
 
     private FornecedorResponseDTO toResponse(Fornecedor fornecedor, boolean fullAccess) {
@@ -168,7 +196,8 @@ public class FornecedorController {
                 fornecedor.getEmpresaId(),
                 fornecedor.getFilialId(),
                 privacyGuardService.maskAddress(fornecedor.getEndereco(), fullAccess),
-                "PROTEGIDO");
+                "PROTEGIDO",
+                !fullAccess);
     }
 
     private String resumoFornecedor(Fornecedor fornecedor) {

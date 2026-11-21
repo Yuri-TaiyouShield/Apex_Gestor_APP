@@ -2982,7 +2982,7 @@ public class FluxoCaixaService {
     private Map<Long, String> carregarClientesPorId(Long empresaId, List<Long> filiaisIds) {
         Map<Long, String> map = new HashMap<>();
         for (Long fId : filiaisIds) {
-            for (Cliente c : clienteRepository.findByEmpresaIdAndFilialIdAndDeletedAtIsNullOrderByNomeRazaoAsc(empresaId, fId)) {
+            for (Cliente c : clienteRepository.findByEmpresaIdAndFilialIdOrderByNomeRazaoAsc(empresaId, fId)) {
                 map.put(c.getIdCliente(), c.getNomeRazao());
             }
         }

@@ -24,7 +24,15 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long> {
     List<Cliente> findByEmpresaIdAndFilialIdAndDeletedAtIsNullOrderByNomeRazaoAsc(Long empresaId, Long filialId);
 
     @EntityGraph(attributePaths = "enderecos")
+    List<Cliente> findByEmpresaIdAndFilialIdAndAnonimizadoEmIsNullOrderByNomeRazaoAsc(Long empresaId, Long filialId);
+
+    List<Cliente> findByEmpresaIdAndFilialIdOrderByNomeRazaoAsc(Long empresaId, Long filialId);
+
+    @EntityGraph(attributePaths = "enderecos")
     Optional<Cliente> findByIdClienteAndEmpresaIdAndFilialId(Long idCliente, Long empresaId, Long filialId);
+
+    @EntityGraph(attributePaths = "enderecos")
+    Optional<Cliente> findByIdClienteAndEmpresaIdAndFilialIdAndAnonimizadoEmIsNull(Long idCliente, Long empresaId, Long filialId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @EntityGraph(attributePaths = "enderecos")

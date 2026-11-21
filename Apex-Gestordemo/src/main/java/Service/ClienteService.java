@@ -1,25 +1,35 @@
 package Service;
 
 import Model.Cliente;
+import Model.Endereco;
 import Repository.ClienteRepository;
+import Repository.EnderecoRepository;
+import jakarta.persistence.EntityNotFoundException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ClienteService {
 
     @Autowired
     private ClienteRepository clienteRepository;
+    @Autowired
+    private EnderecoRepository enderecoRepository;
 
     public List<Cliente> listarTodos() {
         return clienteRepository.findAll();
     }
 
     public List<Cliente> listarTodos(Long empresaId, Long filialId) {
-        return clienteRepository.findByEmpresaIdAndFilialIdAndDeletedAtIsNullOrderByNomeRazaoAsc(empresaId, filialId);
+        return clienteRepository.findByEmpresaIdAndFilialIdAndAnonimizadoEmIsNullOrderByNomeRazaoAsc(empresaId, filialId);
     }
 
     public Optional<Cliente> buscarPorId(Long id) {
@@ -49,16 +59,52 @@ public class ClienteService {
         if (cliente.getEnderecos() == null || cliente.getEnderecos().isEmpty()) {
             throw new IllegalArgumentException("Informe ao menos um endereco para o cliente.");
         }
+        Cliente existente = null;
+        if (cliente.getIdCliente() != null) {
+            existente = buscarPorId(cliente.getIdCliente(), empresaAtual, filialAtual)
+                    .orElseThrow(() -> new EntityNotFoundException("Cliente nao encontrado no escopo da empresa/filial."));
+            if (existente.getAnonimizadoEm() != null || cliente.getAnonimizadoEm() != null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Cliente anonimizado nao pode ser alterado ou reativado.");
+            }
+        } else if (cliente.getAnonimizadoEm() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cliente anonimizado nao pode ser salvo.");
+        }
+
+        Set<Long> enderecosPermitidos = existente == null || existente.getEnderecos() == null
+                ? Set.of()
+                : existente.getEnderecos().stream()
+                        .map(Endereco::getIdEndereco)
+                        .filter(java.util.Objects::nonNull)
+                        .collect(Collectors.toSet());
+
         cliente.getEnderecos().forEach(endereco -> {
             if (endereco.getCep() == null || endereco.getCep().isBlank()) {
                 throw new IllegalArgumentException("CEP do endereco do cliente e obrigatorio.");
             }
+            if (cliente.getIdCliente() == null) {
+                endereco.setIdEndereco(null);
+            } else if (endereco.getIdEndereco() != null) {
+                boolean pertenceAoTenant = enderecoRepository
+                        .findByIdEnderecoAndEmpresaIdAndFilialId(endereco.getIdEndereco(), empresaAtual, filialAtual)
+                        .isPresent();
+                if (!pertenceAoTenant || !enderecosPermitidos.contains(endereco.getIdEndereco())) {
+                    throw new AccessDeniedException("Endereco informado nao pertence ao cliente ou ao escopo da empresa/filial.");
+                }
+            }
+            endereco.setEmpresaId(empresaAtual);
+            endereco.setFilialId(filialAtual);
         });
+
         if (cliente.getDataCadastro() == null) {
             cliente.setDataCadastro(LocalDateTime.now());
         }
         if (cliente.getIdCliente() == null && cliente.getStatus() == 0) {
             cliente.setStatus(1);
+        }
+        if (cliente.getIdCliente() != null && cliente.getStatus() == 1) {
+            cliente.setDeletedAt(null);
+            cliente.setDeletedBy(null);
+            cliente.setMotivoRetencao(null);
         }
         if (cliente.getEmpresaId() == null) {
             cliente.setEmpresaId(empresaAtual);
@@ -74,20 +120,41 @@ public class ClienteService {
 
     public Cliente desativar(Long id) {
         Cliente cliente = clienteRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Cliente nao encontrado"));
-        cliente.setStatus(0);
-        cliente.setDeletedAt(LocalDateTime.now());
-        cliente.setDeletedBy("sistema");
-        cliente.setMotivoRetencao("Registro mantido para historico operacional, financeiro e auditoria.");
-        return clienteRepository.save(cliente);
+                .orElseThrow(() -> new EntityNotFoundException("Cliente nao encontrado"));
+        return aplicarDesativacao(cliente, "sistema");
     }
 
     public Cliente desativar(Long id, Long empresaId, Long filialId) {
+        return desativar(id, empresaId, filialId, "sistema");
+    }
+
+    public Cliente desativar(Long id, Long empresaId, Long filialId, String actorLogin) {
         Cliente cliente = buscarPorId(id, empresaId, filialId)
-                .orElseThrow(() -> new RuntimeException("Cliente nao encontrado"));
+                .orElseThrow(() -> new EntityNotFoundException("Cliente nao encontrado"));
+        return aplicarDesativacao(cliente, actorLogin);
+    }
+
+    public Cliente reativar(Long id, Long empresaId, Long filialId) {
+        Cliente cliente = buscarPorId(id, empresaId, filialId)
+                .orElseThrow(() -> new EntityNotFoundException("Cliente nao encontrado"));
+        if (cliente.getAnonimizadoEm() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cliente anonimizado nao pode ser reativado.");
+        }
+        cliente.setStatus(1);
+        cliente.setDeletedAt(null);
+        cliente.setDeletedBy(null);
+        cliente.setMotivoRetencao(null);
+        return clienteRepository.save(cliente);
+    }
+
+    private Cliente aplicarDesativacao(Cliente cliente, String actorLogin) {
+        if (cliente.getAnonimizadoEm() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cliente anonimizado nao pode ser alterado ou desativado.");
+        }
+        String ator = actorLogin == null || actorLogin.isBlank() ? "sistema" : actorLogin;
         cliente.setStatus(0);
         cliente.setDeletedAt(LocalDateTime.now());
-        cliente.setDeletedBy("sistema");
+        cliente.setDeletedBy(ator);
         cliente.setMotivoRetencao("Registro mantido para historico operacional, financeiro e auditoria.");
         return clienteRepository.save(cliente);
     }

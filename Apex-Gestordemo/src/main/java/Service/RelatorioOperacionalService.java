@@ -43,7 +43,7 @@ public class RelatorioOperacionalService {
 
     public RelatorioOperacionalDTO clientes(Long empresaId, Long filialId) {
         List<Cliente> clientes = clienteRepository
-                .findByEmpresaIdAndFilialIdAndDeletedAtIsNullOrderByNomeRazaoAsc(empresaId, filialId);
+                .findByEmpresaIdAndFilialIdAndAnonimizadoEmIsNullOrderByNomeRazaoAsc(empresaId, filialId);
         return simples("Clientes", clientes.size(), contarAtivosClientes(clientes), List.of());
     }
 

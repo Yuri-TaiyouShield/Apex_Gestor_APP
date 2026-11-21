@@ -21,5 +21,6 @@ public record ClienteResponseDTO(
         Long filialId,
         Set<EnderecoResumoDTO> enderecos,
         Boolean anonimizado,
-        String lgpdStatus) {
+        String lgpdStatus,
+        boolean dadosMascarados) {
 }

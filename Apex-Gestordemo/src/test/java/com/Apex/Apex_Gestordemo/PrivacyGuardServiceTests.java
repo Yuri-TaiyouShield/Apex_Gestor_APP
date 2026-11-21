@@ -23,6 +23,10 @@ class PrivacyGuardServiceTests {
         assertThat(privacyGuardService.maskIdentifier("admin@apex.local")).isEqualTo("a***@apex.local");
         assertThat(privacyGuardService.maskIp("192.168.15.42")).isEqualTo("192.168.*.*");
         assertThat(privacyGuardService.maskIp("2001:db8:85a3::8a2e:370:7334")).isEqualTo("2001:db8:***");
+        assertThat(privacyGuardService.isMaskedValue("***8909")).isTrue();
+        assertThat(privacyGuardService.isMaskedValue("(**) ****-7777")).isTrue();
+        assertThat(privacyGuardService.isMaskedValue("70***-***")).isTrue();
+        assertThat(privacyGuardService.isMaskedValue("joao@apex.local")).isFalse();
     }
 
     @Test

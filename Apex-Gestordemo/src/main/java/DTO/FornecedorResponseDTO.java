@@ -20,5 +20,6 @@ public record FornecedorResponseDTO(
         Long empresaId,
         Long filialId,
         EnderecoResumoDTO endereco,
-        String lgpdStatus) {
+        String lgpdStatus,
+        boolean dadosMascarados) {
 }

@@ -13,6 +13,7 @@ import Service.ConsentimentoPrivacidadeService;
 import Service.PrivacyGuardService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.LinkedHashSet;
@@ -20,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -83,7 +85,8 @@ public class ClienteController {
     public ResponseEntity<ClienteResponseDTO> criar(@Valid @RequestBody ClienteRequestDTO requestBody,
             HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.CUSTOMER_CREATE, "Clientes", "criar cliente");
-        Cliente salvo = clienteService.salvar(toEntity(requestBody, null), empresaId(request), filialId(request));
+        boolean fullAccess = privacyGuardService.canViewSensitiveData(request);
+        Cliente salvo = clienteService.salvar(toEntity(requestBody, null, true), empresaId(request), filialId(request));
         registrarConsentimentoCadastro(salvo, requestBody, request);
         auditTrailService.registrarPrivacidade(
                 "CLIENTE_CRIADO",
@@ -94,7 +97,7 @@ public class ClienteController {
                 resumoCliente(salvo),
                 request,
                 "Cadastro operacional de cliente.");
-        return new ResponseEntity<>(toResponse(salvo, privacyGuardService.canViewSensitiveData(request)),
+        return new ResponseEntity<>(toResponse(salvo, fullAccess),
                 HttpStatus.CREATED);
     }
 
@@ -103,10 +106,18 @@ public class ClienteController {
             @Valid @RequestBody ClienteRequestDTO requestBody,
             HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.CUSTOMER_UPDATE, "Clientes", "atualizar cliente");
+        boolean fullAccess = privacyGuardService.canViewSensitiveData(request);
         return clienteService.buscarPorId(id, empresaId(request), filialId(request))
                 .map(existente -> {
+                    if (existente.getAnonimizadoEm() != null) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "Cliente anonimizado nao pode ser alterado ou reativado.");
+                    }
                     String anterior = resumoCliente(existente);
-                    Cliente salvo = clienteService.salvar(toEntity(requestBody, existente), empresaId(request), filialId(request));
+                    Cliente salvo = clienteService.salvar(
+                            toEntity(requestBody, existente, fullAccess),
+                            empresaId(request),
+                            filialId(request));
                     registrarConsentimentoCadastro(salvo, requestBody, request);
                     auditTrailService.registrarPrivacidade(
                             "CLIENTE_ATUALIZADO",
@@ -117,7 +128,7 @@ public class ClienteController {
                             resumoCliente(salvo),
                             request,
                             "Atualizacao operacional de cliente.");
-                    return ResponseEntity.ok(toResponse(salvo, privacyGuardService.canViewSensitiveData(request)));
+                    return ResponseEntity.ok(toResponse(salvo, fullAccess));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -126,7 +137,8 @@ public class ClienteController {
     public ResponseEntity<ClienteResponseDTO> desativar(@PathVariable Long id, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.CUSTOMER_DISABLE, "Clientes", "desativar cliente");
         try {
-            Cliente salvo = clienteService.desativar(id, empresaId(request), filialId(request));
+            String actor = privacyGuardService.currentUserLogin(request);
+            Cliente salvo = clienteService.desativar(id, empresaId(request), filialId(request), actor);
             auditTrailService.registrarPrivacidade(
                     "CLIENTE_DESATIVADO",
                     "Cliente",
@@ -137,32 +149,78 @@ public class ClienteController {
                     request,
                     "Soft delete aplicado; retencao mantida para historico operacional.");
             return ResponseEntity.ok(toResponse(salvo, privacyGuardService.canViewSensitiveData(request)));
-        } catch (RuntimeException e) {
+        } catch (EntityNotFoundException e) {
             return ResponseEntity.notFound().build();
         }
     }
 
-    private Cliente toEntity(ClienteRequestDTO request, Cliente existente) {
+    @PatchMapping("/{id}/reativar")
+    public ResponseEntity<ClienteResponseDTO> reativar(@PathVariable Long id, HttpServletRequest request) {
+        authorizationService.require(request, ApexPermission.CUSTOMER_UPDATE, "Clientes", "reativar cliente");
+        try {
+            Cliente salvo = clienteService.reativar(id, empresaId(request), filialId(request));
+            auditTrailService.registrarPrivacidade(
+                    "CLIENTE_REATIVADO",
+                    "Cliente",
+                    salvo.getIdCliente(),
+                    "Clientes",
+                    null,
+                    resumoCliente(salvo),
+                    request,
+                    "Cliente reativado para operacao.");
+            return ResponseEntity.ok(toResponse(salvo, privacyGuardService.canViewSensitiveData(request)));
+        } catch (EntityNotFoundException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    private Cliente toEntity(ClienteRequestDTO request, Cliente existente, boolean fullAccess) {
         Cliente cliente = existente == null ? new Cliente() : existente;
         cliente.setNomeRazao(request.nomeRazao());
         cliente.setNomeFantasia(request.nomeFantasia());
-        cliente.setTelefone(privacyGuardService.normalizeDocument(request.telefone()));
-        cliente.setCelular(privacyGuardService.normalizeDocument(request.celular()));
-        cliente.setEmail(request.email());
-        cliente.setTipoDocumento(request.tipoDocumento());
-        cliente.setCpfCnpj(privacyGuardService.normalizeDocument(request.cpfCnpj()));
         cliente.setRgIe(request.rgIe());
         cliente.setSituacaoFiscal(request.situacaoFiscal());
         cliente.setObservacoes(request.observacoes());
         if (request.status() != null) {
             cliente.setStatus(request.status());
         }
-        if (request.enderecos() != null) {
-            cliente.setEnderecos(request.enderecos().stream()
-                    .map(EnderecoResumoDTO::toEntity)
-                    .collect(Collectors.toCollection(LinkedHashSet::new)));
+        if (existente == null || fullAccess) {
+            rejectMaskedPii(request);
+            cliente.setTelefone(privacyGuardService.normalizeDocument(request.telefone()));
+            cliente.setCelular(privacyGuardService.normalizeDocument(request.celular()));
+            cliente.setEmail(request.email());
+            cliente.setTipoDocumento(request.tipoDocumento());
+            cliente.setCpfCnpj(privacyGuardService.normalizeDocument(request.cpfCnpj()));
+            if (request.enderecos() != null) {
+                cliente.setEnderecos(request.enderecos().stream()
+                        .map(EnderecoResumoDTO::toEntity)
+                        .collect(Collectors.toCollection(LinkedHashSet::new)));
+            }
         }
         return cliente;
+    }
+
+    private void rejectMaskedPii(ClienteRequestDTO request) {
+        if (privacyGuardService.isMaskedValue(request.telefone())
+                || privacyGuardService.isMaskedValue(request.celular())
+                || privacyGuardService.isMaskedValue(request.email())
+                || privacyGuardService.isMaskedValue(request.cpfCnpj())) {
+            throw new IllegalArgumentException("Payload contem marcadores de mascara LGPD e nao pode ser persistido.");
+        }
+        if (request.enderecos() != null) {
+            for (EnderecoResumoDTO endereco : request.enderecos()) {
+                if (endereco != null && (privacyGuardService.isMaskedValue(endereco.cep())
+                        || privacyGuardService.isMaskedValue(endereco.logradouro())
+                        || privacyGuardService.isMaskedValue(endereco.bairro())
+                        || privacyGuardService.isMaskedValue(endereco.numero())
+                        || privacyGuardService.isMaskedValue(endereco.complemento())
+                        || privacyGuardService.isMaskedValue(endereco.cidade())
+                        || privacyGuardService.isMaskedValue(endereco.estado()))) {
+                    throw new IllegalArgumentException(
+                            "Endereco contem marcadores de mascara LGPD e nao pode ser persistido.");
+                }
+            }
+        }
     }
 
     private ClienteResponseDTO toResponse(Cliente cliente, boolean fullAccess) {
@@ -188,7 +246,8 @@ public class ClienteController {
                 cliente.getFilialId(),
                 enderecos,
                 cliente.getAnonimizadoEm() != null,
-                cliente.getAnonimizadoEm() != null ? "ANONIMIZADO" : "PROTEGIDO");
+                cliente.getAnonimizadoEm() != null ? "ANONIMIZADO" : "PROTEGIDO",
+                !fullAccess);
     }
 
     private void registrarConsentimentoCadastro(Cliente cliente, ClienteRequestDTO requestBody,

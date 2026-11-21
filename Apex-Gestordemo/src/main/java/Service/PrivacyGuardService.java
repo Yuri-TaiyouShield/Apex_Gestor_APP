@@ -241,6 +241,14 @@ public class PrivacyGuardService {
         return onlyDigits(value);
     }
 
+    public boolean isMaskedValue(String value) {
+        if (value == null) {
+            return false;
+        }
+        String trimmed = value.trim();
+        return trimmed.contains("***") || trimmed.startsWith("(**)");
+    }
+
     public String sha256(String value) {
         if (value == null || value.isBlank()) {
             return null;
