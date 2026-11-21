@@ -81,8 +81,42 @@ export const routes: Routes = [
     path: 'clients',
     title: 'Clientes',
     canActivate: [roleGuard],
-    data: { entity: 'clients', roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_VENDEDOR', 'ROLE_CAIXA', 'ROLE_ADMIN', 'ROLE_GERENTE'] },
-    loadComponent: () => import('./pages/entity-list.page').then((m) => m.EntityListPage)
+    data: {
+      entity: 'clients',
+      reuseOnQueryParams: true,
+      roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_VENDEDOR', 'ROLE_CAIXA', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO', 'ROLE_GERENTE', 'ROLE_GESTOR', 'ROLE_SUPERVISOR', 'ROLE_AUDITOR', 'ROLE_CONTADOR']
+    },
+    loadComponent: () => import('./pages/clients/clients-list.page').then((m) => m.ClientsListPage)
+  },
+  {
+    path: 'clients/new',
+    title: 'Novo cliente',
+    canActivate: [roleGuard],
+    data: {
+      mode: 'create',
+      roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO', 'ROLE_GERENTE', 'ROLE_GESTOR', 'ROLE_SUPERVISOR']
+    },
+    loadComponent: () => import('./pages/clients/client-form.page').then((m) => m.ClientFormPage)
+  },
+  {
+    path: 'clients/:id/edit',
+    title: 'Editar cliente',
+    canActivate: [roleGuard],
+    data: {
+      mode: 'edit',
+      roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO', 'ROLE_GERENTE', 'ROLE_GESTOR', 'ROLE_SUPERVISOR']
+    },
+    loadComponent: () => import('./pages/clients/client-form.page').then((m) => m.ClientFormPage)
+  },
+  {
+    path: 'clients/:id',
+    title: 'Detalhes do cliente',
+    canActivate: [roleGuard],
+    data: {
+      mode: 'detail',
+      roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_VENDEDOR', 'ROLE_CAIXA', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO', 'ROLE_GERENTE', 'ROLE_GESTOR', 'ROLE_SUPERVISOR', 'ROLE_AUDITOR', 'ROLE_CONTADOR']
+    },
+    loadComponent: () => import('./pages/clients/client-detail.page').then((m) => m.ClientDetailPage)
   },
   {
     path: 'suppliers',

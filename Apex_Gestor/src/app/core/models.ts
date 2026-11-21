@@ -17,7 +17,8 @@ export type ApexRole =
   | 'ROLE_ADMINISTRACAO'
   | 'ROLE_AUDITOR'
   | 'ROLE_CONTADOR'
-  | 'ROLE_ADVOGADO';
+  | 'ROLE_ADVOGADO'
+  | 'ROLE_SUPERVISOR';
 
 export interface Identifiable {
   [key: string]: unknown;
