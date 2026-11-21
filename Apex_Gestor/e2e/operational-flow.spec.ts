@@ -154,4 +154,97 @@ test.describe.serial('homologação operacional v1', () => {
       filial: localStorage.getItem('apex.activeFilialId')
     }))).toEqual({ accessToken: null, authUser: null, roles: null, empresa: null, filial: null });
   });
+
+  test('Toggle Sidebar recolhe e expande no desktop com persistência e fecha por Escape no celular', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await login(page, 'v5_dono');
+
+    const toggleBtn = page.locator('.sidebar-toggle-btn');
+    const shellPane = page.locator('ion-split-pane.apex-shell-pane');
+    await expect(toggleBtn).toBeVisible();
+    await expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+
+    await toggleBtn.click();
+    await expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    await expect(shellPane).toHaveClass(/sidebar-collapsed/);
+
+    await page.reload();
+    await expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    await expect(shellPane).toHaveClass(/sidebar-collapsed/);
+
+    // Restaura expandido por atalho Ctrl+B (Control+b)
+    await page.keyboard.press('Control+b');
+    await expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+
+    // Modo celular (drawer sobreposto) com fechamento por Escape
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(shellPane).toHaveClass(/drawer-mode/);
+    await toggleBtn.click();
+    await expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('Fluxo unificado de Clientes: listagem, criação, retorno com filtros, edição e desativação', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await login(page, 'v5_dono');
+
+    await menuLink(page, 'Clientes').click();
+    await expect(page).toHaveURL(/\/clients/);
+    await expect(page.locator('h1:visible')).toContainText('Clientes');
+
+    const suffix = String(Date.now()).slice(-6);
+    const createdName = `Cliente E2E ${suffix}`;
+    const updatedName = `Cliente Editado ${suffix}`;
+    const cpf = buildValidCpf(Number(suffix));
+
+    // Aplica filtro de busca e status ativos antes de navegar para /clients/new
+    const searchInput = page.getByLabel('Pesquisar clientes por nome, CPF/CNPJ, telefone, e-mail ou cidade');
+    await page.getByRole('button', { name: 'Ativos', exact: true }).click();
+    await searchInput.fill(suffix);
+    await expect(page).toHaveURL(new RegExp(`q=${suffix}`));
+
+    await page.getByRole('button', { name: 'Novo cliente' }).click();
+    await expect(page).toHaveURL(/\/clients\/new$/);
+
+    await page.locator('#cpfCnpj').fill(cpf);
+    await page.locator('#nomeRazao').fill(createdName);
+    await page.locator('#telefone').fill('61999990000');
+    await page.getByRole('button', { name: 'Salvar cliente' }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/clients\\?.*q=${suffix}`));
+    await expect(page).toHaveURL(/status=active/);
+    await expect(page.locator('table')).toContainText(createdName);
+
+    await page.getByRole('button', { name: `Editar ${createdName}` }).click();
+    await expect(page).toHaveURL(/\/clients\/\d+\/edit$/);
+    await page.locator('#nomeRazao').fill(updatedName);
+    await page.getByRole('button', { name: 'Salvar alterações' }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/clients\\?.*q=${suffix}`));
+    await expect(page.locator('table')).toContainText(updatedName);
+
+    await page.getByRole('button', { name: `Desativar ${updatedName}` }).click();
+    const dialog = page.locator('[role="dialog"]');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Desativar', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Inativos', exact: true }).click();
+    await expect(page.locator('table')).toContainText(updatedName);
+  });
 });
+
+function buildValidCpf(seed: number): string {
+  const digits = Array.from({ length: 9 }, (_, i) => ((seed + i * 3 + 7) % 9) + 1);
+  if (new Set(digits).size === 1) {
+    digits[8] = (digits[8] % 9) + 1;
+  }
+  const calcDigit = (base: number[]): number => {
+    const sum = base.reduce((acc, n, idx) => acc + n * (base.length + 1 - idx), 0);
+    const mod = (sum * 10) % 11;
+    return mod === 10 ? 0 : mod;
+  };
+  const d1 = calcDigit(digits);
+  const d2 = calcDigit([...digits, d1]);
+  return [...digits, d1, d2].join('');
+}

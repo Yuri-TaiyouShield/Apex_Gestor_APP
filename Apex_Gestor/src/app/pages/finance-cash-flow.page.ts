@@ -4,8 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 
+import { parseApiError, flattenApiErrorMessages } from '../core/api-error';
 import { ApexApiService } from '../core/apex-api.service';
 import { AuthService } from '../core/auth.service';
+import { DialogService } from '../core/ui/dialog.service';
+import { ApexErrorSummaryComponent } from '../shared/ui/error-summary/apex-error-summary.component';
+import { ApexBreadcrumb, ApexPageHeaderComponent } from '../shared/ui/page-header/apex-page-header.component';
+import { ApexStatusBadgeComponent } from '../shared/ui/status-badge/apex-status-badge.component';
 import {
   BaixaTituloFinanceiroRequest,
   CentroCustoResponse,
@@ -31,35 +36,41 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
 @Component({
   selector: 'app-finance-cash-flow-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    ApexPageHeaderComponent,
+    ApexStatusBadgeComponent,
+    ApexErrorSummaryComponent
+  ],
   template: `
     <div class="cf-shell">
-      <header class="cf-hero">
-        <div class="cf-hero__main">
-          <div class="cf-hero__badges">
-            <span class="badge badge--accent">Lote 3 • Regime de Caixa & Tesouraria</span>
-            <span class="badge badge--outline">
+      <apex-page-header
+        kicker="Lote 3 • Regime de Caixa & Tesouraria"
+        title="Central de Fluxo de Caixa, Liquidez e Conciliação"
+        subtitle="Visão integrada do caixa realizado, obrigações e recebíveis previstos, projeções de 7 a 90 dias, simulador de liquidez e conciliação bancária/cartões conectada à DRE Gerencial."
+        [breadcrumbs]="breadcrumbs"
+      >
+        <div class="cf-header-controls">
+          <div class="cf-header-badges">
+            <apex-status-badge tone="info">
               {{ painel()?.consolidadoEmpresa ? 'Consolidado Multiloja' : painel()?.filialNome || 'Escopo Filial Ativa' }}
-            </span>
+            </apex-status-badge>
             @if (simulacaoAtiva()) {
-              <span class="badge badge--simulado">Modo Simulação Ativo (Somente Leitura)</span>
+              <apex-status-badge tone="warning">Modo Simulação Ativo (Somente Leitura)</apex-status-badge>
             }
           </div>
-          <h1>Central de Fluxo de Caixa, Liquidez e Conciliação</h1>
-          <p class="cf-hero__subtitle">
-            Visão integrada do caixa realizado, obrigações e recebíveis previstos, projeções de 7 a 90 dias,
-            simulador de liquidez e conciliação bancária/cartões conectada à DRE Gerencial.
-          </p>
-        </div>
 
-        <div class="cf-hero__actions">
-          <a routerLink="/finance/dre" class="btn btn--ghost">DRE Gerencial</a>
-          <a routerLink="/finance/foundation" class="btn btn--ghost">Fundação Financeira</a>
-          <button type="button" class="btn btn--primary" (click)="recarregarTudo()" [disabled]="carregando()">
-            {{ carregando() ? 'Atualizando...' : 'Atualizar Caixa' }}
-          </button>
+          <div class="cf-header-actions">
+            <a routerLink="/finance/dre" class="btn btn--ghost">DRE Gerencial</a>
+            <a routerLink="/finance/foundation" class="btn btn--ghost">Fundação Financeira</a>
+            <button type="button" class="btn btn--primary" (click)="recarregarTudo()" [disabled]="carregando()">
+              {{ carregando() ? 'Atualizando...' : 'Atualizar Caixa' }}
+            </button>
+          </div>
         </div>
-      </header>
+      </apex-page-header>
 
       @if (mensagemSucesso()) {
         <div class="alert alert--success" role="status">
@@ -69,10 +80,12 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
       }
 
       @if (erro()) {
-        <div class="alert alert--error" role="alert">
-          <span>{{ erro() }}</span>
-          <button type="button" class="alert__close" (click)="erro.set(null)">×</button>
-        </div>
+        <apex-error-summary
+          title="Não foi possível concluir a operação"
+          [message]="erro()!"
+          [errors]="erroDetails()"
+          [traceId]="erroTraceId()"
+        />
       }
 
       <!-- Filtros Globais -->
@@ -1355,34 +1368,19 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
         max-width: 1480px;
         margin: 0 auto;
       }
-      .cf-hero {
+      .cf-header-controls {
         display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 1rem;
-        flex-wrap: wrap;
-        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-        color: #f8fafc;
-        padding: 1.5rem;
-        border-radius: 1rem;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.65rem;
       }
-      .cf-hero__badges {
+      .cf-header-badges {
         display: flex;
         gap: 0.5rem;
         flex-wrap: wrap;
-        margin-bottom: 0.5rem;
+        justify-content: flex-end;
       }
-      .cf-hero h1 {
-        margin: 0 0 0.35rem;
-        font-size: 1.5rem;
-      }
-      .cf-hero__subtitle {
-        margin: 0;
-        color: #cbd5e1;
-        max-width: 820px;
-        font-size: 0.92rem;
-      }
-      .cf-hero__actions {
+      .cf-header-actions {
         display: flex;
         gap: 0.5rem;
         flex-wrap: wrap;
@@ -1625,8 +1623,8 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
         color: #0f172a;
       }
       .btn--ghost {
-        background: rgba(255, 255, 255, 0.12);
-        color: inherit;
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--apex-text-primary, #f8fafc);
         border-color: rgba(148, 163, 184, 0.35);
       }
       .btn--small {
@@ -1723,9 +1721,17 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
 export class FinanceCashFlowPage implements OnInit {
   private readonly api = inject(ApexApiService);
   private readonly auth = inject(AuthService);
+  private readonly dialog = inject(DialogService);
+
+  readonly breadcrumbs: readonly ApexBreadcrumb[] = [
+    { label: 'Início', link: '/' },
+    { label: 'Fluxo de Caixa & Tesouraria' }
+  ];
 
   readonly carregando = signal(false);
   readonly erro = signal<string | null>(null);
+  readonly erroDetails = signal<string[]>([]);
+  readonly erroTraceId = signal<string | undefined>(undefined);
   readonly mensagemSucesso = signal<string | null>(null);
 
   readonly abaAtiva = signal<CashFlowTab>('realizado');
@@ -1856,7 +1862,7 @@ export class FinanceCashFlowPage implements OnInit {
 
   recarregarTudo(): void {
     this.carregando.set(true);
-    this.erro.set(null);
+    this.clearError();
 
     forkJoin({
       painel: this.api.getFluxoCaixaPainel(this.buildQueryParams()),
@@ -1875,8 +1881,8 @@ export class FinanceCashFlowPage implements OnInit {
         }
         this.carregando.set(false);
       },
-      error: () => {
-        this.erro.set('Não foi possível carregar o painel de Fluxo de Caixa.');
+      error: (err: unknown) => {
+        this.setApiError(err, 'Não foi possível carregar o painel de Fluxo de Caixa.');
         this.carregando.set(false);
       }
     });
@@ -1884,7 +1890,7 @@ export class FinanceCashFlowPage implements OnInit {
 
   aplicarFiltros(): void {
     this.carregando.set(true);
-    this.erro.set(null);
+    this.clearError();
     this.api.getFluxoCaixaPainel(this.buildQueryParams()).subscribe({
       next: (res) => {
         this.painel.set(res);
@@ -1897,8 +1903,8 @@ export class FinanceCashFlowPage implements OnInit {
         }
         this.carregando.set(false);
       },
-      error: () => {
-        this.erro.set('Falha ao atualizar os filtros do Fluxo de Caixa.');
+      error: (err: unknown) => {
+        this.setApiError(err, 'Falha ao atualizar os filtros do Fluxo de Caixa.');
         this.carregando.set(false);
       }
     });
@@ -1910,25 +1916,28 @@ export class FinanceCashFlowPage implements OnInit {
   }
 
   carregarConciliacao(): void {
+    this.clearError();
     this.api.getConciliacaoFinanceira(this.filtroContaFinanceiraId).subscribe({
       next: (res) => this.conciliacao.set(res),
-      error: () => this.erro.set('Falha ao consultar itens de conciliação financeira.')
+      error: (err: unknown) => this.setApiError(err, 'Falha ao consultar itens de conciliação financeira.')
     });
   }
 
   executarBootstrapContas(): void {
+    this.clearError();
     this.api.bootstrapContasFinanceiras().subscribe({
       next: () => {
         this.mensagemSucesso.set('Contas financeiras padrão inicializadas com sucesso.');
         this.aplicarFiltros();
       },
-      error: () => this.erro.set('Não foi possível inicializar as contas financeiras padrão.')
+      error: (err: unknown) => this.setApiError(err, 'Não foi possível inicializar as contas financeiras padrão.')
     });
   }
 
   criarNovaContaFinanceira(): void {
+    this.clearError();
     if (!this.novaContaForm.codigo.trim() || !this.novaContaForm.nome.trim()) {
-      this.erro.set('Informe o código e o nome da conta financeira.');
+      this.setValidationError('Informe o código e o nome da conta financeira.');
       return;
     }
     this.api.createContaFinanceira(this.novaContaForm).subscribe({
@@ -1944,18 +1953,19 @@ export class FinanceCashFlowPage implements OnInit {
         };
         this.aplicarFiltros();
       },
-      error: () => this.erro.set('Erro ao criar conta financeira.')
+      error: (err: unknown) => this.setApiError(err, 'Erro ao criar conta financeira.')
     });
   }
 
   realizarTransferencia(): void {
+    this.clearError();
     if (
       !this.transferenciaForm.contaOrigemId ||
       !this.transferenciaForm.contaDestinoId ||
       this.transferenciaForm.contaOrigemId === this.transferenciaForm.contaDestinoId ||
       this.transferenciaForm.valor <= 0
     ) {
-      this.erro.set('Selecione contas de origem e destino distintas e um valor positivo.');
+      this.setValidationError('Selecione contas de origem e destino distintas e um valor positivo.');
       return;
     }
     this.api.transferirEntreContas(this.transferenciaForm).subscribe({
@@ -1964,11 +1974,22 @@ export class FinanceCashFlowPage implements OnInit {
         this.transferenciaForm.valor = 0;
         this.aplicarFiltros();
       },
-      error: () => this.erro.set('Não foi possível registrar a transferência interna.')
+      error: (err: unknown) => this.setApiError(err, 'Não foi possível registrar a transferência interna.')
     });
   }
 
-  estornarMovimentacao(mov: MovimentacaoFinanceiraResponse): void {
+  async estornarMovimentacao(mov: MovimentacaoFinanceiraResponse): Promise<void> {
+    this.clearError();
+    const confirmed = await this.dialog.confirm({
+      title: 'Estornar movimentação financeira',
+      message: `Confirmar o estorno de "${mov.descricao}" (${this.formatCurrency(mov.valorLiquido)})? A trilha de auditoria será preservada.`,
+      confirmLabel: 'Confirmar estorno',
+      cancelLabel: 'Cancelar',
+      tone: 'warning'
+    });
+    if (!confirmed) {
+      return;
+    }
     this.api
       .estornarMovimentacaoFinanceira(mov.idMovimentacaoFinanceira, {
         motivo: `Estorno solicitado no painel para ${mov.descricao}`,
@@ -1979,13 +2000,14 @@ export class FinanceCashFlowPage implements OnInit {
           this.mensagemSucesso.set('Movimentação estornada com trilha de auditoria preservada.');
           this.aplicarFiltros();
         },
-        error: () => this.erro.set('Não foi possível estornar a movimentação selecionada.')
+        error: (err: unknown) => this.setApiError(err, 'Não foi possível estornar a movimentação selecionada.')
       });
   }
 
   gerarParcelas(): void {
+    this.clearError();
     if (!this.parcelasForm.descricao.trim() || this.parcelasForm.valorTotal <= 0) {
-      this.erro.set('Preencha a descrição e um valor total maior que zero para gerar as parcelas.');
+      this.setValidationError('Preencha a descrição e um valor total maior que zero para gerar as parcelas.');
       return;
     }
     const payload: GerarParcelasRequest = {
@@ -1997,7 +2019,7 @@ export class FinanceCashFlowPage implements OnInit {
         this.mensagemSucesso.set(`${geradas.length} parcela(s) gerada(s) no fluxo de caixa previsto.`);
         this.aplicarFiltros();
       },
-      error: () => this.erro.set('Erro ao gerar parcelas no fluxo de caixa.')
+      error: (err: unknown) => this.setApiError(err, 'Erro ao gerar parcelas no fluxo de caixa.')
     });
   }
 
@@ -2018,6 +2040,7 @@ export class FinanceCashFlowPage implements OnInit {
   }
 
   confirmarBaixaTitulo(): void {
+    this.clearError();
     const sel = this.itemSelecionadoBaixa();
     if (!sel || this.baixaForm.valorLiquidado <= 0) {
       return;
@@ -2033,11 +2056,12 @@ export class FinanceCashFlowPage implements OnInit {
         this.itemSelecionadoBaixa.set(null);
         this.aplicarFiltros();
       },
-      error: () => this.erro.set('Falha ao registrar a baixa do título financeiro.')
+      error: (err: unknown) => this.setApiError(err, 'Falha ao registrar a baixa do título financeiro.')
     });
   }
 
   executarSimulacao(): void {
+    this.clearError();
     this.carregando.set(true);
     this.api.simularFluxoCaixa(this.simulacaoForm, this.buildQueryParams()).subscribe({
       next: (cenariosSimulados) => {
@@ -2052,8 +2076,8 @@ export class FinanceCashFlowPage implements OnInit {
         this.carregando.set(false);
         this.mensagemSucesso.set('Simulação de liquidez aplicada (nenhum dado real foi alterado).');
       },
-      error: () => {
-        this.erro.set('Não foi possível executar a simulação de fluxo de caixa.');
+      error: (err: unknown) => {
+        this.setApiError(err, 'Não foi possível executar a simulação de fluxo de caixa.');
         this.carregando.set(false);
       }
     });
@@ -2064,12 +2088,13 @@ export class FinanceCashFlowPage implements OnInit {
   }
 
   importarExtrato(): void {
+    this.clearError();
     const contaId =
       this.importacaoForm.contaFinanceiraId ||
       this.painel()?.contasFinanceiras?.[0]?.idContaFinanceira ||
       0;
     if (!contaId || !this.importacaoForm.conteudoArquivo?.trim()) {
-      this.erro.set('Selecione uma conta financeira e cole o conteúdo do extrato CSV ou OFX.');
+      this.setValidationError('Selecione uma conta financeira e cole o conteúdo do extrato CSV ou OFX.');
       return;
     }
     const payload: ImportacaoExtratoRequest = {
@@ -2083,7 +2108,7 @@ export class FinanceCashFlowPage implements OnInit {
         this.importacaoForm.conteudoArquivo = '';
         this.aplicarFiltros();
       },
-      error: () => this.erro.set('Falha ao importar o extrato para conciliação.')
+      error: (err: unknown) => this.setApiError(err, 'Falha ao importar o extrato para conciliação.')
     });
   }
 
@@ -2091,6 +2116,7 @@ export class FinanceCashFlowPage implements OnInit {
     item: ConciliacaoItemResponse,
     novoStatus: StatusConciliacaoFinanceira
   ): void {
+    this.clearError();
     const req: ConciliacaoManualRequest = {
       conciliacaoItemId: item.idConciliacaoItem,
       novoStatus,
@@ -2101,7 +2127,7 @@ export class FinanceCashFlowPage implements OnInit {
         this.mensagemSucesso.set(`Item de conciliação atualizado (${novoStatus}).`);
         this.carregarConciliacao();
       },
-      error: () => this.erro.set('Erro ao atualizar o item de conciliação.')
+      error: (err: unknown) => this.setApiError(err, 'Erro ao atualizar o item de conciliação.')
     });
   }
 
@@ -2134,5 +2160,24 @@ export class FinanceCashFlowPage implements OnInit {
     const now = new Date();
     const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
     return last.toISOString().slice(0, 10);
+  }
+
+  private clearError(): void {
+    this.erro.set(null);
+    this.erroDetails.set([]);
+    this.erroTraceId.set(undefined);
+  }
+
+  private setValidationError(message: string): void {
+    this.erro.set(message);
+    this.erroDetails.set([]);
+    this.erroTraceId.set(undefined);
+  }
+
+  private setApiError(error: unknown, fallback: string): void {
+    const parsed = parseApiError(error, fallback);
+    this.erro.set(parsed.message);
+    this.erroDetails.set(flattenApiErrorMessages(parsed).filter((item) => item !== parsed.message));
+    this.erroTraceId.set(parsed.traceId);
   }
 }

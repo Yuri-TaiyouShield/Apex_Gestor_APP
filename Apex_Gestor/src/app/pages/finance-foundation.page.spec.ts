@@ -1,19 +1,23 @@
 import { registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { addIcons } from 'ionicons';
 import {
   addOutline,
   albumsOutline,
+  alertCircleOutline,
   banOutline,
   businessOutline,
   calendarOutline,
   cashOutline,
   checkmarkCircleOutline,
+  closeOutline,
   createOutline,
   filterOutline,
   layersOutline,
   receiptOutline,
+  searchOutline,
   syncOutline,
   trendingUpOutline,
   warningOutline
@@ -168,15 +172,18 @@ describe('FinanceFoundationPage', () => {
     addIcons({
       'add-outline': addOutline,
       'albums-outline': albumsOutline,
+      'alert-circle-outline': alertCircleOutline,
       'ban-outline': banOutline,
       'business-outline': businessOutline,
       'calendar-outline': calendarOutline,
       'cash-outline': cashOutline,
       'checkmark-circle-outline': checkmarkCircleOutline,
+      'close-outline': closeOutline,
       'create-outline': createOutline,
       'filter-outline': filterOutline,
       'layers-outline': layersOutline,
       'receipt-outline': receiptOutline,
+      'search-outline': searchOutline,
       'sync-outline': syncOutline,
       'trending-up-outline': trendingUpOutline,
       'warning-outline': warningOutline
@@ -257,6 +264,7 @@ describe('FinanceFoundationPage', () => {
     TestBed.configureTestingModule({
       imports: [FinanceFoundationPage],
       providers: [
+        provideRouter([]),
         { provide: ApexApiService, useValue: api },
         { provide: SessionService, useValue: sessionStub }
       ]

@@ -15,7 +15,6 @@ import {
   IonInput,
   IonItem,
   IonLabel,
-  IonSearchbar,
   IonSegment,
   IonSegmentButton,
   IonSelect,
@@ -23,6 +22,7 @@ import {
 } from '@ionic/angular/standalone';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
 
+import { parseApiError, flattenApiErrorMessages } from '../core/api-error';
 import { ApexApiService } from '../core/apex-api.service';
 import {
   ApexRole,
@@ -50,7 +50,9 @@ import {
 } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { ApexEmptyStateComponent } from '../shared/ui/empty-state/apex-empty-state.component';
-import { ApexPageHeaderComponent } from '../shared/ui/page-header/apex-page-header.component';
+import { ApexErrorSummaryComponent } from '../shared/ui/error-summary/apex-error-summary.component';
+import { ApexBreadcrumb, ApexPageHeaderComponent } from '../shared/ui/page-header/apex-page-header.component';
+import { ApexSearchBarComponent } from '../shared/ui/search-bar/apex-search-bar.component';
 import { ApexStatusBadgeComponent } from '../shared/ui/status-badge/apex-status-badge.component';
 
 export type FoundationTab = 'plano-contas' | 'centros-custo' | 'classificacao' | 'competencia';
@@ -172,9 +174,10 @@ const ORIGEM_LABELS: Record<string, string> = Object.fromEntries(
     IonInput,
     IonSelect,
     IonSelectOption,
-    IonSearchbar,
     IonCheckbox,
     ApexPageHeaderComponent,
+    ApexSearchBarComponent,
+    ApexErrorSummaryComponent,
     ApexStatusBadgeComponent,
     ApexEmptyStateComponent
   ],
@@ -185,6 +188,7 @@ const ORIGEM_LABELS: Record<string, string> = Object.fromEntries(
           kicker="Lote 1 · Fundação Financeira"
           title="Fundação Financeira & Competência"
           subtitle="Plano de contas gerencial, centros de custo, regras de classificação automática e consolidação competência vs caixa."
+          [breadcrumbs]="breadcrumbs"
         >
           @if (isAuditorReadOnly()) {
             <apex-status-badge tone="info">Modo Auditor (somente leitura)</apex-status-badge>
@@ -211,31 +215,37 @@ const ORIGEM_LABELS: Record<string, string> = Object.fromEntries(
         </ion-segment>
 
         @if (feedbackMessage()) {
-          <div
-            class="feedback-banner"
-            [class.danger]="feedbackTone() === 'danger'"
-            [class.success]="feedbackTone() === 'success'"
-            [class.warning]="feedbackTone() === 'warning'"
-            role="status"
-            aria-live="polite"
-          >
-            <ion-icon
-              [name]="feedbackTone() === 'danger' ? 'warning-outline' : 'checkmark-circle-outline'"
-              aria-hidden="true"
-            ></ion-icon>
-            <span>{{ feedbackMessage() }}</span>
-          </div>
+          @if (feedbackTone() === 'danger') {
+            <apex-error-summary
+              title="Não foi possível concluir a operação"
+              [message]="feedbackMessage()!"
+              [errors]="feedbackDetails()"
+              [traceId]="feedbackTraceId()"
+            />
+          } @else {
+            <div
+              class="feedback-banner"
+              [class.success]="feedbackTone() === 'success'"
+              [class.warning]="feedbackTone() === 'warning'"
+              role="status"
+              aria-live="polite"
+            >
+              <ion-icon name="checkmark-circle-outline" aria-hidden="true"></ion-icon>
+              <span>{{ feedbackMessage() }}</span>
+            </div>
+          }
         }
 
         @if (tab() === 'plano-contas') {
           <section class="foundation-toolbar toolbar-card">
             <div class="toolbar-controls">
-              <ion-searchbar
-                [ngModel]="planoSearch()"
-                (ngModelChange)="planoSearch.set($event)"
+              <apex-search-bar
+                [value]="planoSearch()"
+                (valueChange)="planoSearch.set($event)"
                 placeholder="Filtrar conta por código, nome ou grupo DRE"
-                debounce="120"
-              ></ion-searchbar>
+                ariaLabel="Filtrar conta por código, nome ou grupo DRE"
+                [debounceMs]="120"
+              />
 
               <div class="inline-switches">
                 <ion-segment [value]="planoViewMode()" (ionChange)="setPlanoViewMode($event.detail.value)">
@@ -530,12 +540,13 @@ const ORIGEM_LABELS: Record<string, string> = Object.fromEntries(
         @if (tab() === 'centros-custo') {
           <section class="foundation-toolbar toolbar-card">
             <div class="toolbar-controls">
-              <ion-searchbar
-                [ngModel]="centroSearch()"
-                (ngModelChange)="centroSearch.set($event)"
+              <apex-search-bar
+                [value]="centroSearch()"
+                (valueChange)="centroSearch.set($event)"
                 placeholder="Buscar centro de custo por código, nome ou tipo"
-                debounce="120"
-              ></ion-searchbar>
+                ariaLabel="Buscar centro de custo por código, nome ou tipo"
+                [debounceMs]="120"
+              />
 
               <div class="inline-switches">
                 <ion-checkbox
@@ -1236,7 +1247,7 @@ const ORIGEM_LABELS: Record<string, string> = Object.fromEntries(
       justify-content: space-between;
     }
 
-    .toolbar-controls ion-searchbar {
+    .toolbar-controls apex-search-bar {
       flex: 1 1 280px;
       max-width: 460px;
     }
@@ -1456,11 +1467,18 @@ export class FinanceFoundationPage {
   readonly tipoCentroCustoOptions = TIPO_CENTRO_CUSTO_OPTIONS;
   readonly origemOptions = ORIGEM_CLASSIFICACAO_OPTIONS;
 
+  readonly breadcrumbs: readonly ApexBreadcrumb[] = [
+    { label: 'Início', link: '/' },
+    { label: 'Fundação Financeira & Competência' }
+  ];
+
   readonly tab = signal<FoundationTab>('plano-contas');
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly feedbackMessage = signal<string | null>(null);
   readonly feedbackTone = signal<'info' | 'success' | 'warning' | 'danger'>('info');
+  readonly feedbackDetails = signal<string[]>([]);
+  readonly feedbackTraceId = signal<string | undefined>(undefined);
 
   readonly canMutate = computed(() => this.session.hasAnyRole(FOUNDATION_MUTATION_ROLES));
   readonly isAuditorReadOnly = computed(() => this.session.hasAnyRole(['ROLE_AUDITOR']) && !this.canMutate());
@@ -2325,33 +2343,33 @@ export class FinanceFoundationPage {
 
   private setSuccessFeedback(message: string): void {
     this.feedbackTone.set('success');
+    this.feedbackDetails.set([]);
+    this.feedbackTraceId.set(undefined);
     this.feedbackMessage.set(message);
   }
 
   private setWarningFeedback(message: string): void {
     this.feedbackTone.set('warning');
+    this.feedbackDetails.set([]);
+    this.feedbackTraceId.set(undefined);
     this.feedbackMessage.set(message);
   }
 
   private setErrorFeedback(error: unknown, fallback: string): void {
     this.feedbackTone.set('danger');
-    const detail = extractErrorMessage(error);
-    this.feedbackMessage.set(detail ?? fallback);
+    const parsed = parseApiError(error, fallback);
+    if (parsed.status === 401 || parsed.status === 403) {
+      this.feedbackDetails.set([]);
+      this.feedbackTraceId.set(parsed.traceId);
+      this.feedbackMessage.set('Seu perfil não possui permissão para alterar dados da Fundação Financeira.');
+      return;
+    }
+    this.feedbackDetails.set(flattenApiErrorMessages(parsed).filter((item) => item !== parsed.message));
+    this.feedbackTraceId.set(parsed.traceId);
+    this.feedbackMessage.set(parsed.message);
   }
 }
 
 function currentYearMonth(): string {
   return new Date().toISOString().slice(0, 7);
-}
-
-function extractErrorMessage(error: unknown): string | null {
-  if (typeof error !== 'object' || error === null) {
-    return null;
-  }
-  const status = 'status' in error ? Number((error as { status?: number }).status) : undefined;
-  if (status === 401 || status === 403) {
-    return 'Seu perfil não possui permissão para alterar dados da Fundação Financeira.';
-  }
-  const payload = (error as { error?: { detail?: string; message?: string } }).error;
-  return payload?.detail ?? payload?.message ?? null;
 }

@@ -1,8 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { addIcons } from 'ionicons';
+import { alertCircleOutline } from 'ionicons/icons';
 import { of } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
+import { DialogService } from '../core/ui/dialog.service';
 import { AuthService } from '../core/auth.service';
 import {
   ConciliacaoResumoResponse,
@@ -14,6 +17,7 @@ describe('FinanceCashFlowPage (Lote 3)', () => {
   let fixture: ComponentFixture<FinanceCashFlowPage>;
   let component: FinanceCashFlowPage;
   let apiSpy: jasmine.SpyObj<ApexApiService>;
+  let dialogSpy: jasmine.SpyObj<DialogService>;
   let currentRoles: string[];
 
   const mockConciliacao: ConciliacaoResumoResponse = {
@@ -229,7 +233,10 @@ describe('FinanceCashFlowPage (Lote 3)', () => {
   };
 
   beforeEach(async () => {
+    addIcons({ 'alert-circle-outline': alertCircleOutline });
     currentRoles = ['ROLE_DONO_GERENTE'];
+    dialogSpy = jasmine.createSpyObj<DialogService>('DialogService', ['confirm']);
+    dialogSpy.confirm.and.resolveTo(true);
     apiSpy = jasmine.createSpyObj<ApexApiService>('ApexApiService', [
       'getFluxoCaixaPainel',
       'simularFluxoCaixa',
@@ -267,6 +274,7 @@ describe('FinanceCashFlowPage (Lote 3)', () => {
       providers: [
         provideRouter([]),
         { provide: ApexApiService, useValue: apiSpy },
+        { provide: DialogService, useValue: dialogSpy },
         {
           provide: AuthService,
           useValue: {
@@ -356,5 +364,19 @@ describe('FinanceCashFlowPage (Lote 3)', () => {
     const readOnlyFixture = TestBed.createComponent(FinanceCashFlowPage);
     readOnlyFixture.detectChanges();
     expect(readOnlyFixture.componentInstance.podeEditar()).toBeFalse();
+  });
+
+  it('confirma via DialogService antes de estornar movimentacao financeira', async () => {
+    const mov = mockPainel.movimentacoesRealizadas[0];
+    dialogSpy.confirm.and.resolveTo(false);
+    await component.estornarMovimentacao(mov);
+    expect(apiSpy.estornarMovimentacaoFinanceira).not.toHaveBeenCalled();
+
+    dialogSpy.confirm.and.resolveTo(true);
+    await component.estornarMovimentacao(mov);
+    expect(apiSpy.estornarMovimentacaoFinanceira).toHaveBeenCalledWith(
+      mov.idMovimentacaoFinanceira,
+      jasmine.objectContaining({ motivo: jasmine.stringMatching(/Recebimento título CR-50/) })
+    );
   });
 });
