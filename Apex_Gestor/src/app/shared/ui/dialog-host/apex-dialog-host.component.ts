@@ -1,13 +1,12 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, effect, inject, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 
 import { DialogService } from '../../../core/ui/dialog.service';
 
 @Component({
   selector: 'app-dialog-host',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (dialog.active(); as current) {
@@ -44,8 +43,8 @@ import { DialogService } from '../../../core/ui/dialog.service';
                 <input
                   #promptInput
                   type="text"
-                  [ngModel]="current.value"
-                  (ngModelChange)="dialog.updatePromptValue($event)"
+                  [value]="current.value"
+                  (input)="onPromptInput($event)"
                   [placeholder]="current.options.placeholder"
                   (keydown.enter)="dialog.accept()"
                 />
@@ -249,6 +248,11 @@ export class ApexDialogHostComponent {
       event.preventDefault();
       first.focus();
     }
+  }
+
+  onPromptInput(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+    this.dialog.updatePromptValue(target?.value ?? '');
   }
 
   @HostListener('document:keydown.escape')

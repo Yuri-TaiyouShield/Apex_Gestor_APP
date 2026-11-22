@@ -17,7 +17,11 @@ test.describe('Frontend UI, Responsividade e Acessibilidade (WCAG 2.2)', () => {
     const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
     expect(csp).toBeTruthy();
     expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("script-src 'self'");
     expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("base-uri 'self'");
+    expect(csp).toContain("form-action 'self'");
+    expect(csp).not.toContain("'unsafe-eval'");
 
     const viewport = await page.locator('meta[name="viewport"]').getAttribute('content');
     expect(viewport).toContain('viewport-fit=cover');
@@ -37,8 +41,8 @@ test.describe('Frontend UI, Responsividade e Acessibilidade (WCAG 2.2)', () => {
       await expect(heading).toBeVisible();
       await expect(heading).toContainText(/Materiais|Dashboard|Apex/);
 
-      // Verifica presenca da barra de acoes ou carrinho
-      const cartOrAction = page.locator('ion-button').first();
+      // Verifica presenca da barra de acoes ou carrinho visiveis
+      const cartOrAction = page.locator('ion-button:visible').first();
       await expect(cartOrAction).toBeVisible();
     });
   }

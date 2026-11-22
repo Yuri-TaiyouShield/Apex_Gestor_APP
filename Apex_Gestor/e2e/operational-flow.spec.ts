@@ -20,7 +20,7 @@ async function token(page: Page): Promise<string> {
 }
 
 function menuLink(page: Page, name: string) {
-  return page.locator('ion-menu').getByRole('link', { name, exact: true });
+  return page.locator('ion-menu ion-item').getByRole('button', { name, exact: true });
 }
 
 async function stock(page: Page): Promise<number> {
@@ -44,7 +44,7 @@ test.describe.serial('homologação operacional v1', () => {
 
     const navigationCount = await page.evaluate(() => performance.getEntriesByType('navigation').length);
     const stockBefore = await stock(page);
-    await page.locator('ion-router-outlet').getByRole('link', { name: 'Abrir PDV', exact: true }).click();
+    await page.locator('ion-router-outlet').getByRole('button', { name: 'Abrir PDV', exact: true }).click();
     await expect(page).toHaveURL(/\/pos$/);
     expect(await page.evaluate(() => performance.getEntriesByType('navigation').length)).toBe(navigationCount);
 
@@ -179,10 +179,13 @@ test.describe.serial('homologação operacional v1', () => {
     // Modo celular (drawer sobreposto) com fechamento por Escape
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(shellPane).toHaveClass(/drawer-mode/);
+    await expect(page.locator('ion-menu')).toBeHidden();
     await toggleBtn.click();
     await expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('ion-menu')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('ion-menu')).toBeHidden();
   });
 
   test('Fluxo unificado de Clientes: listagem, criação, retorno com filtros, edição e desativação', async ({ page }) => {

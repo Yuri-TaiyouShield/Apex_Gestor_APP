@@ -35,9 +35,11 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
     })).pipe(
       catchError((error) => {
         if (error?.status === 401) {
-          auth.logout('expired');
-          session.setAccessIssue('Sessão expirada. Entre novamente para continuar.');
-          void router.navigate(['/login'], { queryParams: { reason: 'session-expired', redirect: router.url } });
+          if (token) {
+            auth.logout('expired');
+            session.setAccessIssue('Sessão expirada. Entre novamente para continuar.');
+            void router.navigate(['/login'], { queryParams: { reason: 'session-expired', redirect: router.url } });
+          }
         } else if (error?.status === 403) {
           const code = error?.error?.code;
           if (code === 'FEATURE_NOT_LICENSED') {

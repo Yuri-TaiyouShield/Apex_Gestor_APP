@@ -107,6 +107,21 @@ describe('authInterceptor', () => {
     expect(capturedError).toBeInstanceOf(HttpErrorResponse);
   });
 
+  it('não redireciona nem encerra sessão no 401 quando não há token ativo (visita anônima em rota pública)', async () => {
+    const spies = configureTestBed({ accessToken: null });
+    configureBackend('unauthorized');
+
+    try {
+      await runInterceptor(new HttpRequest('GET', 'http://127.0.0.1:8080/api/produtos')).toPromise();
+    } catch {
+      // esperado
+    }
+
+    expect(spies.logout).not.toHaveBeenCalled();
+    expect(spies.setAccessIssue).not.toHaveBeenCalled();
+    expect(spies.navigate).not.toHaveBeenCalled();
+  });
+
   it('avisa acesso negado no 403 sem encerrar a sessão', async () => {
     const spies = configureTestBed({ accessToken: 'token-secret' });
     configureBackend('forbidden');

@@ -14,7 +14,8 @@ import { SessionTimeoutService } from './core/session-timeout.service';
 import { TenantFeatureService } from './core/tenant-feature.service';
 import { SidebarStateService } from './core/ui/sidebar-state.service';
 import { ThemeService } from './core/ui/theme.service';
-import { ApexDialogHostComponent, ApexToastHostComponent } from './shared/ui';
+import { ApexDialogHostComponent } from './shared/ui/dialog-host/apex-dialog-host.component';
+import { ApexToastHostComponent } from './shared/ui/toast-host/apex-toast-host.component';
 
 export interface SidebarTooltipState {
   label: string;

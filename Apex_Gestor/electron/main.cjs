@@ -210,20 +210,32 @@ function configureSecurityHeaders() {
     "default-src 'self' app:",
     "script-src 'self' app:",
     "style-src 'self' 'unsafe-inline' app:",
-    "img-src 'self' data: app: https:",
+    "img-src 'self' data: blob: app:",
     "font-src 'self' data: app:",
     "connect-src 'self' app: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:* https:",
     "object-src 'none'",
     "frame-ancestors 'none'",
-    "base-uri 'self'"
+    "base-uri 'self'",
+    "form-action 'self'"
   ].join('; ');
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const cleanedHeaders = Object.fromEntries(
+      Object.entries(details.responseHeaders || {}).filter(
+        ([header]) => ![
+          'content-security-policy',
+          'x-content-type-options',
+          'x-frame-options',
+          'referrer-policy'
+        ].includes(header.toLowerCase())
+      )
+    );
     callback({
       responseHeaders: {
-        ...details.responseHeaders,
+        ...cleanedHeaders,
         'Content-Security-Policy': [csp],
         'X-Content-Type-Options': ['nosniff'],
+        'X-Frame-Options': ['DENY'],
         'Referrer-Policy': ['no-referrer']
       }
     });
