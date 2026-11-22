@@ -50,7 +50,7 @@ public class CategoriaController {
     public ResponseEntity<CategoriaResponseDTO> criar(@Valid @RequestBody CategoriaRequestDTO body,
             HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_CREATE, "Produtos", "criar categoria");
-        Categoria salva = categoriaService.salvar(toEntity(null, body), empresaId(request), filialId(request));
+        Categoria salva = categoriaService.salvar(toEntity(null, body, 1), empresaId(request), filialId(request));
         auditTrailService.registrarPrivacidade("CATEGORIA_CRIADA", "Categoria", salva.getIdCategoria(), "Produtos",
                 null, resumo(salva), request, "Cadastro auxiliar de produto criado.");
         return new ResponseEntity<>(toResponse(salva), HttpStatus.CREATED);
@@ -64,7 +64,7 @@ public class CategoriaController {
         return categoriaService.buscarPorId(id, empresaId(request), filialId(request))
                 .map(existente -> {
                     String anterior = resumo(existente);
-                    Categoria salva = categoriaService.salvar(toEntity(id, body), empresaId(request), filialId(request));
+                    Categoria salva = categoriaService.salvar(toEntity(id, body, existente.getStatus()), empresaId(request), filialId(request));
                     auditTrailService.registrarPrivacidade("CATEGORIA_ATUALIZADA", "Categoria", salva.getIdCategoria(),
                             "Produtos", anterior, resumo(salva), request, "Cadastro auxiliar de produto atualizado.");
                     return ResponseEntity.ok(toResponse(salva));
@@ -86,11 +86,11 @@ public class CategoriaController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    private Categoria toEntity(Long id, CategoriaRequestDTO body) {
+    private Categoria toEntity(Long id, CategoriaRequestDTO body, int fallbackStatus) {
         Categoria categoria = new Categoria();
         categoria.setIdCategoria(id);
         categoria.setDescricao(body.descricao());
-        categoria.setStatus(body.status() == null ? 1 : body.status());
+        categoria.setStatus(body.status() == null ? fallbackStatus : body.status());
         return categoria;
     }
 

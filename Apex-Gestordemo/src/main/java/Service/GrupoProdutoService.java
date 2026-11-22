@@ -50,8 +50,8 @@ public class GrupoProdutoService {
             if (existente.getEmpresaId() == null) {
                 throw new AccessDeniedException("Registros globais do catalogo nao podem ser alterados pelo tenant.");
             }
-        }
-        if (grupoProduto.getStatus() == 0) {
+            grupoProduto.setStatus(existente.getStatus());
+        } else if (grupoProduto.getStatus() == 0) {
             grupoProduto.setStatus(1);
         }
         grupoProduto.setEmpresaId(empresaId);

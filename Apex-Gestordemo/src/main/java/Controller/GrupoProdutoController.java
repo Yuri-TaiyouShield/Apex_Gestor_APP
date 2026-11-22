@@ -50,7 +50,7 @@ public class GrupoProdutoController {
     public ResponseEntity<GrupoProdutoResponseDTO> criar(@Valid @RequestBody GrupoProdutoRequestDTO body,
             HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_CREATE, "Produtos", "criar grupo de produto");
-        GrupoProduto salvo = grupoProdutoService.salvar(toEntity(null, body), empresaId(request), filialId(request));
+        GrupoProduto salvo = grupoProdutoService.salvar(toEntity(null, body, 1), empresaId(request), filialId(request));
         auditTrailService.registrarPrivacidade("GRUPO_PRODUTO_CRIADO", "GrupoProduto", salvo.getIdGrupoProduto(),
                 "Produtos", null, resumo(salvo), request, "Grupo de produto criado.");
         return new ResponseEntity<>(toResponse(salvo), HttpStatus.CREATED);
@@ -64,7 +64,7 @@ public class GrupoProdutoController {
         return grupoProdutoService.buscarPorId(id, empresaId(request), filialId(request))
                 .map(existente -> {
                     String anterior = resumo(existente);
-                    GrupoProduto salvo = grupoProdutoService.salvar(toEntity(id, body), empresaId(request), filialId(request));
+                    GrupoProduto salvo = grupoProdutoService.salvar(toEntity(id, body, existente.getStatus()), empresaId(request), filialId(request));
                     auditTrailService.registrarPrivacidade("GRUPO_PRODUTO_ATUALIZADO", "GrupoProduto",
                             salvo.getIdGrupoProduto(), "Produtos", anterior, resumo(salvo), request,
                             "Grupo de produto atualizado.");
@@ -88,12 +88,12 @@ public class GrupoProdutoController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    private GrupoProduto toEntity(Long id, GrupoProdutoRequestDTO body) {
+    private GrupoProduto toEntity(Long id, GrupoProdutoRequestDTO body, int fallbackStatus) {
         GrupoProduto grupo = new GrupoProduto();
         grupo.setIdGrupoProduto(id);
         grupo.setNome(body.nome());
         grupo.setDescricao(body.descricao());
-        grupo.setStatus(body.status() == null ? 1 : body.status());
+        grupo.setStatus(body.status() == null ? fallbackStatus : body.status());
         return grupo;
     }
 

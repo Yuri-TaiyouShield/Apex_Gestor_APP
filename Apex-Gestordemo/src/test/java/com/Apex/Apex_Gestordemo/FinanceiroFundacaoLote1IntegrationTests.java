@@ -773,6 +773,118 @@ class FinanceiroFundacaoLote1IntegrationTests {
     }
 
     @Test
+    void editarCatalogosInativosPreservaStatusZero() throws Exception {
+        TenantContext tenant = createTenant("INAT");
+        String token = loginToken(tenant.dono.getLogin());
+
+        String catCreated = mvc.perform(post("/api/categorias")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"descricao\":\"Categoria Inativa Base\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long catId = json.readTree(catCreated).get("idCategoria").asLong();
+
+        mvc.perform(patch("/api/categorias/" + catId + "/desativar")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(0));
+
+        mvc.perform(put("/api/categorias/" + catId)
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"descricao\":\"Categoria Editada Com Zero\",\"status\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.descricao").value("Categoria Editada Com Zero"))
+                .andExpect(jsonPath("$.status").value(0));
+
+        mvc.perform(put("/api/categorias/" + catId)
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"descricao\":\"Categoria Editada Sem Status\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.descricao").value("Categoria Editada Sem Status"))
+                .andExpect(jsonPath("$.status").value(0));
+
+        String formaCreated = mvc.perform(post("/api/formaspagamento")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nome\":\"Forma Inativa Base\",\"descricao\":\"Desc base\",\"tipoPagamento\":1}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long formaId = json.readTree(formaCreated).get("idFormaPagamento").asLong();
+
+        mvc.perform(patch("/api/formaspagamento/" + formaId + "/desativar")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(0));
+
+        mvc.perform(put("/api/formaspagamento/" + formaId)
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nome\":\"Forma Editada Zero\",\"descricao\":\"Desc editada\",\"tipoPagamento\":1,\"status\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nome").value("Forma Editada Zero"))
+                .andExpect(jsonPath("$.status").value(0));
+
+        mvc.perform(put("/api/formaspagamento/" + formaId)
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nome\":\"Forma Editada Sem Status\",\"descricao\":\"Desc sem status\",\"tipoPagamento\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(0));
+
+        String grupoCreated = mvc.perform(post("/api/grupos-produtos")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nome\":\"Grupo Inativo Base\",\"descricao\":\"Desc grupo\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long grupoId = json.readTree(grupoCreated).get("idGrupoProduto").asLong();
+
+        mvc.perform(patch("/api/grupos-produtos/" + grupoId + "/desativar")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(0));
+
+        mvc.perform(put("/api/grupos-produtos/" + grupoId)
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nome\":\"Grupo Editado Zero\",\"descricao\":\"Desc editada\",\"status\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nome").value("Grupo Editado Zero"))
+                .andExpect(jsonPath("$.status").value(0));
+
+        mvc.perform(put("/api/grupos-produtos/" + grupoId)
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nome\":\"Grupo Editado Sem Status\",\"descricao\":\"Desc sem status\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(0));
+
+        String condCreated = mvc.perform(post("/api/condicoes-pagamento")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nome\":\"Condicao Inativa Base\",\"tipoPagamento\":\"BOLETO\",\"quantidadeParcelas\":2,\"prazoDias\":30,\"percentual\":0}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long condId = json.readTree(condCreated).get("idCondicaoPagamento").asLong();
+
+        mvc.perform(patch("/api/condicoes-pagamento/" + condId + "/inativar")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(0));
+
+        mvc.perform(put("/api/condicoes-pagamento/" + condId)
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nome\":\"Condicao Editada Sem Status\",\"tipoPagamento\":\"BOLETO\",\"quantidadeParcelas\":3,\"prazoDias\":30,\"percentual\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nome").value("Condicao Editada Sem Status"))
+                .andExpect(jsonPath("$.status").value(0));
+    }
+
+    @Test
     void relatoriosFinanceiroEOperacionalDistinguemSaldoCaixaDeLucroEExcluemAguardandoCaixa() throws Exception {
         TenantContext tenant = createTenant("REL");
         String token = loginToken(tenant.dono.getLogin());

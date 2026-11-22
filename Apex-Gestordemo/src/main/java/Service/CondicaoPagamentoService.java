@@ -69,7 +69,11 @@ public class CondicaoPagamentoService {
         entity.setPrazoDias(requestBody.prazoDias());
         entity.setPercentual(requestBody.percentual());
         entity.setRestricoes(requestBody.restricoes());
-        entity.setStatus(requestBody.status() == null ? 1 : requestBody.status());
+        if (requestBody.status() != null) {
+            entity.setStatus(requestBody.status());
+        } else if (entity.getIdCondicaoPagamento() == null) {
+            entity.setStatus(1);
+        }
         entity.setEmpresaId(requestBody.empresaId() == null ? empresaId(request) : requestBody.empresaId());
         entity.setFilialId(requestBody.filialId() == null ? filialId(request) : requestBody.filialId());
         validarEscopo(entity, request);

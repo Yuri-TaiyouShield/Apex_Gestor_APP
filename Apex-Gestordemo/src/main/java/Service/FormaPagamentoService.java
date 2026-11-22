@@ -58,8 +58,8 @@ public class FormaPagamentoService {
             if (existente.getEmpresaId() == null) {
                 throw new AccessDeniedException("Registros globais do catalogo nao podem ser alterados pelo tenant.");
             }
-        }
-        if (formaPagamento.getStatus() == 0) {
+            formaPagamento.setStatus(existente.getStatus());
+        } else if (formaPagamento.getStatus() == 0) {
             formaPagamento.setStatus(1);
         }
         formaPagamento.setEmpresaId(empresaId);

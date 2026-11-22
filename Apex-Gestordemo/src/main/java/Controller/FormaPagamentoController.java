@@ -53,7 +53,7 @@ public class FormaPagamentoController {
             HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PAYMENT_CONDITION_MANAGE, "Financeiro",
                 "criar forma de pagamento");
-        FormaPagamento salva = formaPagamentoService.salvar(toEntity(null, body), empresaId(request), filialId(request));
+        FormaPagamento salva = formaPagamentoService.salvar(toEntity(null, body, 1), empresaId(request), filialId(request));
         auditTrailService.registrarPrivacidade("FORMA_PAGAMENTO_CRIADA", "FormaPagamento", salva.getIdFormaPagamento(),
                 "Financeiro", null, resumo(salva), request, "Forma de pagamento criada.");
         return new ResponseEntity<>(toResponse(salva), HttpStatus.CREATED);
@@ -68,7 +68,7 @@ public class FormaPagamentoController {
         return formaPagamentoService.buscarPorId(id, empresaId(request), filialId(request))
                 .map(existente -> {
                     String anterior = resumo(existente);
-                    FormaPagamento salva = formaPagamentoService.salvar(toEntity(id, body), empresaId(request), filialId(request));
+                    FormaPagamento salva = formaPagamentoService.salvar(toEntity(id, body, existente.getStatus()), empresaId(request), filialId(request));
                     auditTrailService.registrarPrivacidade("FORMA_PAGAMENTO_ATUALIZADA", "FormaPagamento",
                             salva.getIdFormaPagamento(), "Financeiro", anterior, resumo(salva), request,
                             "Forma de pagamento atualizada.");
@@ -93,13 +93,13 @@ public class FormaPagamentoController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    private FormaPagamento toEntity(Long id, FormaPagamentoRequestDTO body) {
+    private FormaPagamento toEntity(Long id, FormaPagamentoRequestDTO body, int fallbackStatus) {
         FormaPagamento formaPagamento = new FormaPagamento();
         formaPagamento.setIdFormaPagamento(id);
         formaPagamento.setNome(body.nome());
         formaPagamento.setDescricao(body.descricao());
         formaPagamento.setTipoPagamento(body.tipoPagamento());
-        formaPagamento.setStatus(body.status() == null ? 1 : body.status());
+        formaPagamento.setStatus(body.status() == null ? fallbackStatus : body.status());
         return formaPagamento;
     }
 

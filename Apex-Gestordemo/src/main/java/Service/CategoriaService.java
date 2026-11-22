@@ -61,8 +61,8 @@ public class CategoriaService {
             if (categoria.getCentroCustoId() == null) {
                 categoria.setCentroCustoId(existente.getCentroCustoId());
             }
-        }
-        if (categoria.getStatus() == 0) {
+            categoria.setStatus(existente.getStatus());
+        } else if (categoria.getStatus() == 0) {
             categoria.setStatus(1);
         }
         categoria.setEmpresaId(empresaId);
