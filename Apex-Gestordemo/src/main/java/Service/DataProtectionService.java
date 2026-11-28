@@ -30,10 +30,10 @@ public class DataProtectionService {
 
     @PostConstruct
     void validatePepperConfiguration() {
-        if (environment != null && environment.acceptsProfiles(Profiles.of("prod"))) {
+        if (environment != null && environment.acceptsProfiles(Profiles.of("prod", "demo"))) {
             if (pepper == null || pepper.isBlank() || DEFAULT_LOCAL_PEPPER.equals(pepper)) {
                 throw new IllegalStateException(
-                        "apex.privacy.hash-pepper deve ser configurado com segredo proprio quando o perfil prod estiver ativo.");
+                        "apex.privacy.hash-pepper deve ser configurado com segredo proprio quando o perfil prod ou demo estiver ativo.");
             }
         }
     }

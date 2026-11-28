@@ -9,6 +9,7 @@ import java.time.YearMonth;
 import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -20,11 +21,15 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
-@Profile({"local", "dev"})
+@Profile({"local", "dev", "demo"})
 @ConditionalOnProperty(name = "apex.seed.homologacao", havingValue = "true")
 public class HomologacaoDataSeeder implements ApplicationRunner {
     public static final String EMPRESA_CNPJ = "99999999000199";
     public static final String FILIAL_CODIGO = "HML-01";
+    private static final String DEFAULT_LOCAL_SEED_SECRET = "Apex@2026";
+
+    @Value("${apex.demo.seed-password:}")
+    private String demoSeedPassword = "";
 
     private final EmpresaRepository empresaRepository;
     private final FilialRepository filialRepository;
@@ -75,6 +80,13 @@ public class HomologacaoDataSeeder implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         if (environment.acceptsProfiles(Profiles.of("prod"))) {
             throw new IllegalStateException("HomologacaoDataSeeder nao pode ser executado com perfil prod ativo.");
+        }
+        if (environment.acceptsProfiles(Profiles.of("demo"))) {
+            String trimmed = demoSeedPassword == null ? "" : demoSeedPassword.trim();
+            if (trimmed.length() < 8 || DEFAULT_LOCAL_SEED_SECRET.equals(trimmed)) {
+                throw new IllegalStateException(
+                        "APEX_DEMO_SEED_PASSWORD (minimo 8 caracteres e diferente do padrao local) e obrigatorio ao habilitar seed no perfil demo.");
+            }
         }
         Empresa empresa = empresaRepository.findByCnpj(EMPRESA_CNPJ).orElseGet(this::criarEmpresa);
         Filial filial = filialRepository.findByEmpresaIdEmpresaAndCodigo(empresa.getIdEmpresa(), FILIAL_CODIGO)
@@ -151,9 +163,11 @@ public class HomologacaoDataSeeder implements ApplicationRunner {
     }
 
     private Usuario usuario(String login, String nome, Perfil perfil, Empresa empresa, Filial filial) {
+        String trimmed = demoSeedPassword == null ? "" : demoSeedPassword.trim();
+        String effectivePassword = !trimmed.isEmpty() ? trimmed : DEFAULT_LOCAL_SEED_SECRET;
         return usuarioRepository.findByLogin(login).orElseGet(() -> {
             Usuario u = new Usuario();
-            u.setLogin(login); u.setNome(nome); u.setSenha(passwordEncoder.encode("Apex@2026"));
+            u.setLogin(login); u.setNome(nome); u.setSenha(passwordEncoder.encode(effectivePassword));
             u.setDataNascimento(LocalDate.of(1990, 1, 1)); u.setStatus(1);
             u.setEmpresaId(empresa.getIdEmpresa()); u.setFilialId(filial.getIdFilial()); u.setPerfil(perfil);
             return usuarioRepository.save(u);

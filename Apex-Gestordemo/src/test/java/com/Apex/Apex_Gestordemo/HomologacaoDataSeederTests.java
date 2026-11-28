@@ -34,7 +34,7 @@ class HomologacaoDataSeederTests {
     void perfilApenasLocalEDevEFalhaRapidoEmProducao() {
         Profile profileAnnotation = HomologacaoDataSeeder.class.getAnnotation(Profile.class);
         assertThat(profileAnnotation).isNotNull();
-        assertThat(profileAnnotation.value()).containsExactlyInAnyOrder("local", "dev");
+        assertThat(profileAnnotation.value()).containsExactlyInAnyOrder("local", "dev", "demo");
 
         MockEnvironment prodEnv = new MockEnvironment();
         prodEnv.setActiveProfiles("prod");
@@ -58,5 +58,50 @@ class HomologacaoDataSeederTests {
         assertThatThrownBy(() -> seeder.run(null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("prod");
+
+        MockEnvironment demoEnv = new MockEnvironment();
+        demoEnv.setActiveProfiles("demo");
+        HomologacaoDataSeeder demoSeeder = new HomologacaoDataSeeder(
+                empresaRepository,
+                filialRepository,
+                perfilRepository,
+                usuarioRepository,
+                clienteRepository,
+                fornecedorRepository,
+                categoriaRepository,
+                grupoProdutoRepository,
+                formaPagamentoRepository,
+                condicaoPagamentoRepository,
+                produtoRepository,
+                metaVendedorRepository,
+                contaPagarRepository,
+                passwordEncoder,
+                demoEnv);
+
+        assertThatThrownBy(() -> demoSeeder.run(null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("APEX_DEMO_SEED_PASSWORD");
+
+        org.springframework.test.util.ReflectionTestUtils.setField(demoSeeder, "demoSeedPassword", "   abc   ");
+        assertThatThrownBy(() -> demoSeeder.run(null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("APEX_DEMO_SEED_PASSWORD");
+
+        org.springframework.test.util.ReflectionTestUtils.setField(demoSeeder, "demoSeedPassword", "Apex@2026");
+        assertThatThrownBy(() -> demoSeeder.run(null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("APEX_DEMO_SEED_PASSWORD");
+    }
+
+    @Test
+    void dataProtectionServiceFalhaRapidoEmDemoSemPepperProprio() {
+        Service.DataProtectionService privacy = new Service.DataProtectionService();
+        MockEnvironment demoEnv = new MockEnvironment();
+        demoEnv.setActiveProfiles("demo");
+        org.springframework.test.util.ReflectionTestUtils.setField(privacy, "environment", demoEnv);
+
+        assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(privacy, "validatePepperConfiguration"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("demo");
     }
 }

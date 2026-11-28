@@ -18,5 +18,6 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /workspace/target/*.jar /app/apex-gestor-api.jar
 
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=65.0 -XX:MaxMetaspaceSize=128m -Xss512k -Djava.security.egd=file:/dev/./urandom"
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "/app/apex-gestor-api.jar"]
+ENTRYPOINT ["java", "-Djava.io.tmpdir=/tmp", "-jar", "/app/apex-gestor-api.jar"]

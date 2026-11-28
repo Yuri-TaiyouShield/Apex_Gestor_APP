@@ -1,5 +1,5 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { DestroyRef, Injectable, inject } from '@angular/core';
 import { Observable, catchError, of, shareReplay, switchMap, tap, throwError } from 'rxjs';
 
 import { ApiConfigService } from './api-config.service';
@@ -103,8 +103,29 @@ export class ApexApiService {
   private readonly auth = inject(AuthService);
   private readonly listCache = new Map<string, Observable<unknown>>();
 
+  private readonly destroyRef = inject(DestroyRef);
+  private lastFocusInvalidationAt = 0;
+
   constructor() {
-    window.addEventListener('apex-auth-cleared', () => this.listCache.clear());
+    const clearCache = () => this.listCache.clear();
+    const invalidateOnResume = () => {
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
+      const now = Date.now();
+      if (now - this.lastFocusInvalidationAt >= 10000) {
+        this.lastFocusInvalidationAt = now;
+        this.listCache.clear();
+      }
+    };
+    window.addEventListener('apex-auth-cleared', clearCache);
+    window.addEventListener('focus', invalidateOnResume);
+    document.addEventListener('visibilitychange', invalidateOnResume);
+    this.destroyRef.onDestroy(() => {
+      window.removeEventListener('apex-auth-cleared', clearCache);
+      window.removeEventListener('focus', invalidateOnResume);
+      document.removeEventListener('visibilitychange', invalidateOnResume);
+    });
   }
 
   list<T>(endpoint: string, options: { refresh?: boolean } = {}): Observable<T[]> {

@@ -16,6 +16,7 @@
     "obfuscate:web": "javascript-obfuscator dist/apex-gestor/browser --output dist/apex-gestor/browser --compact true --string-array true --string-array-threshold 0.2 --target browser --ignore-imports true",
     "security:manifest": "node scripts/security-manifest.cjs",
     "build:web:secure": "ng build --configuration production && javascript-obfuscator dist/apex-gestor/browser --output dist/apex-gestor/browser --compact true --string-array true --string-array-threshold 0.2 --target browser --ignore-imports true && node scripts/security-manifest.cjs",
+    "build:web:demo": "ng build --configuration production && javascript-obfuscator dist/apex-gestor/browser --output dist/apex-gestor/browser --compact true --string-array true --string-array-threshold 0.2 --target browser --ignore-imports true && node scripts/prepare-demo-dist.cjs && node scripts/security-manifest.cjs",
     "build:web:client:secure": "ng build --configuration production,web-client && javascript-obfuscator dist/apex-gestor/browser --output dist/apex-gestor/browser --compact true --string-array true --string-array-threshold 0.2 --target browser --ignore-imports true && node scripts/security-manifest.cjs",
     "lint": "eslint \"src/**/*.{ts,html}\" \"electron/**/*.cjs\" \"scripts/**/*.cjs\"",
     "test": "ng test",

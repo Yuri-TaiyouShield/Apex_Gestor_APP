@@ -799,4 +799,35 @@ describe('ApexApiService', () => {
       'http://api.test/api/financeiro/indicadores/investimentos/simular'
     ]);
   });
+
+  it('invalida listCache ao recuperar foco com throttle de 10s e ignora visibilityState hidden', async () => {
+    http.get.and.returnValue(of([]));
+    const nowSpy = spyOn(Date, 'now').and.returnValue(20000);
+
+    await service.products().toPromise();
+    await service.products().toPromise();
+    expect(http.get.calls.count()).toBe(1);
+
+    window.dispatchEvent(new Event('focus'));
+    await service.products().toPromise();
+    expect(http.get.calls.count()).toBe(2);
+
+    // Dentro da janela de 10s, novo focus nao deve limpar cache
+    nowSpy.and.returnValue(25000);
+    window.dispatchEvent(new Event('focus'));
+    await service.products().toPromise();
+    expect(http.get.calls.count()).toBe(2);
+
+    // Apos 10s, visibilitychange com hidden=true deve ser ignorado; visible=true invalida
+    nowSpy.and.returnValue(35000);
+    const visSpy = spyOnProperty(document, 'visibilityState', 'get').and.returnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await service.products().toPromise();
+    expect(http.get.calls.count()).toBe(2);
+
+    visSpy.and.returnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await service.products().toPromise();
+    expect(http.get.calls.count()).toBe(3);
+  });
 });
