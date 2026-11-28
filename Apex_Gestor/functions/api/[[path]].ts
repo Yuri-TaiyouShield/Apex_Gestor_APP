@@ -3,6 +3,7 @@ interface Env {
 }
 
 const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
+const HEALTH_METHODS = new Set(['GET', 'HEAD']);
 const STRIPPED_REQUEST_HEADERS = new Set([
   'host',
   'connection',
@@ -47,15 +48,21 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     return jsonError({ error: 'APEX_API_ORIGIN nao configurado com HTTPS.' }, 503);
   }
 
-  let parsedOrigin: URL;
-  let targetUrl: URL;
   try {
-    parsedOrigin = new URL(rawOrigin);
+    const parsedOrigin = new URL(rawOrigin);
     const incomingUrl = new URL(request.url);
-    if (!incomingUrl.pathname.startsWith('/api/')) {
+    const isApiRoute = incomingUrl.pathname.startsWith('/api/');
+    const isHealthRoute = incomingUrl.pathname === '/actuator/health';
+
+    if (!isApiRoute && !isHealthRoute) {
       return jsonError({ error: 'Rota nao permitida no proxy.' }, 403);
     }
-    targetUrl = new URL(`${incomingUrl.pathname}${incomingUrl.search}`, parsedOrigin.origin);
+
+    if (isHealthRoute && !HEALTH_METHODS.has(request.method)) {
+      return jsonError({ error: 'Method Not Allowed' }, 405);
+    }
+
+    const targetUrl = new URL(`${incomingUrl.pathname}${incomingUrl.search}`, parsedOrigin.origin);
     if (targetUrl.origin !== parsedOrigin.origin) {
       return jsonError({ error: 'Destino invalido.' }, 403);
     }
@@ -82,6 +89,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     const upstream = await fetch(targetUrl.toString(), init);
     const responseHeaders = new Headers(upstream.headers);
     responseHeaders.set('x-robots-tag', 'noindex, nofollow');
+    if (isHealthRoute) {
+      responseHeaders.set('cache-control', 'no-store');
+    }
     responseHeaders.delete('set-cookie');
     return new Response(upstream.body, {
       status: upstream.status,
