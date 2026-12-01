@@ -42,7 +42,8 @@ public class PoliticaSegregacaoAprovacao {
     @Column(name = "dominio_operacao", nullable = false, length = 48)
     private String dominioOperacao;
 
-    @Column(name = "exigir_aprovador_distinto", nullable = false)
+    // Quoted identifier prevents mysql-connector-j QueryInfo from misparsing the "into" suffix as SELECT ... INTO.
+    @Column(name = "`exigir_aprovador_distinto`", nullable = false)
     private boolean exigirAprovadorDistinto = true;
 
     @Column(name = "permitir_excecao_unipessoal", nullable = false)

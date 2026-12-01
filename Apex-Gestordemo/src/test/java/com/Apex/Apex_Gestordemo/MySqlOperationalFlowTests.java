@@ -268,6 +268,16 @@ class MySqlOperationalFlowTests {
                 .andExpect(jsonPath("$.versaoSelecionada.status").value("APROVADO"))
                 .andExpect(jsonPath("$.versaoSelecionada.snapshotHash").isNotEmpty());
 
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM orcamento_empresarial WHERE id_orcamento=? AND codigo='ORC-MYSQL-V18'",
+                Integer.class, orcId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM orcamento_versao WHERE id_orcamento_versao=? AND status='APROVADO'",
+                Integer.class, verId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM orcamento_item WHERE orcamento_versao_id=?",
+                Integer.class, verId)).isEqualTo(1);
+
         mvc.perform(get("/api/financeiro/orcamentos/{id}/comparativo", orcId)
                         .header("Authorization", bearer(owner)))
                 .andExpect(status().isOk())
