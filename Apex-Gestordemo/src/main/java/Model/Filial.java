@@ -10,11 +10,14 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
 import lombok.Data;
 
 @Entity
-@Table(name = "Filial")
+@Table(name = "Filial", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_filial_empresa_cnpj", columnNames = {"empresa_id", "cnpj"})
+})
 @Data
 public class Filial {
 
@@ -32,6 +35,21 @@ public class Filial {
 
     @Column(length = 30)
     private String codigo;
+
+    @Column(length = 18)
+    private String cnpj;
+
+    @Column(name = "razao_social", length = 120)
+    private String razaoSocial;
+
+    @Column(name = "nome_fantasia", length = 120)
+    private String nomeFantasia;
+
+    @Column(name = "inscricao_estadual", length = 20)
+    private String inscricaoEstadual;
+
+    @Column(nullable = false)
+    private boolean matriz = false;
 
     @Column(nullable = false)
     private int status;

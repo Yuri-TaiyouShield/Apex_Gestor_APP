@@ -1,11 +1,11 @@
 package Service;
 
-import Model.*;
+import Model.VendaPagamento;
 import Repository.VendaPagamentoRepository;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -18,7 +18,7 @@ public class VendaPagamentoService {
         return pagamentoVendaRepository.findAll();
     }
 
-    public Optional<VendaPagamento> buscarPorId(VendaPagamentoId id) {
+    public Optional<VendaPagamento> buscarPorId(Long id) {
         return pagamentoVendaRepository.findById(id);
     }
 
@@ -30,8 +30,10 @@ public class VendaPagamentoService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<VendaPagamento> buscarPorId(VendaPagamentoId id, Long empresaId, Long filialId) {
-        Optional<VendaPagamento> pagamento = pagamentoVendaRepository.findByIdAndVendaEmpresaIdAndVendaFilialId(id, empresaId, filialId);
+    public Optional<VendaPagamento> buscarPorVendaEForma(Long vendaId, Long formaPagamentoId, Long empresaId, Long filialId) {
+        Optional<VendaPagamento> pagamento = pagamentoVendaRepository
+                .findFirstByVendaIdVendaAndFormaPagamentoIdFormaPagamentoAndVendaEmpresaIdAndVendaFilialIdOrderByOrdemAsc(
+                        vendaId, formaPagamentoId, empresaId, filialId);
         pagamento.ifPresent(this::initialize);
         return pagamento;
     }

@@ -47,10 +47,26 @@ public class Venda {
     private String numeroVenda;
     @Column(name = "valor_total", nullable = false, precision = 10, scale = 2)
     private BigDecimal valorTotal;
+    @Column(name = "valor_bruto", precision = 12, scale = 2)
+    private BigDecimal valorBruto;
     @Column(precision = 10, scale = 2)
     private BigDecimal desconto;
-    @Column(length = 255)
+    @Column(name = "desconto_tipo", length = 20)
+    private String descontoTipo;
+    @Column(name = "desconto_percentual", precision = 7, scale = 4)
+    private BigDecimal descontoPercentual;
+    @Column(name = "motivo_desconto", length = 255)
+    private String motivoDesconto;
+    @Column(columnDefinition = "TEXT")
     private String observacao;
+    @Column(name = "observacao_entrega", columnDefinition = "TEXT")
+    private String observacaoEntrega;
+    @Column(name = "observacao_financeira", columnDefinition = "TEXT")
+    private String observacaoFinanceira;
+    @Column(name = "valor_pago_parcial", precision = 12, scale = 2)
+    private BigDecimal valorPagoParcial;
+    @Column(name = "valor_saldo_pendente", precision = 12, scale = 2)
+    private BigDecimal valorSaldoPendente;
     @Column(name = "empresa_id")
     private Long empresaId;
     @Column(name = "filial_id")

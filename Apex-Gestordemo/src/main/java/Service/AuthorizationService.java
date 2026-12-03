@@ -113,16 +113,14 @@ public class AuthorizationService {
                 ApexPermission.SALE_HISTORY_VIEW,
                 ApexPermission.SALE_DISCOUNT_APPLY,
                 ApexPermission.CASHIER_VIEW,
-                ApexPermission.CASHIER_OPEN,
                 ApexPermission.CASHIER_SUPPLY,
                 ApexPermission.CASHIER_WITHDRAW,
-                ApexPermission.CASHIER_CLOSE,
-                ApexPermission.CASH_CLOSE,
                 ApexPermission.PAYMENT_CONDITION_VIEW,
                 ApexPermission.SETTINGS_PERSONAL_MANAGE));
         ROLE_PERMISSIONS.put(Role.VENDEDOR, EnumSet.of(
                 ApexPermission.PRODUCT_VIEW,
                 ApexPermission.CUSTOMER_VIEW,
+                ApexPermission.CUSTOMER_CREATE,
                 ApexPermission.STOCK_VIEW,
                 ApexPermission.SALE_CREATE,
                 ApexPermission.SALE_HISTORY_VIEW,

@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { IonContent } from '@ionic/angular/standalone';
 
 import { ApexApiService } from '../core/apex-api.service';
 import { AuthService } from '../core/auth.service';
@@ -23,8 +24,9 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
 @Component({
   selector: 'app-finance-dre-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, IonContent],
   template: `
+    <ion-content>
     <div class="dre-shell">
       <header class="dre-header">
         <div>
@@ -422,7 +424,7 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
               </div>
             </div>
 
-            <div class="table-responsive">
+            <div class="table-wrap">
               <table class="dre-table">
                 <thead>
                   <tr>
@@ -457,6 +459,7 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
                               type="button"
                               class="expand-btn"
                               (click)="toggleLinha(linha.numeroLinha)"
+                              [attr.aria-expanded]="isLinhaExpandida(linha.numeroLinha)"
                               [attr.aria-label]="'Expandir linha ' + linha.titulo"
                             >
                               {{ isLinhaExpandida(linha.numeroLinha) ? '▼' : '▶' }}
@@ -648,7 +651,7 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
               </div>
             </div>
 
-            <div class="table-responsive">
+            <div class="table-wrap">
               <table class="dre-table">
                 <thead>
                   <tr>
@@ -758,7 +761,7 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
                 </article>
               </div>
 
-              <div class="table-responsive">
+              <div class="table-wrap">
                 <table class="dre-table">
                   <thead>
                     <tr>
@@ -815,7 +818,7 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
             </div>
 
             @if (comparativoFiliais(); as cf) {
-              <div class="table-responsive">
+              <div class="table-wrap">
                 <table class="dre-table">
                   <thead>
                     <tr>
@@ -874,6 +877,7 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         }
       }
     </div>
+    </ion-content>
   `,
   styles: [
     `
@@ -896,17 +900,17 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         font-size: 0.75rem;
         text-transform: uppercase;
         letter-spacing: 0.08em;
-        color: #0f766e;
+        color: var(--apex-text-brand);
         font-weight: 700;
       }
       h1 {
         margin: 0.25rem 0;
         font-size: 1.65rem;
-        color: #0f172a;
+        color: var(--apex-text-primary);
       }
       .subtitle {
         margin: 0;
-        color: #475569;
+        color: var(--apex-text-secondary);
         max-width: 820px;
         font-size: 0.92rem;
       }
@@ -919,11 +923,13 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
       .filter-card,
       .panel-card,
       .diagnostic-panel {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
+        background: var(--apex-bg-surface);
+        border: 1px solid var(--apex-border-default);
         border-radius: 12px;
         padding: 1.25rem;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        box-shadow: var(--apex-shadow-sm);
+        color: var(--apex-text-primary);
+        min-width: 0;
       }
       .filter-grid {
         display: grid;
@@ -939,15 +945,16 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
       .form-field label {
         font-size: 0.8rem;
         font-weight: 600;
-        color: #334155;
+        color: var(--apex-text-secondary);
       }
       .form-field input,
       .form-field select {
         padding: 0.5rem 0.65rem;
-        border: 1px solid #cbd5e1;
+        border: 1px solid var(--apex-border-default);
         border-radius: 8px;
         font-size: 0.88rem;
-        background: #fff;
+        background: var(--apex-bg-input);
+        color: var(--apex-text-primary);
       }
       .checkbox-group {
         justify-content: center;
@@ -959,6 +966,7 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         gap: 0.45rem;
         font-size: 0.82rem;
         cursor: pointer;
+        color: var(--apex-text-secondary);
       }
       .period-banner {
         display: flex;
@@ -966,20 +974,21 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         align-items: center;
         flex-wrap: wrap;
         gap: 0.75rem;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background: var(--apex-bg-surface-muted);
+        border: 1px solid var(--apex-border-default);
         border-radius: 10px;
         padding: 0.75rem 1rem;
         font-size: 0.86rem;
-        color: #334155;
+        color: var(--apex-text-secondary);
       }
       .sep {
         margin: 0 0.5rem;
-        color: #94a3b8;
+        color: var(--apex-text-muted);
       }
       .vertical-base-tag {
-        background: #f0fdf4;
-        color: #166534;
+        background: var(--apex-status-success-bg);
+        color: var(--apex-status-success);
+        border: 1px solid var(--apex-status-success-border);
         padding: 0.25rem 0.65rem;
         border-radius: 6px;
         font-size: 0.8rem;
@@ -990,37 +999,39 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         gap: 0.85rem;
       }
       .kpi-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
+        background: var(--apex-bg-surface);
+        border: 1px solid var(--apex-border-default);
         border-radius: 12px;
         padding: 1rem;
         display: flex;
         flex-direction: column;
         gap: 0.3rem;
+        min-width: 0;
       }
       .kpi-card.highlight-neutral {
-        border-left: 4px solid #0284c7;
+        border-left: 4px solid var(--apex-status-info);
       }
       .kpi-card.highlight-positive {
-        border-left: 4px solid #16a34a;
-        background: #f0fdf4;
+        border-left: 4px solid var(--apex-status-success);
+        background: var(--apex-status-success-bg);
       }
       .kpi-card.highlight-negative {
-        border-left: 4px solid #dc2626;
-        background: #fef2f2;
+        border-left: 4px solid var(--apex-status-danger);
+        background: var(--apex-status-danger-bg);
       }
       .kpi-label {
         font-size: 0.78rem;
-        color: #64748b;
+        color: var(--apex-text-muted);
         font-weight: 600;
       }
       .kpi-value {
         font-size: 1.32rem;
-        color: #0f172a;
+        color: var(--apex-text-primary);
+        font-variant-numeric: tabular-nums;
       }
       .kpi-sub {
         font-size: 0.76rem;
-        color: #64748b;
+        color: var(--apex-text-muted);
       }
       .diagnostic-header {
         display: flex;
@@ -1031,33 +1042,35 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
       .diagnostic-header h2 {
         margin: 0.15rem 0 0;
         font-size: 1.2rem;
+        color: var(--apex-text-primary);
       }
       .diagnostic-lead {
         font-size: 0.98rem;
         font-weight: 600;
-        color: #0f172a;
+        color: var(--apex-text-primary);
         margin: 0 0 1rem;
       }
       .diagnostic-columns {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
         gap: 1rem;
       }
       .diag-box {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background: var(--apex-bg-surface-muted);
+        border: 1px solid var(--apex-border-default);
         border-radius: 10px;
         padding: 0.95rem;
+        min-width: 0;
       }
       .diag-box h3 {
         margin: 0 0 0.45rem;
         font-size: 0.92rem;
-        color: #1e293b;
+        color: var(--apex-text-primary);
       }
       .diag-box p {
         margin: 0;
         font-size: 0.86rem;
-        color: #475569;
+        color: var(--apex-text-secondary);
         line-height: 1.45;
       }
       .cash-reconciliation {
@@ -1066,7 +1079,7 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         flex-wrap: wrap;
         margin-top: 0.75rem;
         padding-top: 0.65rem;
-        border-top: 1px dashed #cbd5e1;
+        border-top: 1px dashed var(--apex-border-default);
         font-size: 0.82rem;
       }
       .cash-reconciliation div {
@@ -1080,33 +1093,33 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         margin-top: 1rem;
       }
       .factor-chip {
-        border: 1px solid #e2e8f0;
+        border: 1px solid var(--apex-border-default);
         border-radius: 10px;
         padding: 0.8rem;
-        background: #fff;
+        background: var(--apex-bg-surface-muted);
       }
       .factor-top {
         display: flex;
         justify-content: space-between;
         font-size: 0.78rem;
-        color: #64748b;
+        color: var(--apex-text-muted);
       }
       .factor-title {
         font-weight: 700;
         font-size: 0.9rem;
         margin: 0.25rem 0;
-        color: #0f172a;
+        color: var(--apex-text-primary);
       }
       .factor-exp {
         margin: 0;
         font-size: 0.8rem;
-        color: #475569;
+        color: var(--apex-text-secondary);
       }
       .clean-list {
         margin: 0;
         padding-left: 1.15rem;
         font-size: 0.84rem;
-        color: #334155;
+        color: var(--apex-text-secondary);
         display: flex;
         flex-direction: column;
         gap: 0.35rem;
@@ -1114,8 +1127,8 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
       .unclassified-cta {
         margin-top: 0.75rem;
         padding: 0.65rem;
-        background: #fffbeb;
-        border: 1px solid #fde68a;
+        background: var(--apex-status-warning-bg);
+        border: 1px solid var(--apex-status-warning-border);
         border-radius: 8px;
         display: flex;
         justify-content: space-between;
@@ -1123,11 +1136,12 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         gap: 0.75rem;
         flex-wrap: wrap;
         font-size: 0.82rem;
+        color: var(--apex-text-primary);
       }
       .tabs-bar {
         display: flex;
         gap: 0.5rem;
-        border-bottom: 2px solid #e2e8f0;
+        border-bottom: 2px solid var(--apex-border-default);
         padding-bottom: 0.25rem;
         flex-wrap: wrap;
       }
@@ -1137,18 +1151,22 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         padding: 0.6rem 1rem;
         font-size: 0.9rem;
         font-weight: 600;
-        color: #64748b;
+        color: var(--apex-text-muted);
         cursor: pointer;
         border-radius: 8px 8px 0 0;
       }
+      .tab-btn:hover {
+        color: var(--apex-text-primary);
+        background: var(--apex-bg-surface-subtle);
+      }
       .tab-btn.active {
-        color: #0f766e;
-        background: #f0fdfa;
-        border-bottom: 3px solid #0f766e;
+        color: var(--apex-text-brand);
+        background: var(--apex-primary-faint);
+        border-bottom: 3px solid var(--apex-brand-primary);
       }
       .tab-counter {
-        background: #0f766e;
-        color: #fff;
+        background: var(--apex-fill-primary);
+        color: var(--apex-fill-primary-contrast);
         font-size: 0.72rem;
         padding: 0.1rem 0.45rem;
         border-radius: 999px;
@@ -1165,6 +1183,7 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
       .panel-toolbar h2 {
         margin: 0;
         font-size: 1.15rem;
+        color: var(--apex-text-primary);
       }
       .toolbar-actions {
         display: flex;
@@ -1175,42 +1194,48 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
       .toolbar-actions select,
       .toolbar-actions input {
         padding: 0.4rem 0.6rem;
-        border: 1px solid #cbd5e1;
+        border: 1px solid var(--apex-border-default);
         border-radius: 6px;
         font-size: 0.84rem;
+        background: var(--apex-bg-input);
+        color: var(--apex-text-primary);
       }
-      .table-responsive {
+      .table-wrap {
+        width: 100%;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
       }
       .dre-table {
         width: 100%;
         border-collapse: collapse;
         font-size: 0.86rem;
+        font-variant-numeric: tabular-nums;
       }
       .dre-table th,
       .dre-table td {
         padding: 0.65rem 0.75rem;
-        border-bottom: 1px solid #e2e8f0;
+        border-bottom: 1px solid var(--apex-border-default);
         text-align: left;
+        color: var(--apex-text-primary);
       }
       .dre-table th {
-        background: #f8fafc;
+        background: var(--apex-bg-surface-muted);
         font-weight: 700;
-        color: #334155;
+        color: var(--apex-text-secondary);
         font-size: 0.78rem;
         text-transform: uppercase;
       }
       .row-subtotal {
-        background: #f8fafc;
+        background: var(--apex-bg-surface-muted);
         font-weight: 700;
       }
       .row-resultado {
-        background: #f0fdfa;
+        background: var(--apex-primary-faint);
         font-weight: 700;
         font-size: 0.92rem;
       }
       .dre-account-row {
-        background: #fcfcfd;
+        background: var(--apex-bg-surface-subtle);
         font-size: 0.82rem;
       }
       .account-indent-1 {
@@ -1222,7 +1247,7 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
       .account-code {
         font-family: monospace;
         font-weight: 700;
-        color: #0f766e;
+        color: var(--apex-text-brand);
         margin-right: 0.45rem;
       }
       .line-title-wrap {
@@ -1231,26 +1256,35 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         gap: 0.45rem;
       }
       .expand-btn {
-        border: 1px solid #cbd5e1;
-        background: #fff;
+        border: 1px solid var(--apex-border-default);
+        background: var(--apex-bg-surface);
+        color: var(--apex-text-primary);
         border-radius: 4px;
-        width: 22px;
-        height: 22px;
-        font-size: 0.7rem;
+        min-width: 28px;
+        min-height: 28px;
+        font-size: 0.75rem;
         cursor: pointer;
         line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .expand-btn:focus-visible {
+        outline: 2px solid var(--apex-focus-ring);
+        outline-offset: 2px;
       }
       .expand-placeholder {
         display: inline-block;
-        width: 22px;
+        flex-shrink: 0;
+        width: 28px;
       }
       .line-title {
         font-weight: 600;
-        color: #0f172a;
+        color: var(--apex-text-primary);
       }
       .line-explanation {
         font-size: 0.75rem;
-        color: #64748b;
+        color: var(--apex-text-muted);
       }
       .signal-pill {
         display: inline-block;
@@ -1262,16 +1296,16 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         font-size: 0.78rem;
       }
       .sig-plus {
-        background: #dcfce7;
-        color: #166534;
+        background: var(--apex-status-success-bg);
+        color: var(--apex-status-success);
       }
       .sig-minus {
-        background: #fee2e2;
-        color: #991b1b;
+        background: var(--apex-status-danger-bg);
+        color: var(--apex-status-danger);
       }
       .sig-equal {
-        background: #e0f2fe;
-        color: #075985;
+        background: var(--apex-status-info-bg);
+        color: var(--apex-status-info);
       }
       .text-right {
         text-align: right !important;
@@ -1283,13 +1317,13 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         font-variant-numeric: tabular-nums;
       }
       .text-success {
-        color: #15803d !important;
+        color: var(--apex-status-success) !important;
       }
       .text-danger {
-        color: #b91c1c !important;
+        color: var(--apex-status-danger) !important;
       }
       .muted {
-        color: #64748b;
+        color: var(--apex-text-muted);
       }
       .btn {
         display: inline-flex;
@@ -1304,22 +1338,22 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         border: 1px solid transparent;
       }
       .btn-primary {
-        background: #0f766e;
-        color: #fff;
+        background: var(--apex-fill-primary);
+        color: var(--apex-fill-primary-contrast);
       }
       .btn-secondary {
-        background: #f1f5f9;
-        color: #0f172a;
-        border-color: #cbd5e1;
+        background: var(--apex-bg-surface-subtle);
+        color: var(--apex-text-primary);
+        border-color: var(--apex-border-default);
       }
       .btn-outline {
-        background: #fff;
-        color: #0f766e;
-        border-color: #0f766e;
+        background: var(--apex-bg-surface);
+        color: var(--apex-text-brand);
+        border-color: var(--apex-border-strong);
       }
       .btn-link {
         background: transparent;
-        color: #0284c7;
+        color: var(--apex-brand-primary);
         text-decoration: underline;
       }
       .btn-sm {
@@ -1342,24 +1376,24 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         font-size: 0.7rem;
       }
       .badge-success {
-        background: #dcfce7;
-        color: #166534;
+        background: var(--apex-status-success-bg);
+        color: var(--apex-status-success);
       }
       .badge-warning {
-        background: #fef3c7;
-        color: #92400e;
+        background: var(--apex-status-warning-bg);
+        color: var(--apex-status-warning);
       }
       .badge-danger {
-        background: #fee2e2;
-        color: #991b1b;
+        background: var(--apex-status-danger-bg);
+        color: var(--apex-status-danger);
       }
       .badge-neutral {
-        background: #f1f5f9;
-        color: #334155;
+        background: var(--apex-bg-surface-subtle);
+        color: var(--apex-text-secondary);
       }
       .badge-subtle {
-        background: #e0f2fe;
-        color: #0369a1;
+        background: var(--apex-status-info-bg);
+        color: var(--apex-status-info);
         margin-left: 0.35rem;
       }
       .alert {
@@ -1368,19 +1402,19 @@ type DreAba = 'demonstracao' | 'lancamentos' | 'evolucao' | 'filiais';
         font-size: 0.88rem;
       }
       .alert-danger {
-        background: #fef2f2;
-        border: 1px solid #fecaca;
-        color: #991b1b;
+        background: var(--apex-status-danger-bg);
+        border: 1px solid var(--apex-status-danger-border);
+        color: var(--apex-status-danger);
       }
       .alert-success {
-        background: #f0fdf4;
-        border: 1px solid #bbf7d0;
-        color: #166534;
+        background: var(--apex-status-success-bg);
+        border: 1px solid var(--apex-status-success-border);
+        color: var(--apex-status-success);
       }
       .empty-cell {
         text-align: center !important;
         padding: 2rem !important;
-        color: #64748b;
+        color: var(--apex-text-muted);
       }
     `
   ]

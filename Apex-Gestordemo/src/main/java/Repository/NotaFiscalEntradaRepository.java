@@ -24,4 +24,9 @@ public interface NotaFiscalEntradaRepository
 
     Optional<NotaFiscalEntrada> findByFornecedorIdFornecedorAndNumeroAndSerieAndEmpresaIdAndFilialId(
             Long fornecedorId, String numero, String serie, Long empresaId, Long filialId);
+
+    Optional<NotaFiscalEntrada> findByChaveAcessoAndEmpresaIdAndFilialId(
+            String chaveAcesso, Long empresaId, Long filialId);
+
+    boolean existsByChaveAcessoAndEmpresaIdAndFilialId(String chaveAcesso, Long empresaId, Long filialId);
 }

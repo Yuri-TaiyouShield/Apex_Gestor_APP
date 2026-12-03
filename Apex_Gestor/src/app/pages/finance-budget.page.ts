@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { IonContent } from '@ionic/angular/standalone';
 
 import { ApexApiService } from '../core/apex-api.service';
 import { AuthService } from '../core/auth.service';
@@ -45,6 +46,7 @@ interface FlattenedComparativoRow {
     CommonModule,
     FormsModule,
     RouterLink,
+    IonContent,
     ApexPageHeaderComponent,
     ApexKpiCardComponent,
     ApexStatusBadgeComponent,
@@ -53,7 +55,8 @@ interface FlattenedComparativoRow {
     ApexComparisonBarsChartComponent
   ],
   template: `
-    <div class="budget-shell">
+    <ion-content>
+      <div class="budget-shell">
       <apex-page-header
         kicker="Sublote 5.1 • Planejamento & Controladoria Estratégica"
         title="Orçamento Empresarial & Execução Orçamentária"
@@ -78,14 +81,14 @@ interface FlattenedComparativoRow {
       @if (mensagemSucesso()) {
         <div class="alert alert--success" role="status">
           <span>{{ mensagemSucesso() }}</span>
-          <button type="button" class="alert__close" (click)="mensagemSucesso.set(null)">×</button>
+          <button type="button" class="alert__close" aria-label="Fechar aviso" (click)="mensagemSucesso.set(null)">×</button>
         </div>
       }
 
       @if (erro()) {
         <div class="alert alert--error" role="alert">
           <span>{{ erro() }}</span>
-          <button type="button" class="alert__close" (click)="erro.set(null)">×</button>
+          <button type="button" class="alert__close" aria-label="Fechar aviso" (click)="erro.set(null)">×</button>
         </div>
       }
 
@@ -342,9 +345,9 @@ interface FlattenedComparativoRow {
                         <thead>
                           <tr>
                             <th>Grupo DRE</th>
-                            <th>Orçado</th>
-                            <th>Realizado</th>
-                            <th>Desvio</th>
+                            <th class="num">Orçado</th>
+                            <th class="num">Realizado</th>
+                            <th class="num">Desvio</th>
                             <th>Status</th>
                           </tr>
                         </thead>
@@ -352,9 +355,9 @@ interface FlattenedComparativoRow {
                           @for (g of dash.porGrupoDre; track g.codigo) {
                             <tr>
                               <td>{{ g.nome }}</td>
-                              <td>{{ formatCurrency(g.valorOrcado) }}</td>
-                              <td>{{ formatCurrency(g.valorRealizado) }}</td>
-                              <td>{{ formatSignedCurrency(g.desvioAbsoluto) }} ({{ formatPercent(g.desvioPercentual) }})</td>
+                              <td class="num">{{ formatCurrency(g.valorOrcado) }}</td>
+                              <td class="num">{{ formatCurrency(g.valorRealizado) }}</td>
+                              <td class="num">{{ formatSignedCurrency(g.desvioAbsoluto) }} ({{ formatPercent(g.desvioPercentual) }})</td>
                               <td><apex-status-badge [tone]="badgeDesvioTone(g.classificacaoDesvio)">{{ g.classificacaoDesvio }}</apex-status-badge></td>
                             </tr>
                           }
@@ -373,9 +376,9 @@ interface FlattenedComparativoRow {
                           <thead>
                             <tr>
                               <th>Centro de Custo</th>
-                              <th>Orçado</th>
-                              <th>Realizado</th>
-                              <th>Exec. %</th>
+                              <th class="num">Orçado</th>
+                              <th class="num">Realizado</th>
+                              <th class="num">Exec. %</th>
                               <th>Status</th>
                             </tr>
                           </thead>
@@ -383,9 +386,9 @@ interface FlattenedComparativoRow {
                             @for (cc of dash.porCentroCusto; track cc.codigo) {
                               <tr>
                                 <td>{{ cc.codigo }} — {{ cc.nome }}</td>
-                                <td>{{ formatCurrency(cc.valorOrcado) }}</td>
-                                <td>{{ formatCurrency(cc.valorRealizado) }}</td>
-                                <td>{{ formatPercent(cc.percentualExecucao) }}</td>
+                                <td class="num">{{ formatCurrency(cc.valorOrcado) }}</td>
+                                <td class="num">{{ formatCurrency(cc.valorRealizado) }}</td>
+                                <td class="num">{{ formatPercent(cc.percentualExecucao) }}</td>
                                 <td><apex-status-badge [tone]="badgeDesvioTone(cc.classificacaoDesvio)">{{ cc.classificacaoDesvio }}</apex-status-badge></td>
                               </tr>
                             }
@@ -402,9 +405,9 @@ interface FlattenedComparativoRow {
                         <thead>
                           <tr>
                             <th>Filial</th>
-                            <th>Orçado (Resultado)</th>
-                            <th>Realizado</th>
-                            <th>Projetado</th>
+                            <th class="num">Orçado (Resultado)</th>
+                            <th class="num">Realizado</th>
+                            <th class="num">Projetado</th>
                             <th>Status</th>
                           </tr>
                         </thead>
@@ -412,9 +415,9 @@ interface FlattenedComparativoRow {
                           @for (f of dash.porFilial; track f.codigo) {
                             <tr>
                               <td>{{ f.nome }}</td>
-                              <td>{{ formatCurrency(f.valorOrcado) }}</td>
-                              <td>{{ formatCurrency(f.valorRealizado) }}</td>
-                              <td>{{ formatCurrency(f.valorProjetado) }}</td>
+                              <td class="num">{{ formatCurrency(f.valorOrcado) }}</td>
+                              <td class="num">{{ formatCurrency(f.valorRealizado) }}</td>
+                              <td class="num">{{ formatCurrency(f.valorProjetado) }}</td>
                               <td><apex-status-badge [tone]="badgeDesvioTone(f.classificacaoDesvio)">{{ f.classificacaoDesvio }}</apex-status-badge></td>
                             </tr>
                           }
@@ -565,9 +568,9 @@ interface FlattenedComparativoRow {
                       <th>Código / Nome</th>
                       <th>Período</th>
                       <th>Filial / Escopo</th>
-                      <th>Receita Orç.</th>
-                      <th>Despesa Orç.</th>
-                      <th>Resultado Orç.</th>
+                      <th class="num">Receita Orç.</th>
+                      <th class="num">Despesa Orç.</th>
+                      <th class="num">Resultado Orç.</th>
                       <th>Status</th>
                       <th>Ações</th>
                     </tr>
@@ -586,9 +589,9 @@ interface FlattenedComparativoRow {
                           }
                         </td>
                         <td>{{ o.filialNome }}</td>
-                        <td>{{ formatCurrency(o.totalReceitasOrcadas) }}</td>
-                        <td>{{ formatCurrency(o.totalDespesasOrcadas) }}</td>
-                        <td>{{ formatCurrency(o.resultadoLiquidoOrcado) }}</td>
+                        <td class="num">{{ formatCurrency(o.totalReceitasOrcadas) }}</td>
+                        <td class="num">{{ formatCurrency(o.totalDespesasOrcadas) }}</td>
+                        <td class="num">{{ formatCurrency(o.resultadoLiquidoOrcado) }}</td>
                         <td>
                           <apex-status-badge [tone]="badgeStatusTone(o.statusVigente)">
                             v{{ o.versaoVigenteNumero ?? 1 }} • {{ o.statusVigente || 'RASCUNHO' }}
@@ -732,7 +735,7 @@ interface FlattenedComparativoRow {
                       <th>Plano de Contas</th>
                       <th>Centro de Custo</th>
                       <th>Filial</th>
-                      <th>Valor Orçado (R$)</th>
+                      <th class="num">Valor Orçado (R$)</th>
                       <th>Observação</th>
                       @if (det.podeEditarItens) {
                         <th>Remover</th>
@@ -751,7 +754,7 @@ interface FlattenedComparativoRow {
                         <td>{{ nomeConta(it.planoContaId) }}</td>
                         <td>{{ nomeCentroCusto(it.centroCustoId) }}</td>
                         <td>{{ nomeFilial(it.filialAlocacaoId) }}</td>
-                        <td>
+                        <td class="num">
                           @if (det.podeEditarItens && !isCompetenciaTravada(it.competenciaAnoMes)) {
                             <input
                               type="number"
@@ -835,13 +838,13 @@ interface FlattenedComparativoRow {
                   <tr>
                     <th>Conta Gerencial</th>
                     <th>Natureza</th>
-                    <th>Orçado</th>
-                    <th>Realizado (DRE)</th>
-                    <th>Comprometido Total</th>
-                    <th>Projetado</th>
-                    <th>Desvio (R$ / %)</th>
-                    <th>Saldo Orç.</th>
-                    <th>Exec. %</th>
+                    <th class="num">Orçado</th>
+                    <th class="num">Realizado (DRE)</th>
+                    <th class="num">Comprometido Total</th>
+                    <th class="num">Projetado</th>
+                    <th class="num">Desvio (R$ / %)</th>
+                    <th class="num">Saldo Orç.</th>
+                    <th class="num">Exec. %</th>
                     <th>Desvio</th>
                   </tr>
                 </thead>
@@ -854,16 +857,16 @@ interface FlattenedComparativoRow {
                         </span>
                       </td>
                       <td>{{ rowWrap.row.tipoConta }}</td>
-                      <td>{{ formatCurrency(rowWrap.row.valorOrcado) }}</td>
-                      <td>{{ formatCurrency(rowWrap.row.valorRealizado) }}</td>
-                      <td>{{ formatCurrency(rowWrap.row.valorComprometidoTotal) }}</td>
-                      <td>{{ formatCurrency(rowWrap.row.valorProjetado) }}</td>
-                      <td>
+                      <td class="num">{{ formatCurrency(rowWrap.row.valorOrcado) }}</td>
+                      <td class="num">{{ formatCurrency(rowWrap.row.valorRealizado) }}</td>
+                      <td class="num">{{ formatCurrency(rowWrap.row.valorComprometidoTotal) }}</td>
+                      <td class="num">{{ formatCurrency(rowWrap.row.valorProjetado) }}</td>
+                      <td class="num">
                         {{ formatSignedCurrency(rowWrap.row.desvioAbsoluto) }}
                         <small class="sub">{{ formatPercent(rowWrap.row.desvioPercentual) }}</small>
                       </td>
-                      <td>{{ formatCurrency(rowWrap.row.saldoOrcamentario) }}</td>
-                      <td>{{ formatPercent(rowWrap.row.percentualExecucao) }}</td>
+                      <td class="num">{{ formatCurrency(rowWrap.row.saldoOrcamentario) }}</td>
+                      <td class="num">{{ formatPercent(rowWrap.row.percentualExecucao) }}</td>
                       <td>
                         <apex-status-badge [tone]="badgeDesvioTone(rowWrap.row.classificacaoDesvio)">
                           {{ rowWrap.row.classificacaoDesvio }}
@@ -971,7 +974,7 @@ interface FlattenedComparativoRow {
                       <th>Versão</th>
                       <th>Rótulo</th>
                       <th>Status</th>
-                      <th>Resultado Orç.</th>
+                      <th class="num">Resultado Orç.</th>
                       <th>Snapshot SHA-256</th>
                       <th>Ação</th>
                     </tr>
@@ -987,7 +990,7 @@ interface FlattenedComparativoRow {
                         </td>
                         <td>{{ v.rotuloVersao }}</td>
                         <td><apex-status-badge [tone]="badgeStatusTone(v.status)">{{ v.status }}</apex-status-badge></td>
-                        <td>{{ formatCurrency(v.resultadoLiquidoOrcado) }}</td>
+                        <td class="num">{{ formatCurrency(v.resultadoLiquidoOrcado) }}</td>
                         <td>
                           <code>{{ v.snapshotHash ? (v.snapshotHash | slice:0:16) + '…' : 'Não selado' }}</code>
                         </td>
@@ -1057,7 +1060,8 @@ interface FlattenedComparativoRow {
         }
       }
       </div>
-    </div>
+      </div>
+    </ion-content>
   `,
   styleUrl: './finance-budget.page.css'
 })

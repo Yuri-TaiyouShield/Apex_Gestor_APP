@@ -247,6 +247,13 @@ function configureSecurityHeaders() {
 }
 
 async function createWindow() {
+  const iconCandidates = [
+    path.join(app.getAppPath(), 'public', 'apex-logo-512.png'),
+    path.join(distRoot(), 'apex-logo-512.png'),
+    path.join(distRoot(), 'favicon.ico')
+  ];
+  const windowIcon = iconCandidates.find((candidate) => fs.existsSync(candidate));
+
   const win = new BrowserWindow({
     width: 1360,
     height: 860,
@@ -254,6 +261,7 @@ async function createWindow() {
     minHeight: 680,
     backgroundColor: '#0b1020',
     title: 'Apex Gestor',
+    ...(windowIcon ? { icon: windowIcon } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,

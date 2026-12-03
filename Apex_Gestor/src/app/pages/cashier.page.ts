@@ -1,307 +1,980 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonContent, IonButton, IonIcon, IonCard, IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonItem, IonSelect, IonSelectOption, IonInput, IonNote } from '@ionic/angular/standalone';
-import { Observable, catchError, finalize, of } from 'rxjs';
+import {
+  IonButton,
+  IonCard,
+  IonCardContent,
+  IonCardHeader,
+  IonCardSubtitle,
+  IonCardTitle,
+  IonCheckbox,
+  IonContent,
+  IonIcon,
+  IonInput,
+  IonNote,
+  IonSelect,
+  IonSelectOption,
+  IonTextarea
+} from '@ionic/angular/standalone';
+import { catchError, forkJoin, of } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
-import { CaixaSessao, CreditoCliente, FormaPagamento, RecebimentoPagamento, Venda } from '../core/models';
-import { DialogService } from '../core/ui/dialog.service';
-import { currency, date } from '../core/view-utils';
+import { roundMoney } from '../core/discount-math';
+import {
+  CaixaOperacaoConferencia,
+  CaixaSessao,
+  CaixaTerminal,
+  CreditoCliente,
+  FormaPagamento,
+  RecebimentoPagamento,
+  Venda
+} from '../core/models';
+import { SessionService } from '../core/session.service';
+import { ToastService } from '../core/ui/toast.service';
+import { currency } from '../core/view-utils';
 
-interface PaymentLine extends RecebimentoPagamento { key: number; }
+interface SplitPaymentLine {
+  localId: number;
+  formaPagamentoId: number;
+  valor: number | null;
+  numeroParcelas: number;
+  creditoId?: number;
+  taxaPercentual?: number | null;
+  bandeira: string;
+  codigoAutorizacao: string;
+  nsu: string;
+  dataVencimento: string;
+  observacao: string;
+}
+
+const CASHIER_ADMIN_ROLES = [
+  'ROLE_SYSADMIN',
+  'ROLE_DONO',
+  'ROLE_DONO_GERENTE',
+  'ROLE_ADMIN',
+  'ROLE_GERENTE'
+] as const;
+
+const TOP_OWNER_ROLES = [
+  'ROLE_SYSADMIN',
+  'ROLE_DONO',
+  'ROLE_DONO_GERENTE'
+] as const;
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, IonContent, IonButton, IonIcon, IonCard, IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonItem, IonSelect, IonSelectOption, IonInput, IonNote],
+  imports: [
+    CommonModule,
+    FormsModule,
+    IonContent,
+    IonCard,
+    IonCardHeader,
+    IonCardTitle,
+    IonCardSubtitle,
+    IonCardContent,
+    IonInput,
+    IonTextarea,
+    IonButton,
+    IonSelect,
+    IonSelectOption,
+    IonCheckbox,
+    IonNote,
+    IonIcon
+  ],
   template: `
-    <ion-content><main class="page cashier-page">
-      <header class="page-header"><div><span class="page-kicker">Recebimento operacional</span><h1>Caixa</h1>
-        <p>Fila de vendas, pagamento misto, crédito rastreável, movimentações e conciliação.</p></div>
-        <div class="page-actions"><ion-button fill="outline" (click)="load()"><ion-icon slot="start" name="sync-outline"></ion-icon>Atualizar</ion-button>
-          @if (!cashierOpen()) { <ion-button (click)="openCashier()" [disabled]="loading()">Abrir caixa</ion-button> }</div></header>
-      @if (message()) { <div class="state-line" [class.warning]="tone() === 'warning'">{{ message() }}</div> }
-
-      <section class="metric-grid">
-        <article class="metric-card"><header><span>Status</span><ion-icon name="radio-button-on-outline"></ion-icon></header><strong>{{ cashier()?.status || 'FECHADO' }}</strong><small>{{ cashier()?.operadorLogin || 'sem caixa aberto' }}</small></article>
-        <article class="metric-card success"><header><span>Saldo atual</span><ion-icon name="cash-outline"></ion-icon></header><strong>{{ money(cashier()?.saldoAtual || 0) }}</strong><small>saldo esperado</small></article>
-        <article class="metric-card indigo"><header><span>Fila</span><ion-icon name="hourglass-outline"></ion-icon></header><strong>{{ pendingSales().length }}</strong><small>aguardando recebimento</small></article>
-        <article class="metric-card warning"><header><span>Vendas recebidas</span><ion-icon name="cart-outline"></ion-icon></header><strong>{{ money(cashier()?.totalVendas || 0) }}</strong><small>no caixa atual</small></article>
-      </section>
-
-      <ion-card class="data-card queue-card"><ion-card-header><ion-card-title>Vendas aguardando Caixa</ion-card-title>
-        <ion-card-subtitle>Confira vendedor, cliente, itens, desconto e total antes de receber.</ion-card-subtitle></ion-card-header>
-        <ion-card-content>
-          <div class="queue-list">
-            @for (sale of pendingSales(); track sale.idVenda) {
-              <article class="queue-row" [class.selected]="selectedSale()?.idVenda === sale.idVenda">
-                <button type="button" (click)="selectSale(sale)"><span><strong>#{{ sale.idVenda }} · {{ sale.numeroVenda }}</strong><small>{{ sale.clienteNome }} · vendedor {{ sale.usuarioNome }}</small><small>{{ sale.itens.length }} itens · desconto {{ money(sale.desconto) }}</small></span><b>{{ money(sale.valorTotal) }}</b></button>
-              </article>
-            } @empty { <div class="empty-state">Nenhuma venda aguardando recebimento.</div> }
+    <ion-content>
+      <main class="page cashier-page">
+        <header class="page-header">
+          <div>
+            <span class="page-kicker">Caixa Hierárquico · Multi-Pagamento</span>
+            <h1>Frente de Caixa e Conferência</h1>
+            <p>
+              Operação controlada por filial e CNPJ. Sessões não fecham automaticamente no logout ou troca de dia.
+            </p>
           </div>
-          @if (selectedSale(); as sale) {
-            <section class="receive-panel">
-              <div class="items-review">@for (item of sale.itens; track item.produtoId) { <span><strong>{{ item.quantidade }}× {{ item.descricao }}</strong><small>{{ money(item.precoTotal) }}</small></span> }</div>
-              <div class="payment-header"><strong>Formas de pagamento</strong><ion-button size="small" fill="outline" (click)="addPayment()">Adicionar forma</ion-button></div>
-              <div class="payment-list">
-                @for (line of paymentLines(); track line.key; let i = $index) {
-                  <div class="payment-row">
-                    <ion-item><ion-select label="Forma" label-placement="stacked" [ngModel]="line.formaPagamentoId" (ngModelChange)="updateLine(i, 'formaPagamentoId', $event)">@for (method of paymentMethods(); track method.idFormaPagamento) { <ion-select-option [value]="method.idFormaPagamento">{{ method.nome }}</ion-select-option> }</ion-select></ion-item>
-                    <ion-item><ion-input type="number" label="Valor" label-placement="stacked" [ngModel]="line.valor" (ngModelChange)="updateLine(i, 'valor', $event)"></ion-input></ion-item>
-                    @if (isCreditMethod(line.formaPagamentoId)) {
-                      <ion-item><ion-select label="Crédito com origem" label-placement="stacked" [ngModel]="line.creditoId" (ngModelChange)="updateLine(i, 'creditoId', $event)">@for (credit of credits(); track credit.idCredito) { <ion-select-option [value]="credit.idCredito">#{{ credit.idCredito }} · {{ money(credit.saldo) }} · venda {{ credit.vendaOrigemId }}</ion-select-option> }</ion-select></ion-item>
-                    }
-                    <ion-button fill="clear" color="danger" (click)="removePayment(i)" [disabled]="paymentLines().length === 1" aria-label="Remover forma"><ion-icon slot="icon-only" name="trash-outline"></ion-icon></ion-button>
-                  </div>
+          <div class="header-badges">
+            @if (session.activeFilialNome()) {
+              <span class="branch-pill">
+                <ion-icon name="business-outline" aria-hidden="true"></ion-icon>
+                {{ session.activeFilialNome() }}
+                @if (session.activeFilialCnpj()) {
+                  · {{ session.activeFilialCnpj() }}
                 }
-              </div>
-              <div class="receive-summary"><span>Total <strong>{{ money(sale.valorTotal) }}</strong></span><span>Informado <strong>{{ money(paidTotal()) }}</strong></span><span>Restante <strong>{{ money(remaining()) }}</strong></span><span>Troco previsto <strong>{{ money(changeDue()) }}</strong></span></div>
-              <div class="receive-actions"><ion-button (click)="receiveSelected()" [disabled]="!canReceive()">Confirmar recebimento</ion-button>
-                <ion-button fill="outline" color="warning" (click)="rejectSelected()" [disabled]="loading()">Devolver para ajuste</ion-button></div>
-              @if (!cashierOpen()) { <ion-note color="danger">Caixa fechado bloqueia o recebimento.</ion-note> }
-              @if (hasCreditWithoutOrigin()) { <ion-note color="danger">Crédito/vale exige saldo com origem vinculada ao cliente.</ion-note> }
-            </section>
-          }
-        </ion-card-content></ion-card>
+              </span>
+            }
+            <ion-button fill="outline" (click)="refresh()" [disabled]="loading()">
+              <ion-icon slot="start" name="sync-outline" aria-hidden="true"></ion-icon>
+              Atualizar
+            </ion-button>
+          </div>
+        </header>
 
-      <section class="grid-two cashier-grid">
-        <ion-card class="data-card"><ion-card-header><ion-card-title>Operações do caixa</ion-card-title></ion-card-header><ion-card-content class="stack">
-          <ion-item><ion-input type="number" label="Valor" label-placement="stacked" [(ngModel)]="amount"></ion-input></ion-item>
-          <ion-item><ion-input label="Observação" label-placement="stacked" [(ngModel)]="note"></ion-input></ion-item>
-          <div class="action-grid"><ion-button fill="outline" (click)="supply()" [disabled]="!cashierOpen() || loading()">Suprimento</ion-button><ion-button fill="outline" color="warning" (click)="withdraw()" [disabled]="!cashierOpen() || loading()">Sangria</ion-button></div>
-        </ion-card-content></ion-card>
-        <ion-card class="data-card"><ion-card-header><ion-card-title>Conciliação de fechamento</ion-card-title></ion-card-header><ion-card-content class="stack">
-          <div class="summary-list"><span><small>Saldo esperado</small><strong>{{ money(cashier()?.saldoAtual || 0) }}</strong></span><span><small>Vendas</small><strong>{{ money(cashier()?.totalVendas || 0) }}</strong></span><span><small>Diferença apurada</small><strong>{{ money(cashier()?.diferencaFechamento || 0) }}</strong></span></div>
-          @for (summary of cashier()?.resumoPagamentos || []; track summary.formaPagamentoId) { <div class="payment-summary"><span>{{ summary.nome }}</span><strong>{{ money(summary.total) }}</strong></div> }
-          <ion-item><ion-input type="number" label="Saldo contado" label-placement="stacked" [(ngModel)]="countedBalance"></ion-input></ion-item>
-          <ion-button color="danger" (click)="close()" [disabled]="!cashierOpen() || loading()">Fechar e conciliar</ion-button>
-        </ion-card-content></ion-card>
-      </section>
+        @if (feedback()) {
+          <div class="apex-banner" [class.is-warning]="feedbackError()" [class.is-info]="!feedbackError()" role="status">
+            <ion-icon [name]="feedbackError() ? 'warning-outline' : 'checkmark-circle-outline'" aria-hidden="true"></ion-icon>
+            <span>{{ feedback() }}</span>
+          </div>
+        }
 
-      <ion-card class="data-card"><ion-card-header><ion-card-title>Movimentações</ion-card-title></ion-card-header><ion-card-content><div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Valor</th><th>Referência</th><th>Data</th></tr></thead><tbody>
-        @for (movement of cashier()?.movimentacoes || []; track movement.idCaixaMovimentacao) { <tr><td>{{ movement.tipo }}</td><td>{{ money(movement.valor) }}</td><td>{{ movement.referenciaTipo }} {{ movement.referenciaId || '' }}</td><td>{{ asDate(movement.criadoEm) }}</td></tr> }
-      </tbody></table></div></ion-card-content></ion-card>
-    </main></ion-content>
+        <section class="grid-two">
+          <ion-card class="data-card">
+            <ion-card-header>
+              <ion-card-title>1. Operação Diária da Filial</ion-card-title>
+              <ion-card-subtitle>
+                @if (operacaoFilial(); as op) {
+                  Operação #{{ op.idCaixaOperacao }} · Status: {{ op.status }} · Sessões abertas: {{ op.quantidadeCaixasAbertos }}/{{ op.quantidadeCaixasAbertos + op.quantidadeCaixasFechados }}
+                } @else {
+                  Nenhuma operação diária aberta para esta filial.
+                }
+              </ion-card-subtitle>
+            </ion-card-header>
+            <ion-card-content class="stack">
+              @if (operacaoFilial(); as op) {
+                <div class="stats-grid">
+                  <div><span>Gaveta Dinheiro</span><strong>{{ money(op.totalEsperadoDinheiro) }}</strong></div>
+                  <div><span>PIX esperado</span><strong>{{ money(op.totalEsperadoPix) }}</strong></div>
+                  <div><span>Cartão esperado</span><strong>{{ money(op.totalEsperadoCartao) }}</strong></div>
+                  <div><span>Outros</span><strong>{{ money(op.totalEsperadoOutros) }}</strong></div>
+                </div>
+
+                @if (op.status === 'ABERTA' && canManageCashier()) {
+                  <section class="subpanel">
+                    <strong>Terminais da filial ({{ terminais().length }})</strong>
+                    <div class="inline-row">
+                      <ion-input
+                        label="Código terminal"
+                        label-placement="stacked"
+                        placeholder="CX-02"
+                        [(ngModel)]="newTerminalCodigo"
+                      ></ion-input>
+                      <ion-input
+                        label="Nome do terminal"
+                        label-placement="stacked"
+                        placeholder="Caixa Balcão 2"
+                        [(ngModel)]="newTerminalNome"
+                      ></ion-input>
+                      <ion-button size="small" fill="outline" (click)="criarTerminal()">Criar</ion-button>
+                    </div>
+                  </section>
+
+                  <section class="subpanel">
+                    <strong>Abrir sessão de caixa para operador</strong>
+                    <div class="inline-row">
+                      <ion-select label="Terminal" label-placement="stacked" [(ngModel)]="terminalIdForOpen">
+                        @for (term of terminais(); track term.idCaixaTerminal) {
+                          <ion-select-option [value]="term.idCaixaTerminal">{{ term.codigo }} · {{ term.nome }}</ion-select-option>
+                        }
+                      </ion-select>
+                      <ion-input
+                        label="Login do operador"
+                        label-placement="stacked"
+                        placeholder="ex.: operador_caixa"
+                        [(ngModel)]="operadorLoginForOpen"
+                      ></ion-input>
+                      <ion-input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        label="Troco inicial (R$)"
+                        label-placement="stacked"
+                        [(ngModel)]="openingAmount"
+                      ></ion-input>
+                    </div>
+                    <ion-button expand="block" (click)="openRegister()">Abrir sessão individual</ion-button>
+                  </section>
+
+                  <section class="subpanel warning-outline">
+                    <strong>Fechamento consolidado da filial (Conferência manual obrigatória)</strong>
+                    <small>Informe exatamente os valores contados na conferência antes de encerrar a operação do dia.</small>
+                    <div class="conf-grid">
+                      <ion-input type="number" min="0" step="0.01" label="Conferido Dinheiro (R$)" label-placement="stacked" [(ngModel)]="opConfDinheiro"></ion-input>
+                      <ion-input type="number" min="0" step="0.01" label="Conferido PIX (R$)" label-placement="stacked" [(ngModel)]="opConfPix"></ion-input>
+                      <ion-input type="number" min="0" step="0.01" label="Conferido Cartão (R$)" label-placement="stacked" [(ngModel)]="opConfCartao"></ion-input>
+                      <ion-input type="number" min="0" step="0.01" label="Conferido Outros (R$)" label-placement="stacked" [(ngModel)]="opConfOutros"></ion-input>
+                    </div>
+                    <ion-input
+                      label="Justificativa / observação do fechamento"
+                      label-placement="stacked"
+                      [(ngModel)]="opJustificativaFechamento"
+                    ></ion-input>
+                    <ion-checkbox [(ngModel)]="opConferenciaConfirmada">
+                      Confirmo que contei os valores físicos e comprovantes manualmente
+                    </ion-checkbox>
+                    @if (op.quantidadeCaixasAbertos > 0 && isTopOwner()) {
+                      <ion-checkbox [(ngModel)]="opExcecaoAdministrativa">
+                        Exceção administrativa (encerrar filial mesmo com {{ op.quantidadeCaixasAbertos }} sessão(ões) aberta(s))
+                      </ion-checkbox>
+                    }
+                    <ion-button
+                      color="danger"
+                      expand="block"
+                      [disabled]="!opConferenciaConfirmada"
+                      (click)="closeFilialOperation()"
+                    >
+                      Encerrar operação da filial
+                    </ion-button>
+                  </section>
+                }
+              } @else {
+                @if (canManageCashier()) {
+                  <ion-input
+                    label="Observação de abertura"
+                    label-placement="stacked"
+                    placeholder="Início do turno operacional..."
+                    [(ngModel)]="opOpeningObs"
+                  ></ion-input>
+                  <ion-button expand="block" (click)="openFilialOperation()">
+                    Abrir Operação da Filial
+                  </ion-button>
+                } @else {
+                  <ion-note color="warning">
+                    Operação diária fechada. Somente Gerente ou Dono pode abrir a operação da filial e sessões de caixa.
+                  </ion-note>
+                }
+              }
+            </ion-card-content>
+          </ion-card>
+
+          <ion-card class="data-card">
+            <ion-card-header>
+              <ion-card-title>2. Sessão Individual de Caixa</ion-card-title>
+              <ion-card-subtitle>
+                @if (cashier(); as active) {
+                  Sessão #{{ active.idCaixaSessao }} · Operador: {{ active.operadorLogin }} · Gaveta: {{ money(active.saldoAtual) }}
+                } @else {
+                  Nenhuma sessão aberta para o usuário atual.
+                }
+              </ion-card-subtitle>
+            </ion-card-header>
+            <ion-card-content class="stack">
+              @if (cashier(); as current) {
+                <div class="stats-grid">
+                  <div><span>Troco inicial</span><strong>{{ money(current.saldoInicial) }}</strong></div>
+                  <div><span>Dinheiro em gaveta</span><strong>{{ money(current.saldoAtual) }}</strong></div>
+                  <div><span>Vendas PIX</span><strong>{{ money(current.totalVendasPix ?? 0) }}</strong></div>
+                  <div><span>Vendas Cartão</span><strong>{{ money(current.totalVendasCartao ?? 0) }}</strong></div>
+                  <div><span>Suprimentos</span><strong>{{ money(current.totalSuprimentos) }}</strong></div>
+                  <div><span>Sangrias</span><strong>{{ money(current.totalSangrias) }}</strong></div>
+                </div>
+
+                <div class="inline-row">
+                  <ion-input type="number" min="0.01" step="0.01" label="Valor movimentação" label-placement="stacked" [(ngModel)]="movementAmount"></ion-input>
+                  <ion-input label="Observação" label-placement="stacked" [(ngModel)]="movementObs"></ion-input>
+                  <ion-button size="small" fill="outline" (click)="supply()">Suprimento</ion-button>
+                  <ion-button size="small" fill="outline" color="warning" (click)="withdraw()">Sangria</ion-button>
+                </div>
+
+                @if (canManageCashier()) {
+                  <section class="subpanel">
+                    <strong>Fechamento da sessão (Conferência cega / manual)</strong>
+                    <div class="conf-grid">
+                      <ion-input type="number" min="0" step="0.01" label="Dinheiro contado (R$)" label-placement="stacked" [(ngModel)]="sessConfDinheiro"></ion-input>
+                      <ion-input type="number" min="0" step="0.01" label="PIX conferido (R$)" label-placement="stacked" [(ngModel)]="sessConfPix"></ion-input>
+                      <ion-input type="number" min="0" step="0.01" label="Cartão conferido (R$)" label-placement="stacked" [(ngModel)]="sessConfCartao"></ion-input>
+                      <ion-input type="number" min="0" step="0.01" label="Outros conferidos (R$)" label-placement="stacked" [(ngModel)]="sessConfOutros"></ion-input>
+                    </div>
+                    <ion-input label="Justificativa / quebra de caixa" label-placement="stacked" [(ngModel)]="sessJustificativa"></ion-input>
+                    <ion-checkbox [(ngModel)]="sessConferenciaConfirmada">
+                      Confirmo conferência manual desta sessão de caixa
+                    </ion-checkbox>
+                    <ion-button color="danger" expand="block" [disabled]="!sessConferenciaConfirmada" (click)="closeRegister()">
+                      Fechar sessão #{{ current.idCaixaSessao }}
+                    </ion-button>
+                  </section>
+                } @else {
+                  <ion-note>
+                    Sessão permanece aberta entre trocas de tela e logout. O encerramento exige Gerente ou Dono com conferência manual.
+                  </ion-note>
+                }
+              } @else {
+                @if (sessoesAbertas().length > 0 && canManageCashier()) {
+                  <div class="subpanel">
+                    <strong>Sessões abertas na filial ({{ sessoesAbertas().length }})</strong>
+                    @for (sess of sessoesAbertas(); track sess.idCaixaSessao) {
+                      <div class="row-line">
+                        <span>#{{ sess.idCaixaSessao }} · {{ sess.operadorLogin }} ({{ sess.terminalNome || 'Sem terminal' }})</span>
+                        <strong>Gaveta {{ money(sess.saldoAtual) }}</strong>
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <ion-note>
+                    @if (canManageCashier()) {
+                      Abra uma sessão individual no painel ao lado para iniciar o recebimento no Caixa.
+                    } @else {
+                      Solicite ao Gerente ou Dono a abertura da sua sessão de caixa para esta filial.
+                    }
+                  </ion-note>
+                }
+              }
+            </ion-card-content>
+          </ion-card>
+        </section>
+
+        <section class="grid-two">
+          <ion-card class="data-card">
+            <ion-card-header>
+              <ion-card-title>3. Vendas aguardando recebimento</ion-card-title>
+              <ion-card-subtitle>Selecione uma venda enviada pelo PDV para receber com múltiplas formas.</ion-card-subtitle>
+            </ion-card-header>
+            <ion-card-content class="stack">
+              @for (sale of pendingSales(); track sale.idVenda) {
+                <div class="pending-row" [class.is-selected]="selectedSale()?.idVenda === sale.idVenda">
+                  <div>
+                    <strong>{{ sale.numeroVenda || ('#' + sale.idVenda) }} · {{ sale.clienteNome }}</strong>
+                    <span>
+                      {{ sale.status }} · Líquido: {{ money(sale.valorTotal) }}
+                      @if (sale.desconto > 0) {
+                        (Desc. {{ money(sale.desconto) }})
+                      }
+                    </span>
+                  </div>
+                  <ion-button size="small" (click)="selectSale(sale)">Receber</ion-button>
+                </div>
+              } @empty {
+                <div class="empty-state">Nenhuma venda aguardando recebimento nesta filial.</div>
+              }
+            </ion-card-content>
+          </ion-card>
+
+          <ion-card class="data-card">
+            <ion-card-header>
+              <ion-card-title>4. Recebimento com múltiplas formas (Split Payment)</ion-card-title>
+              <ion-card-subtitle>
+                @if (selectedSale(); as sale) {
+                  {{ sale.numeroVenda || ('#' + sale.idVenda) }} · Total: {{ money(sale.valorTotal) }}
+                } @else {
+                  Selecione uma venda ao lado para dividir ou registrar pagamento parcial.
+                }
+              </ion-card-subtitle>
+            </ion-card-header>
+            <ion-card-content class="stack">
+              @if (selectedSale(); as sale) {
+                @if (sale.observacao || sale.observacaoEntrega || sale.observacaoFinanceira) {
+                  <section class="sale-notes-box">
+                    <strong>Observações registradas na venda</strong>
+                    @if (sale.observacao) { <p><b>Geral:</b> {{ sale.observacao }}</p> }
+                    @if (sale.observacaoEntrega) { <p><b>Entrega:</b> {{ sale.observacaoEntrega }}</p> }
+                    @if (sale.observacaoFinanceira) { <p><b>Comercial / Financeiro:</b> {{ sale.observacaoFinanceira }}</p> }
+                  </section>
+                }
+
+                @if (credits().length > 0) {
+                  <ion-note color="primary">
+                    Crédito de devolução disponível para o cliente: {{ money(availableCreditTotal()) }}
+                  </ion-note>
+                }
+
+                <div class="payment-lines">
+                  @for (line of paymentLines; track line.localId) {
+                    <div class="payment-line-card">
+                      <div class="payment-line-grid">
+                        <ion-select
+                          label="Forma"
+                          label-placement="stacked"
+                          [(ngModel)]="line.formaPagamentoId"
+                          (ngModelChange)="onPaymentMethodChanged(line)"
+                        >
+                          @for (pm of paymentMethods(); track pm.idFormaPagamento) {
+                            <ion-select-option [value]="pm.idFormaPagamento">{{ pm.nome }}</ion-select-option>
+                          }
+                        </ion-select>
+                        <ion-input
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          label="Valor (R$)"
+                          label-placement="stacked"
+                          [(ngModel)]="line.valor"
+                        ></ion-input>
+                        <ion-input
+                          type="number"
+                          min="1"
+                          max="24"
+                          label="Parcelas"
+                          label-placement="stacked"
+                          [(ngModel)]="line.numeroParcelas"
+                        ></ion-input>
+                        <ion-button
+                          fill="clear"
+                          color="danger"
+                          size="small"
+                          [disabled]="paymentLines.length <= 1"
+                          (click)="removePaymentLine(line.localId)"
+                        >
+                          Remover
+                        </ion-button>
+                      </div>
+                      <div class="payment-line-extra">
+                        <ion-input
+                          label="Bandeira / NSU / Doc"
+                          label-placement="stacked"
+                          placeholder="Visa / NSU 123"
+                          [(ngModel)]="line.bandeira"
+                        ></ion-input>
+                        <ion-input
+                          type="date"
+                          label="Vencimento (se prazo)"
+                          label-placement="stacked"
+                          [(ngModel)]="line.dataVencimento"
+                        ></ion-input>
+                        <ion-input
+                          label="Obs. da parcela"
+                          label-placement="stacked"
+                          [(ngModel)]="line.observacao"
+                        ></ion-input>
+                        @if (credits().length > 0) {
+                          <ion-select
+                            label="Crédito de devolução"
+                            label-placement="stacked"
+                            [(ngModel)]="line.creditoId"
+                          >
+                            <ion-select-option [value]="undefined">Sem uso de crédito</ion-select-option>
+                            @for (cred of credits(); track cred.idCredito) {
+                              <ion-select-option [value]="cred.idCredito">
+                                Crédito #{{ cred.idCredito }} ({{ money(cred.saldo) }})
+                              </ion-select-option>
+                            }
+                          </ion-select>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+
+                <div class="inline-row">
+                  <ion-button size="small" fill="outline" (click)="addPaymentLine()">
+                    + Adicionar forma de pagamento
+                  </ion-button>
+                  <ion-button size="small" fill="outline" (click)="fillRemainingOnLastLine()">
+                    Completar restante
+                  </ion-button>
+                </div>
+
+                <section class="split-summary">
+                  <div><span>Total da venda</span><strong>{{ money(sale.valorTotal) }}</strong></div>
+                  <div><span>Total distribuído</span><strong>{{ money(distributedTotal()) }}</strong></div>
+                  <div><span>Falta pagar</span><strong [class.warn]="remainingToPay() > 0">{{ money(remainingToPay()) }}</strong></div>
+                  <div><span>Excedente / Troco</span><strong [class.warn]="hasInvalidExcess()">{{ money(excessAmount()) }}</strong></div>
+                </section>
+
+                @if (hasInvalidExcess()) {
+                  <ion-note color="danger">
+                    Valor distribuído excede a venda fora do pagamento em Dinheiro. Ajuste os valores antes de confirmar.
+                  </ion-note>
+                }
+
+                @if (remainingToPay() > 0) {
+                  <section class="subpanel">
+                    <ion-checkbox [(ngModel)]="permitirSaldoPendente">
+                      Registrar pagamento parcial e gerar saldo pendente ({{ money(remainingToPay()) }}) em Contas a Receber
+                    </ion-checkbox>
+                    @if (permitirSaldoPendente) {
+                      <div class="inline-row">
+                        <ion-input type="date" label="Vencimento do saldo" label-placement="stacked" [(ngModel)]="dataVencimentoSaldo"></ion-input>
+                        <ion-input type="number" min="1" max="24" label="Parcelas do saldo" label-placement="stacked" [(ngModel)]="parcelasSaldoPendente"></ion-input>
+                      </div>
+                    }
+                  </section>
+                }
+
+                <ion-textarea
+                  label="Observação do recebimento"
+                  label-placement="stacked"
+                  rows="2"
+                  [(ngModel)]="observacaoRecebimento"
+                ></ion-textarea>
+
+                <ion-button expand="block" [disabled]="!canConfirmReceipt() || submitting()" (click)="confirmPayment()">
+                  {{ submitting() ? 'Processando...' : 'Confirmar recebimento' }}
+                </ion-button>
+
+                <div class="inline-row">
+                  <ion-input label="Motivo da recusa" label-placement="stacked" [(ngModel)]="rejectReason"></ion-input>
+                  <ion-button color="danger" fill="outline" (click)="rejectSale()">Recusar venda</ion-button>
+                </div>
+              }
+            </ion-card-content>
+          </ion-card>
+        </section>
+
+        <ion-card class="data-card">
+          <ion-card-header>
+            <ion-card-title>5. Histórico de Sessões da Filial</ion-card-title>
+            <ion-card-subtitle>Últimos turnos registrados nesta filial com diferenças apuradas.</ion-card-subtitle>
+          </ion-card-header>
+          <ion-card-content>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Sessão</th>
+                    <th>Operador / Terminal</th>
+                    <th>Status</th>
+                    <th>Abertura</th>
+                    <th class="num">Esperado Dinheiro</th>
+                    <th class="num">PIX / Cartão</th>
+                    <th class="num">Diferença</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (hist of history(); track hist.idCaixaSessao) {
+                    <tr>
+                      <td>#{{ hist.idCaixaSessao }}</td>
+                      <td>{{ hist.operadorLogin }} · {{ hist.terminalNome || 'N/A' }}</td>
+                      <td>{{ hist.status }}</td>
+                      <td>{{ hist.abertoEm | date:'dd/MM HH:mm' }}</td>
+                      <td class="num">{{ money(hist.saldoFinal ?? hist.saldoAtual) }}</td>
+                      <td class="num">{{ money((hist.totalVendasPix ?? 0) + (hist.totalVendasCartao ?? 0)) }}</td>
+                      <td class="num">{{ money(hist.diferencaFechamento ?? 0) }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="7">Nenhuma sessão registrada no histórico desta filial.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </ion-card-content>
+        </ion-card>
+      </main>
+    </ion-content>
   `,
   styles: [`
-    .cashier-page{max-width:1500px}.queue-card{margin-top:12px}.queue-list{display:grid;gap:8px}.queue-row button{align-items:center;background:var(--apex-card-muted);border:1px solid var(--apex-border);border-radius:8px;color:var(--apex-ink);display:flex;justify-content:space-between;padding:12px;text-align:left;width:100%}.queue-row.selected button{border-color:var(--apex-primary);box-shadow:0 0 0 2px var(--apex-primary-faint)}.queue-row span,.queue-row strong,.queue-row small{display:block}.queue-row small{color:var(--apex-muted);margin-top:3px}.queue-row b{font-size:1.05rem}.receive-panel{background:var(--apex-card-muted);border:1px solid var(--apex-border);border-radius:8px;display:grid;gap:10px;margin-top:12px;padding:12px}.items-review{display:grid;gap:6px}.items-review span,.receive-summary span{align-items:center;display:flex;justify-content:space-between}.items-review small{color:var(--apex-muted)}.payment-header{align-items:center;display:flex;justify-content:space-between}.payment-list{display:grid;gap:8px}.payment-row{align-items:end;display:grid;gap:8px;grid-template-columns:minmax(160px,1fr) minmax(120px,.6fr) minmax(190px,1fr) auto}.payment-row ion-item{--background:var(--apex-bg-input);border:1px solid var(--apex-border);border-radius:8px}.receive-summary{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}.receive-summary span{background:var(--apex-bg-surface);border:1px solid var(--apex-border);border-radius:8px;padding:10px}.receive-actions,.action-grid{display:grid;gap:8px;grid-template-columns:1fr 1fr}.cashier-grid{align-items:start;margin:12px 0}.summary-list{display:grid;gap:8px}.summary-list span,.payment-summary{display:flex;justify-content:space-between}.summary-list small{color:var(--apex-muted)}.payment-summary{background:var(--apex-card-muted);border-radius:8px;padding:8px 10px}@media(max-width:900px){.payment-row,.receive-summary{grid-template-columns:1fr 1fr}}@media(max-width:760px){.receive-actions,.action-grid,.payment-row,.receive-summary{grid-template-columns:1fr}}
+    .cashier-page { max-width: 1580px; }
+    .header-badges { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
+    .branch-pill {
+      align-items: center;
+      background: var(--apex-bg-input);
+      border: 1px solid var(--apex-border);
+      border-radius: 999px;
+      display: inline-flex;
+      font-size: 0.8rem;
+      font-weight: 600;
+      gap: 6px;
+      padding: 6px 12px;
+    }
+    .stats-grid, .conf-grid { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats-grid > div { border-bottom: 1px solid var(--apex-border); padding: 6px 0; }
+    .stats-grid span { color: var(--apex-text-muted); display: block; font-size: 0.78rem; }
+    .subpanel { border: 1px solid var(--apex-border); border-radius: 12px; display: grid; gap: 8px; padding: 12px; }
+    .subpanel.warning-outline { border-color: var(--apex-status-warning-border, #d97706); }
+    .inline-row { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 8px; }
+    .inline-row > ion-input, .inline-row > ion-select { flex: 1 1 160px; }
+    .pending-row, .row-line { align-items: center; border-bottom: 1px solid var(--apex-border); display: flex; justify-content: space-between; gap: 10px; padding: 10px 6px; }
+    .pending-row.is-selected { background: rgba(59, 130, 246, 0.08); border-radius: 8px; }
+    .pending-row strong { display: block; }
+    .pending-row span { color: var(--apex-text-muted); font-size: 0.82rem; }
+    .sale-notes-box { background: var(--apex-bg-input); border: 1px solid var(--apex-border); border-radius: 10px; padding: 10px 12px; }
+    .sale-notes-box p { margin: 4px 0 0; font-size: 0.86rem; }
+    .payment-lines { display: grid; gap: 10px; }
+    .payment-line-card { border: 1px solid var(--apex-border); border-radius: 10px; display: grid; gap: 8px; padding: 10px; }
+    .payment-line-grid { align-items: center; display: grid; gap: 8px; grid-template-columns: 1.4fr 1fr 0.7fr auto; }
+    .payment-line-extra { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .split-summary { border-top: 1px solid var(--apex-border); display: grid; gap: 6px; padding-top: 8px; }
+    .split-summary > div { display: flex; justify-content: space-between; }
+    .warn { color: var(--apex-status-danger, #dc2626); }
+    .num { text-align: right; }
+    @media (max-width: 900px) {
+      .stats-grid, .conf-grid, .payment-line-grid, .payment-line-extra { grid-template-columns: 1fr; }
+    }
   `]
 })
 export class CashierPage {
   private readonly api = inject(ApexApiService);
-  private readonly dialog = inject(DialogService);
-  readonly money = currency; readonly asDate = date;
-  readonly cashier = signal<CaixaSessao | null>(null); readonly pendingSales = signal<Venda[]>([]); readonly paymentMethods = signal<FormaPagamento[]>([]); readonly selectedSale = signal<Venda | null>(null);
-  readonly credits = signal<CreditoCliente[]>([]); readonly paymentLines = signal<PaymentLine[]>([]);
-  readonly loading = signal(false); readonly message = signal(''); readonly tone = signal<'success' | 'warning'>('success');
-  readonly cashierOpen = computed(() => this.cashier()?.status === 'ABERTO');
-  readonly paidTotal = computed(() => this.paymentLines().reduce((sum, line) => sum + Math.max(0, Number(line.valor || 0)), 0));
-  readonly remaining = computed(() => Math.max(0, Number(this.selectedSale()?.valorTotal || 0) - this.paidTotal()));
-  readonly changeDue = computed(() => Math.max(0, this.paidTotal() - Number(this.selectedSale()?.valorTotal || 0)));
-  readonly hasCreditWithoutOrigin = computed(() => this.paymentLines().some((line) => this.isCreditMethod(line.formaPagamentoId) && !line.creditoId));
-  amount = 100; note = ''; countedBalance = 0; private lineKey = 0;
+  private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly session = inject(SessionService);
+  readonly money = currency;
 
-  constructor() { this.load(); }
-  ionViewWillEnter(): void { this.load(); }
-  load(): void {
-    this.loading.set(true);
-    this.api.currentCashier().pipe(catchError(() => of(null)), finalize(() => this.loading.set(false))).subscribe((value) => { this.cashier.set(value); this.countedBalance = value?.saldoAtual ?? 0; if (!value) this.warn('Caixa fechado. Abra o caixa para receber vendas.'); });
-    this.api.pendingCashierSales().pipe(catchError(() => of([]))).subscribe((value) => { this.pendingSales.set(value); const current = this.selectedSale(); if (current) this.selectedSale.set(value.find((x) => x.idVenda === current.idVenda) ?? null); });
-    this.api.paymentMethods().pipe(catchError(() => of([]))).subscribe((value) => this.paymentMethods.set(value));
-  }
-  selectSale(sale: Venda): void {
-    this.selectedSale.set(sale); this.credits.set([]);
-    const defaultMethod = this.paymentMethods().find((m) => this.normalized(m.nome).includes('dinheiro')) ?? this.paymentMethods()[0];
-    this.paymentLines.set(defaultMethod?.idFormaPagamento ? [{ key: ++this.lineKey, formaPagamentoId: defaultMethod.idFormaPagamento, valor: sale.valorTotal, numeroParcelas: 1 }] : []);
-    this.api.cashierCredits(sale.clienteId).pipe(catchError(() => of([]))).subscribe((value) => this.credits.set(value));
-  }
-  addPayment(): void {
-    const used = new Set(this.paymentLines().map((line) => line.formaPagamentoId));
-    const method = this.paymentMethods().find((item) => !used.has(item.idFormaPagamento ?? 0));
-    if (!method?.idFormaPagamento) {
-      this.warn('Todas as formas disponíveis já foram adicionadas.');
-      return;
-    }
-    this.paymentLines.update((lines) => [
-      ...lines,
-      { key: ++this.lineKey, formaPagamentoId: method.idFormaPagamento!, valor: this.remaining(), numeroParcelas: 1 }
-    ]);
-  }
+  readonly canManageCashier = computed(() => this.session.hasAnyRole(CASHIER_ADMIN_ROLES));
+  readonly isTopOwner = computed(() => this.session.hasAnyRole(TOP_OWNER_ROLES));
 
-  removePayment(index: number): void {
-    this.paymentLines.update((lines) => lines.filter((_, i) => i !== index));
-  }
+  readonly loading = signal(false);
+  readonly submitting = signal(false);
+  readonly feedback = signal('');
+  readonly feedbackError = signal(false);
+  readonly operacaoFilial = signal<CaixaOperacaoConferencia | null>(null);
+  readonly cashier = signal<CaixaSessao | null>(null);
+  readonly sessoesAbertas = signal<CaixaSessao[]>([]);
+  readonly terminais = signal<CaixaTerminal[]>([]);
+  readonly history = signal<CaixaSessao[]>([]);
+  readonly pendingSales = signal<Venda[]>([]);
+  readonly paymentMethods = signal<FormaPagamento[]>([]);
+  readonly selectedSale = signal<Venda | null>(null);
+  readonly credits = signal<CreditoCliente[]>([]);
 
-  updateLine(index: number, field: 'formaPagamentoId' | 'valor' | 'creditoId', value: number | string | null): void {
-    this.paymentLines.update((lines) => lines.map((line, i) => {
-      if (i !== index) {
-        return line;
-      }
-      return {
-        ...line,
-        [field]: field === 'valor' ? Math.max(0, Number(value || 0)) : Number(value || 0) || undefined
-      };
-    }));
-  }
+  opOpeningObs = '';
+  opConfDinheiro: number | null = null;
+  opConfPix: number | null = null;
+  opConfCartao: number | null = null;
+  opConfOutros: number | null = null;
+  opJustificativaFechamento = '';
+  opConferenciaConfirmada = false;
+  opExcecaoAdministrativa = false;
 
-  isCreditMethod(id?: number): boolean {
-    const method = this.paymentMethods().find((item) => item.idFormaPagamento === id);
-    const name = this.normalized(method?.nome || '');
-    return name.includes('credito') || name.includes('vale');
-  }
+  newTerminalCodigo = '';
+  newTerminalNome = '';
+  terminalIdForOpen: number | null = null;
+  operadorLoginForOpen = '';
+  openingAmount = 0;
 
-  canReceive(): boolean {
-    return Boolean(
-      this.cashierOpen() &&
-      !this.loading() &&
-      this.selectedSale() &&
-      this.paymentLines().length &&
-      this.remaining() === 0 &&
-      !this.hasCreditWithoutOrigin()
-    );
-  }
+  movementAmount = 0;
+  movementObs = '';
+  sessConfDinheiro: number | null = null;
+  sessConfPix: number | null = null;
+  sessConfCartao: number | null = null;
+  sessConfOutros: number | null = null;
+  sessJustificativa = '';
+  sessConferenciaConfirmada = false;
 
-  receiveSelected(): void {
-    const sale = this.selectedSale();
-    if (!sale || !this.canReceive()) {
-      return;
-    }
-    const payments = this.paymentLines().map((line) => {
-      const { key, ...payload } = line;
-      void key;
-      return payload;
-    });
-    this.loading.set(true);
-    this.api.receiveCashierSale(sale.idVenda, payments).pipe(
-      catchError((e) => {
-        this.warn(e?.error?.detail || 'Recebimento não concluído.');
-        return of(null);
-      }),
-      finalize(() => this.loading.set(false))
-    ).subscribe((result) => {
-      if (!result) {
-        return;
-      }
-      this.message.set(`Venda ${result.numeroVenda || result.idVenda} finalizada. Troco: ${this.money(result.troco || 0)}.`);
-      this.tone.set('success');
+  private nextLineId = 1;
+  paymentLines: SplitPaymentLine[] = [];
+  permitirSaldoPendente = false;
+  dataVencimentoSaldo = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  parcelasSaldoPendente = 1;
+  observacaoRecebimento = '';
+  rejectReason = '';
+
+  constructor() {
+    this.refresh();
+    const onFilialChanged = () => {
       this.selectedSale.set(null);
-      this.paymentLines.set([]);
-      this.load();
-    });
+      this.paymentLines = [];
+      this.refresh();
+    };
+    window.addEventListener('apex-filial-changed', onFilialChanged);
+    this.destroyRef.onDestroy(() => window.removeEventListener('apex-filial-changed', onFilialChanged));
   }
 
-  async rejectSelected(): Promise<void> {
-    const sale = this.selectedSale();
-    if (!sale) {
-      return;
-    }
-    const motivo = await this.dialog.prompt({
-      title: 'Devolver venda ao vendedor',
-      message: `Informe o motivo para devolver a venda #${sale.idVenda}.`,
-      label: 'Motivo da recusa',
-      placeholder: 'Descreva o ajuste necessário...',
-      required: true,
-      requiredMessage: 'Informe o motivo da recusa.',
-      confirmLabel: 'Devolver venda',
-      cancelLabel: 'Cancelar',
-      tone: 'warning'
-    });
-    if (!motivo) {
-      this.warn('Informe o motivo da recusa.');
-      return;
-    }
+  refresh(): void {
     this.loading.set(true);
-    this.api.rejectCashierSale(sale.idVenda, motivo).pipe(
-      catchError((e) => {
-        this.warn(e?.error?.detail || 'Recusa não registrada.');
-        return of(null);
-      }),
-      finalize(() => this.loading.set(false))
-    ).subscribe((result) => {
-      if (!result) {
-        return;
+    forkJoin({
+      operacao: this.api.operacaoCaixaAtual().pipe(catchError(() => of(null))),
+      cashier: this.api.currentCashier().pipe(catchError(() => of(null))),
+      sessoesAbertas: this.api.sessoesCaixaAbertas().pipe(catchError(() => of([] as CaixaSessao[]))),
+      terminais: this.api.listarTerminaisCaixa().pipe(catchError(() => of([] as CaixaTerminal[]))),
+      pendingSales: this.api.pendingCashierSales().pipe(catchError(() => of([] as Venda[]))),
+      paymentMethods: this.api.paymentMethods().pipe(catchError(() => of([] as FormaPagamento[]))),
+      history: this.api.cashierHistory().pipe(catchError(() => of([] as CaixaSessao[])))
+    }).subscribe(({ operacao, cashier, sessoesAbertas, terminais, pendingSales, paymentMethods, history }) => {
+      this.loading.set(false);
+      this.operacaoFilial.set(operacao);
+      this.cashier.set(cashier);
+      this.sessoesAbertas.set(sessoesAbertas);
+      this.terminais.set(terminais);
+      if (!this.terminalIdForOpen && terminais.length > 0) {
+        this.terminalIdForOpen = terminais[0].idCaixaTerminal;
       }
-      this.message.set('Venda devolvida ao Vendedor para ajuste.');
-      this.tone.set('success');
-      this.selectedSale.set(null);
-      this.load();
+      this.pendingSales.set(pendingSales);
+      this.paymentMethods.set(paymentMethods.filter((pm) => (pm.status ?? 1) !== 0));
+      this.history.set(history);
     });
   }
 
-  openCashier(): void {
-    this.run(this.api.openCashier(Math.max(0, Number(this.amount || 0))), 'Caixa aberto.');
+  openFilialOperation(): void {
+    this.api.abrirOperacaoCaixaFilial(this.opOpeningObs.trim() || undefined)
+      .pipe(catchError((err) => { this.showError(err?.error?.detail || 'Não foi possível abrir a operação da filial.'); return of(null); }))
+      .subscribe((op) => {
+        if (!op) return;
+        this.showSuccess(`Operação da filial #${op.idCaixaOperacao} aberta.`);
+        this.refresh();
+      });
+  }
+
+  criarTerminal(): void {
+    if (!this.newTerminalCodigo.trim() || !this.newTerminalNome.trim()) {
+      this.showError('Informe código e nome para criar o terminal.');
+      return;
+    }
+    this.api.criarTerminalCaixa({ codigo: this.newTerminalCodigo.trim(), nome: this.newTerminalNome.trim() })
+      .pipe(catchError((err) => { this.showError(err?.error?.detail || 'Falha ao criar terminal.'); return of(null); }))
+      .subscribe((term) => {
+        if (!term) return;
+        this.newTerminalCodigo = '';
+        this.newTerminalNome = '';
+        this.terminalIdForOpen = term.idCaixaTerminal;
+        this.showSuccess(`Terminal ${term.codigo} criado.`);
+        this.refresh();
+      });
+  }
+
+  openRegister(): void {
+    this.api.openCashier({
+      valor: Number(this.openingAmount || 0),
+      valorTrocoInicial: Number(this.openingAmount || 0),
+      terminalId: this.terminalIdForOpen,
+      operadorLogin: this.operadorLoginForOpen.trim() || undefined
+    })
+      .pipe(catchError((err) => { this.showError(err?.error?.detail || 'Não foi possível abrir a sessão de caixa.'); return of(null); }))
+      .subscribe((sessao) => {
+        if (!sessao) return;
+        this.showSuccess(`Sessão #${sessao.idCaixaSessao} aberta para ${sessao.operadorLogin}.`);
+        this.refresh();
+      });
+  }
+
+  closeFilialOperation(): void {
+    const op = this.operacaoFilial();
+    if (!op || !this.opConferenciaConfirmada) return;
+    if (this.opConfDinheiro === null || this.opConfPix === null || this.opConfCartao === null || this.opConfOutros === null) {
+      this.showError('Preencha manualmente os 4 valores conferidos (Dinheiro, PIX, Cartão e Outros) antes de fechar a filial.');
+      return;
+    }
+    this.api.fecharOperacaoCaixaFilial(op.idCaixaOperacao, {
+      totalConferidoDinheiro: Number(this.opConfDinheiro),
+      totalConferidoPix: Number(this.opConfPix),
+      totalConferidoCartao: Number(this.opConfCartao),
+      totalConferidoOutros: Number(this.opConfOutros),
+      conferenciaConfirmada: true,
+      justificativaFechamento: this.opJustificativaFechamento.trim() || undefined,
+      excecaoAdministrativa: this.opExcecaoAdministrativa
+    })
+      .pipe(catchError((err) => { this.showError(err?.error?.detail || 'Não foi possível encerrar a operação da filial.'); return of(null); }))
+      .subscribe((closed) => {
+        if (!closed) return;
+        this.opConferenciaConfirmada = false;
+        this.opConfDinheiro = null;
+        this.opConfPix = null;
+        this.opConfCartao = null;
+        this.opConfOutros = null;
+        this.showSuccess('Operação diária da filial encerrada com conferência registrada.');
+        this.refresh();
+      });
   }
 
   supply(): void {
-    const c = this.cashier();
-    if (c) {
-      this.run(this.api.cashierSupply(c.idCaixaSessao, this.safeAmount(), this.note), 'Suprimento registrado.');
-    }
+    const current = this.cashier();
+    if (!current || Number(this.movementAmount) <= 0) return;
+    this.api.cashierSupply(current.idCaixaSessao, Number(this.movementAmount), this.movementObs.trim() || undefined)
+      .pipe(catchError((err) => { this.showError(err?.error?.detail || 'Falha ao registrar suprimento.'); return of(null); }))
+      .subscribe((updated) => {
+        if (!updated) return;
+        this.movementAmount = 0;
+        this.movementObs = '';
+        this.showSuccess('Suprimento registrado.');
+        this.refresh();
+      });
   }
 
-  async withdraw(): Promise<void> {
-    const c = this.cashier();
-    if (!c) {
+  withdraw(): void {
+    const current = this.cashier();
+    if (!current || Number(this.movementAmount) <= 0) return;
+    this.api.cashierWithdraw(current.idCaixaSessao, Number(this.movementAmount), this.movementObs.trim() || undefined)
+      .pipe(catchError((err) => { this.showError(err?.error?.detail || 'Falha ao registrar sangria.'); return of(null); }))
+      .subscribe((updated) => {
+        if (!updated) return;
+        this.movementAmount = 0;
+        this.movementObs = '';
+        this.showSuccess('Sangria registrada.');
+        this.refresh();
+      });
+  }
+
+  closeRegister(): void {
+    const current = this.cashier();
+    if (!current || !this.sessConferenciaConfirmada) return;
+    if (this.sessConfDinheiro === null || this.sessConfPix === null || this.sessConfCartao === null || this.sessConfOutros === null) {
+      this.showError('Informe os valores conferidos manualmente em cada modalidade antes de fechar a sessão.');
       return;
     }
-    const confirmed = await this.dialog.confirm({
-      title: 'Confirmar sangria?',
-      message: `Registrar sangria de ${this.money(this.safeAmount())}?`,
-      confirmLabel: 'Confirmar sangria',
-      cancelLabel: 'Cancelar',
-      tone: 'warning'
-    });
-    if (confirmed) {
-      this.run(this.api.cashierWithdraw(c.idCaixaSessao, this.safeAmount(), this.note), 'Sangria registrada.');
-    }
+    this.api.closeCashier(current.idCaixaSessao, {
+      valor: Number(this.sessConfDinheiro),
+      conferidoDinheiro: Number(this.sessConfDinheiro),
+      conferidoPix: Number(this.sessConfPix),
+      conferidoCartao: Number(this.sessConfCartao),
+      conferidoOutros: Number(this.sessConfOutros),
+      conferenciaConfirmada: true,
+      justificativa: this.sessJustificativa.trim() || undefined
+    })
+      .pipe(catchError((err) => { this.showError(err?.error?.detail || 'Não foi possível fechar a sessão.'); return of(null); }))
+      .subscribe((closed) => {
+        if (!closed) return;
+        this.sessConferenciaConfirmada = false;
+        this.sessConfDinheiro = null;
+        this.sessConfPix = null;
+        this.sessConfCartao = null;
+        this.sessConfOutros = null;
+        this.showSuccess(`Sessão #${closed.idCaixaSessao} fechada. Diferença: ${this.money(closed.diferencaFechamento ?? 0)}.`);
+        this.refresh();
+      });
   }
 
-  async close(): Promise<void> {
-    const c = this.cashier();
-    if (!c) {
-      return;
-    }
-    const confirmed = await this.dialog.confirm({
-      title: 'Fechar e conciliar caixa?',
-      message: 'Confirmar fechamento e conciliação do saldo contado deste caixa?',
-      confirmLabel: 'Fechar caixa',
-      cancelLabel: 'Cancelar',
-      tone: 'danger'
-    });
-    if (confirmed) {
-      this.run(this.api.closeCashier(c.idCaixaSessao, Number(this.countedBalance || 0)), 'Caixa fechado e conciliado.');
-    }
-  }
-
-  private run(action: Observable<CaixaSessao>, success: string): void {
-    this.loading.set(true);
-    action.pipe(
-      catchError((e) => {
-        this.warn(e?.error?.detail || 'Operação de caixa não concluída.');
-        return of(null);
-      }),
-      finalize(() => this.loading.set(false))
-    ).subscribe((value) => {
-      if (!value) {
-        return;
+  selectSale(sale: Venda): void {
+    this.selectedSale.set(sale);
+    const defaultPm = this.paymentMethods()[0]?.idFormaPagamento ?? 0;
+    this.nextLineId = 1;
+    this.paymentLines = [
+      {
+        localId: this.nextLineId++,
+        formaPagamentoId: defaultPm,
+        valor: roundMoney(sale.valorTotal),
+        numeroParcelas: 1,
+        bandeira: '',
+        codigoAutorizacao: '',
+        nsu: '',
+        dataVencimento: '',
+        observacao: ''
       }
-      this.cashier.set(value);
-      this.message.set(success);
-      this.tone.set('success');
-      this.load();
-    });
+    ];
+    this.permitirSaldoPendente = false;
+    this.observacaoRecebimento = '';
+    this.api.cashierCredits(sale.clienteId)
+      .pipe(catchError(() => of([] as CreditoCliente[])))
+      .subscribe((rows) => this.credits.set(rows));
   }
 
-  private warn(value: string): void {
-    this.message.set(value);
-    this.tone.set('warning');
+  addPaymentLine(): void {
+    const defaultPm = this.paymentMethods()[0]?.idFormaPagamento ?? 0;
+    const rem = this.remainingToPay();
+    this.paymentLines = [
+      ...this.paymentLines,
+      {
+        localId: this.nextLineId++,
+        formaPagamentoId: defaultPm,
+        valor: rem > 0 ? rem : 0,
+        numeroParcelas: 1,
+        bandeira: '',
+        codigoAutorizacao: '',
+        nsu: '',
+        dataVencimento: '',
+        observacao: ''
+      }
+    ];
   }
 
-  private safeAmount(): number {
-    return Math.max(0, Number(this.amount || 0));
+  removePaymentLine(localId: number): void {
+    if (this.paymentLines.length <= 1) return;
+    this.paymentLines = this.paymentLines.filter((line) => line.localId !== localId);
   }
 
-  private normalized(value: string): string {
-    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  fillRemainingOnLastLine(): void {
+    if (this.paymentLines.length === 0) return;
+    const last = this.paymentLines[this.paymentLines.length - 1];
+    const otherSum = roundMoney(
+      this.paymentLines.slice(0, -1).reduce((sum, l) => sum + Number(l.valor || 0), 0)
+    );
+    const total = roundMoney(this.selectedSale()?.valorTotal ?? 0);
+    last.valor = Math.max(0, roundMoney(total - otherSum));
+  }
+
+  onPaymentMethodChanged(line: SplitPaymentLine): void {
+    const pm = this.paymentMethods().find((m) => m.idFormaPagamento === line.formaPagamentoId);
+    line.taxaPercentual = pm?.taxaPercentualPadrao ?? 0;
+    const isCreditMethod = pm?.modalidadePadrao === 'CREDITO_VALE'
+      || (pm?.nome ?? '').toUpperCase().includes('CRÉDITO')
+      || (pm?.nome ?? '').toUpperCase().includes('CREDITO');
+    if (!isCreditMethod) {
+      line.creditoId = undefined;
+    }
+  }
+
+  availableCreditTotal(): number {
+    return roundMoney(this.credits().reduce((sum, item) => sum + Number(item.saldo || 0), 0));
+  }
+
+  distributedTotal(): number {
+    return roundMoney(this.paymentLines.reduce((sum, line) => sum + Math.max(0, Number(line.valor || 0)), 0));
+  }
+
+  remainingToPay(): number {
+    const saleTotal = roundMoney(this.selectedSale()?.valorTotal ?? 0);
+    return Math.max(0, roundMoney(saleTotal - this.distributedTotal()));
+  }
+
+  excessAmount(): number {
+    const saleTotal = roundMoney(this.selectedSale()?.valorTotal ?? 0);
+    return Math.max(0, roundMoney(this.distributedTotal() - saleTotal));
+  }
+
+  hasInvalidExcess(): boolean {
+    const excess = this.excessAmount();
+    if (excess <= 0) {
+      return false;
+    }
+    const methodsById = new Map(this.paymentMethods().map((pm) => [pm.idFormaPagamento, pm]));
+    const cashTotal = this.paymentLines
+      .filter((line) => {
+        const pm = methodsById.get(line.formaPagamentoId);
+        return pm?.aceitaTroco === true || pm?.modalidadePadrao === 'DINHEIRO' || (pm?.nome ?? '').toUpperCase().includes('DINHEIRO');
+      })
+      .reduce((sum, line) => sum + Math.max(0, Number(line.valor || 0)), 0);
+    return cashTotal < excess;
+  }
+
+  canConfirmReceipt(): boolean {
+    if (!this.selectedSale() || this.paymentLines.length === 0) return false;
+    const validLines = this.paymentLines.every((l) => l.formaPagamentoId > 0 && Number(l.valor || 0) > 0);
+    if (!validLines || this.hasInvalidExcess()) return false;
+    if (this.remainingToPay() > 0 && !this.permitirSaldoPendente) return false;
+    return true;
+  }
+
+  confirmPayment(): void {
+    const sale = this.selectedSale();
+    if (!sale || !this.canConfirmReceipt() || this.submitting()) return;
+
+    const pagamentos: RecebimentoPagamento[] = this.paymentLines.map((line) => ({
+      formaPagamentoId: line.formaPagamentoId,
+      valor: roundMoney(Number(line.valor || 0)),
+      numeroParcelas: line.numeroParcelas || 1,
+      creditoId: line.creditoId,
+      taxaPercentual: line.taxaPercentual ?? undefined,
+      bandeira: line.bandeira.trim() || undefined,
+      codigoAutorizacao: line.codigoAutorizacao.trim() || undefined,
+      nsu: line.nsu.trim() || undefined,
+      dataVencimento: line.dataVencimento || undefined,
+      observacao: line.observacao.trim() || undefined
+    }));
+
+    this.submitting.set(true);
+    this.api.receiveCashierSale(sale.idVenda, {
+      pagamentos,
+      permitirSaldoPendente: this.remainingToPay() > 0 && this.permitirSaldoPendente,
+      dataVencimentoSaldo: this.remainingToPay() > 0 && this.permitirSaldoPendente ? this.dataVencimentoSaldo : undefined,
+      parcelasSaldoPendente: this.remainingToPay() > 0 && this.permitirSaldoPendente ? this.parcelasSaldoPendente : undefined,
+      observacaoRecebimento: this.observacaoRecebimento.trim() || undefined
+    })
+      .pipe(catchError((err) => {
+        this.submitting.set(false);
+        this.showError(err?.error?.detail || 'Não foi possível receber a venda.');
+        return of(null);
+      }))
+      .subscribe((updated) => {
+        this.submitting.set(false);
+        if (!updated) return;
+        this.selectedSale.set(null);
+        this.paymentLines = [];
+        this.showSuccess(`Venda ${updated.numeroVenda || ('#' + updated.idVenda)} processada (${updated.status}).`);
+        this.refresh();
+      });
+  }
+
+  rejectSale(): void {
+    const sale = this.selectedSale();
+    if (!sale || !this.rejectReason.trim()) {
+      this.showError('Informe o motivo da recusa da venda.');
+      return;
+    }
+    this.api.rejectCashierSale(sale.idVenda, this.rejectReason.trim())
+      .pipe(catchError((err) => { this.showError(err?.error?.detail || 'Não foi possível recusar a venda.'); return of(null); }))
+      .subscribe((updated) => {
+        if (!updated) return;
+        this.selectedSale.set(null);
+        this.rejectReason = '';
+        this.showSuccess('Venda recusada e devolvida sem cobrança.');
+        this.refresh();
+      });
+  }
+
+  private showSuccess(msg: string): void {
+    this.feedbackError.set(false);
+    this.feedback.set(msg);
+    this.toast.success(msg);
+  }
+
+  private showError(msg: string): void {
+    this.feedbackError.set(true);
+    this.feedback.set(msg);
   }
 }

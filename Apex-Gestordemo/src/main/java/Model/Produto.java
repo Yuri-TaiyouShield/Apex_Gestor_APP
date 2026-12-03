@@ -1,11 +1,11 @@
 package Model;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import lombok.Data;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.RelationTargetAuditMode;
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
 
 @Entity
 @Audited
@@ -21,7 +21,7 @@ public class Produto {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_produto")
     private Long idProduto;
-    @Column(nullable = false, length = 60)
+    @Column(nullable = false, length = 160)
     private String descricao;
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal custo; // Custo Médio

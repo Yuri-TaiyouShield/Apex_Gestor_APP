@@ -28,6 +28,7 @@ import { Cliente, Endereco } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { DialogService } from '../../core/ui/dialog.service';
 import { ToastService } from '../../core/ui/toast.service';
+import { WorkspaceTabsService } from '../../core/workspace-tabs.service';
 import {
   ApexBreadcrumb,
   ApexErrorSummaryComponent,
@@ -420,24 +421,13 @@ import {
               </div>
             </apex-form-section>
 
-            <apex-form-section
-              step="4"
-              title="Informações complementares"
-              description="Anotações internas comerciais ou condições de atendimento."
-              [columns]="1"
-            >
-              <div class="field-group">
-                <label class="field-label" for="observacoes">Observações</label>
-                <textarea
-                  id="observacoes"
-                  rows="3"
-                  maxlength="500"
-                  class="field-control field-textarea"
-                  formControlName="observacoes"
-                  placeholder="Observações internas sobre entrega, preferência de horário ou faturamento..."
-                ></textarea>
+            <div class="lgpd-banner is-info" role="note">
+              <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+              <div>
+                <strong>Observações comerciais e de entrega ficam na venda</strong>
+                <p>Informações operacionais específicas de cada atendimento devem ser registradas diretamente no PDV ou no Histórico de Vendas.</p>
               </div>
-            </apex-form-section>
+            </div>
 
             <apex-form-actions
               [submitLabel]="isEdit() ? 'Salvar alterações' : 'Salvar cliente'"
@@ -639,6 +629,7 @@ export class ClientFormPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly workspaceTabs = inject(WorkspaceTabsService, { optional: true });
 
   readonly clientId = signal<number | null>(null);
   readonly isEdit = computed(() => this.clientId() !== null);
@@ -678,7 +669,6 @@ export class ClientFormPage {
     telefone: this.fb.nonNullable.control('', [nonBlankValidator()]),
     celular: this.fb.nonNullable.control(''),
     email: this.fb.nonNullable.control('', [optionalEmailValidator()]),
-    observacoes: this.fb.nonNullable.control(''),
     enderecos: this.fb.array<AddressFormGroup>([this.createAddressGroup({}, true)])
   });
 
@@ -734,6 +724,13 @@ export class ClientFormPage {
       .subscribe((value) => {
         this.docType.set(Number(value) || 1);
         this.form.controls.cpfCnpj.updateValueAndValidity({ emitEvent: false });
+      });
+
+    this.form.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        const routePath = this.router.url.split('?')[0] || '/clients/new';
+        this.workspaceTabs?.setTabDirtyByPath(routePath, this.form.dirty);
       });
 
     const idParam = this.route.snapshot?.paramMap?.get('id');
@@ -856,6 +853,16 @@ export class ClientFormPage {
             return;
           }
 
+          const routePath = this.router.url.split('?')[0] || '/clients/new';
+          this.workspaceTabs?.setTabDirtyByPath(routePath, false);
+          const sourceTab = this.route.snapshot?.queryParamMap?.get('sourceTab') ?? null;
+          if (!this.isEdit() && sourceTab && this.workspaceTabs?.completeChildTabAndReturn(sourceTab, 'clients', saved)) {
+            return;
+          }
+          if (!this.isEdit()) {
+            this.workspaceTabs?.notifyEntityMutated('clients', saved);
+          }
+
           const queryParams = readClientsReturnQueryParams(this.userScope(), {
             resetPage: !this.isEdit()
           });
@@ -883,6 +890,17 @@ export class ClientFormPage {
         tone: 'warning'
       });
       if (!discard) {
+        return;
+      }
+    }
+
+    const routePath = this.router.url.split('?')[0] || '/clients/new';
+    this.workspaceTabs?.setTabDirtyByPath(routePath, false);
+    const sourceTab = this.route.snapshot?.queryParamMap?.get('sourceTab') ?? null;
+    if (sourceTab && this.workspaceTabs) {
+      const currentTabId = this.workspaceTabs.activeTabId();
+      if (currentTabId) {
+        void this.workspaceTabs.closeTab(currentTabId, true);
         return;
       }
     }
@@ -920,8 +938,7 @@ export class ClientFormPage {
             status: client.status ?? 1,
             telefone: client.telefone ?? '',
             celular: client.celular ?? '',
-            email: client.email ?? '',
-            observacoes: client.observacoes ?? ''
+            email: client.email ?? ''
           });
 
           this.enderecosArray.clear();
@@ -975,8 +992,7 @@ export class ClientFormPage {
       status: 1,
       telefone: '',
       celular: '',
-      email: '',
-      observacoes: ''
+      email: ''
     });
     this.form.controls.status.disable({ emitEvent: false });
     this.enderecosArray.clear();

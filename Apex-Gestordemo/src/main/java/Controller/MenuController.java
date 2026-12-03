@@ -39,7 +39,13 @@ public class MenuController {
     @PatchMapping("/{id}/desativar") public MenuResponseDTO desativar(@PathVariable Long id, HttpServletRequest request) {
         require(request, "desativar menu"); return toResponse(menuService.desativar(id));
     }
-    private void require(HttpServletRequest r, String a) { authorizationService.require(r, ApexPermission.ROLE_MANAGE, "Menus", a); }
+    private void require(HttpServletRequest r, String a) {
+        authorizationService.require(r, ApexPermission.ROLE_MANAGE, "Menus", a);
+        if (!"GET".equalsIgnoreCase(r.getMethod()) && !authorizationService.isOwnerOrSysadmin(r)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Alteracao de menus globais exige perfil proprietario (DONO) ou SYSADMIN.");
+        }
+    }
     private Menu from(MenuRequestDTO b, Long id) { Menu m = new Menu(); m.setIdMenu(id); m.setNome(b.nome()); m.setLink(b.link()); m.setIcone(b.icone()); m.setExibir(b.exibir() == null ? 1 : b.exibir()); return m; }
     private MenuResponseDTO toResponse(Menu m) { return new MenuResponseDTO(m.getIdMenu(), m.getNome(), m.getLink(), m.getIcone(), m.getExibir(),
             m.getPerfis() == null ? List.of() : m.getPerfis().stream().map(p -> new PerfilResumoDTO(p.getIdPerfil(), p.getNome(), p.getStatus())).toList()); }

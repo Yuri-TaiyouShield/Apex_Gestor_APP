@@ -20,6 +20,9 @@ public class RefreshToken {
     @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuario;
 
+    @Column(name = "filial_id")
+    private Long filialId;
+
     @Column(name = "token_hash", nullable = false, unique = true, length = 128)
     private String tokenHash;
 

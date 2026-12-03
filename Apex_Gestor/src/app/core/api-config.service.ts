@@ -48,6 +48,15 @@ export class ApiConfigService {
       return Capacitor.getPlatform() === 'android' ? `http://${androidEmulatorHost}:8080` : 'http://localhost:8080'; // NOSONAR
     }
 
+    const apiMode = globalThis.document
+      ?.querySelector?.('meta[name="apex-api-mode"]')
+      ?.getAttribute('content')
+      ?.trim()
+      .toLowerCase();
+    if (apiMode === 'same-origin') {
+      return '';
+    }
+
     const host = globalThis.location?.hostname ?? '';
     if (host === 'localhost' || host === '127.0.0.1') {
       return 'http://localhost:8080';

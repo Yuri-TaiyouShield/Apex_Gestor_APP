@@ -146,7 +146,7 @@ const RESULT_LABELS: Record<string, string> = {
           <ion-badge color="primary">Acesso restrito</ion-badge>
         </header>
 
-        <ion-segment [value]="tab()" (ionChange)="setTab($event.detail.value)">
+        <ion-segment scrollable="true" [value]="tab()" (ionChange)="setTab($event.detail.value)">
           <ion-segment-button value="trabalhista">
             <ion-label>Trabalhista</ion-label>
           </ion-segment-button>

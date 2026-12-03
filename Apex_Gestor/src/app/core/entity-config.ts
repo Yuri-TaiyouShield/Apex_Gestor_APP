@@ -53,7 +53,7 @@ export const ENTITY_CONFIGS: Record<string, EntityConfig> = {
     key: 'clients',
     title: 'Clientes CRM',
     singularTitle: 'Cliente',
-    subtitle: 'Dados gerais, contatos, enderecos, historico de compras, financeiro e observacoes.',
+    subtitle: 'Dados cadastrais, contatos, enderecos, historico de compras e financeiro.',
     endpoint: '/api/clientes',
     idKey: 'idCliente',
     searchKeys: ['idCliente', 'nomeRazao', 'nomeFantasia', 'telefone', 'celular', 'email', 'cpfCnpj', 'enderecos.0.cidade', 'enderecos.0.uf'],
@@ -84,8 +84,7 @@ export const ENTITY_CONFIGS: Record<string, EntityConfig> = {
       { key: 'endereco.bairro', label: 'Bairro', type: 'text', group: 'Endereco' },
       { key: 'endereco.logradouro', label: 'Logradouro', type: 'text', group: 'Endereco' },
       { key: 'endereco.numero', label: 'Numero', type: 'text', group: 'Endereco' },
-      { key: 'endereco.complemento', label: 'Complemento', type: 'text', group: 'Endereco' },
-      { key: 'observacoes', label: 'Observacoes', type: 'text', group: 'Comercial' }
+      { key: 'endereco.complemento', label: 'Complemento', type: 'text', group: 'Endereco' }
     ],
     deactivatePath: (id) => `/api/clientes/${id}/desativar`,
     reactivatePath: (id) => `/api/clientes/${id}/reativar`

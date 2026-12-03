@@ -16,6 +16,8 @@ const USER_KEY = 'apex.authUser';
 const SENSITIVE_CONTEXT_KEYS = [
   'apex.activeEmpresaId',
   'apex.activeFilialId',
+  'apex.activeFilialNome',
+  'apex.activeFilialCnpj',
   'apex.licenseStatus'
 ];
 const ACCESS_TOKEN_EXPIRY_GRACE_MS = 30_000;
@@ -48,13 +50,33 @@ export class AuthService {
   }
 
   refresh(): Observable<AuthResponse> {
+    const previousFilialId = this.session.activeFilialId?.() ?? null;
     return from(this.secureStorage.getItem(REFRESH_TOKEN_KEY)).pipe(
       switchMap((refreshToken) => this.readiness.waitForApi().pipe(
         switchMap(() => this.http.post<AuthResponse>(this.apiConfig.apiUrl('/api/auth/refresh'), {
           refreshToken: refreshToken ?? ''
         }))
       )),
-      tap((response) => this.storeSession(response))
+      tap((response) => {
+        this.storeSession(response);
+        if (response.filialId && previousFilialId && response.filialId !== previousFilialId) {
+          window.dispatchEvent(new CustomEvent('apex-filial-changed', {
+            detail: { filialId: response.filialId, empresaId: response.empresaId }
+          }));
+        }
+      })
+    );
+  }
+
+  trocarFilial(filialId: number): Observable<AuthResponse> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() => this.http.post<AuthResponse>(this.apiConfig.apiUrl('/api/auth/trocar-filial'), { filialId })),
+      tap((response) => {
+        this.storeSession(response);
+        window.dispatchEvent(new CustomEvent('apex-filial-changed', {
+          detail: { filialId: response.filialId ?? filialId, empresaId: response.empresaId }
+        }));
+      })
     );
   }
 
@@ -147,6 +169,12 @@ export class AuthService {
     this.user.set(safeUser);
     this.session.setRoles(response.roles);
     this.session.setPersona(this.personaFromRoles(response.roles));
+    this.session.setTenantBranchContext?.({
+      empresaId: response.empresaId,
+      filialId: response.filialId,
+      filialNome: response.filialNome,
+      filialCnpj: response.filialCnpj
+    });
     this.session.setAccessIssue(null);
   }
 
@@ -160,6 +188,12 @@ export class AuthService {
     if (storedUser) {
       this.session.setRoles(storedUser.roles);
       this.session.setPersona(this.personaFromRoles(storedUser.roles));
+      this.session.setTenantBranchContext?.({
+        empresaId: storedUser.empresaId,
+        filialId: storedUser.filialId,
+        filialNome: storedUser.filialNome,
+        filialCnpj: storedUser.filialCnpj
+      });
     }
   }
 

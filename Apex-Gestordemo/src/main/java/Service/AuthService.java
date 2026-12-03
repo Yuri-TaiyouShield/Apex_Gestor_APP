@@ -3,25 +3,30 @@ package Service;
 import DTO.AuthResponseDTO;
 import DTO.LoginRequestDTO;
 import DTO.RefreshTokenRequestDTO;
+import Model.Filial;
 import Model.RefreshToken;
 import Model.Usuario;
+import Repository.FilialRepository;
 import Repository.RefreshTokenRepository;
 import Repository.UsuarioRepository;
 import jakarta.servlet.http.HttpServletRequest;
+import java.security.SecureRandom;
+import java.text.Normalizer;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.security.SecureRandom;
-import java.text.Normalizer;
-import java.time.LocalDateTime;
-import java.util.Base64;
-import java.util.Locale;
-import java.util.List;
-import java.util.Set;
 
 @Service
 public class AuthService {
@@ -39,6 +44,13 @@ public class AuthService {
     private final JwtTokenService jwtTokenService;
     private final DataProtectionService dataProtectionService;
     private final SecureRandom secureRandom = new SecureRandom();
+
+    @Autowired(required = false)
+    private FilialRepository filialRepository;
+    @Autowired(required = false)
+    private FilialAccessGuardService filialAccessGuardService;
+    @Autowired(required = false)
+    private AuditTrailService auditTrailService;
 
     @Value("${apex.security.jwt.refresh-token-days:30}")
     private long refreshTokenDays;
@@ -74,8 +86,8 @@ public class AuthService {
             throw new AccessDeniedException("Acesso de login para perfil cliente foi desabilitado.");
         }
 
-        String refreshToken = issueRefreshToken(usuario, servletRequest);
-        return jwtTokenService.response(usuario, refreshToken);
+        String refreshToken = issueRefreshToken(usuario, usuario.getFilialId(), servletRequest);
+        return authResponseComFilial(usuario, usuario.getFilialId(), refreshToken);
     }
 
     @Transactional(noRollbackFor = BadCredentialsException.class)
@@ -100,10 +112,72 @@ public class AuthService {
             throw new BadCredentialsException("Refresh token expirado ou usuario inativo");
         }
 
+        Usuario usuario = current.getUsuario();
+        final Long requestedFilialId = current.getFilialId() != null ? current.getFilialId() : usuario.getFilialId();
+        Long targetFilialId = requestedFilialId;
+        if (filialAccessGuardService != null) {
+            List<Filial> autorizadas = filialAccessGuardService.listarFiliaisAutorizadasPorUsuario(usuario);
+            boolean targetAutorizada = autorizadas.stream()
+                    .anyMatch(f -> Objects.equals(f.getIdFilial(), requestedFilialId));
+            if (!targetAutorizada) {
+                boolean homeAutorizada = autorizadas.stream()
+                        .anyMatch(f -> Objects.equals(f.getIdFilial(), usuario.getFilialId()));
+                if (!homeAutorizada) {
+                    revokeActiveTokens(usuario);
+                    throw new BadCredentialsException("Refresh token sem filial autorizada ativa.");
+                }
+                targetFilialId = usuario.getFilialId();
+            }
+        }
+
         current.setRevokedAt(LocalDateTime.now());
         refreshTokenRepository.save(current);
-        String newRefreshToken = issueRefreshToken(current.getUsuario(), servletRequest);
-        return jwtTokenService.response(current.getUsuario(), newRefreshToken);
+        String newRefreshToken = issueRefreshToken(usuario, targetFilialId, servletRequest);
+        return authResponseComFilial(usuario, targetFilialId, newRefreshToken);
+    }
+
+    @Transactional
+    public AuthResponseDTO trocarFilial(Long filialIdDestino, String login, Long empresaId, Long filialAtualId,
+            HttpServletRequest servletRequest) {
+        Usuario usuario = usuarioRepository.findByLogin(login)
+                .orElseThrow(() -> new BadCredentialsException("Usuario autenticado nao encontrado."));
+        if (usuario.getStatus() == 0 || !Objects.equals(usuario.getEmpresaId(), empresaId)) {
+            throw new AccessDeniedException("Usuario fora do escopo da empresa ativa.");
+        }
+        if (filialAccessGuardService == null) {
+            throw new IllegalStateException("Servico de guarda de filiais indisponivel.");
+        }
+        Filial destino = filialAccessGuardService.validarAcessoFilial(servletRequest, empresaId, filialAtualId, filialIdDestino);
+        List<String> roles = jwtTokenService.response(usuario, null).roles();
+        Duration ttl = Duration.ofMinutes(30);
+        String accessToken = jwtTokenService.issueAccessToken(
+                usuario.getIdUsuario(),
+                usuario.getNome(),
+                usuario.getLogin(),
+                roles,
+                empresaId,
+                destino.getIdFilial(),
+                ttl);
+        String refreshToken = issueRefreshToken(usuario, destino.getIdFilial(), servletRequest);
+        if (auditTrailService != null) {
+            auditTrailService.registrarPrivacidade("FILIAL_TROCADA", "Filial", destino.getIdFilial(), "Sessao",
+                    "filial=" + filialAtualId,
+                    "filial=" + destino.getIdFilial() + ";cnpj=" + destino.getCnpj(),
+                    servletRequest, "Troca de filial ativa pelo usuario.");
+        }
+        return new AuthResponseDTO(
+                accessToken,
+                refreshToken,
+                Instant.now().plus(ttl),
+                "Bearer",
+                usuario.getIdUsuario(),
+                usuario.getNome(),
+                usuario.getLogin(),
+                roles,
+                empresaId,
+                destino.getIdFilial(),
+                destino.getNome(),
+                destino.getCnpj());
     }
 
     @Transactional
@@ -113,6 +187,19 @@ public class AuthService {
             token.setRevokedAt(LocalDateTime.now());
             refreshTokenRepository.save(token);
         });
+    }
+
+    private AuthResponseDTO authResponseComFilial(Usuario usuario, Long filialId, String refreshToken) {
+        String filialNome = null;
+        String filialCnpj = null;
+        if (filialRepository != null && usuario.getEmpresaId() != null && filialId != null) {
+            var opt = filialRepository.findByIdFilialAndEmpresaIdEmpresa(filialId, usuario.getEmpresaId());
+            if (opt.isPresent()) {
+                filialNome = opt.get().getNome();
+                filialCnpj = opt.get().getCnpj();
+            }
+        }
+        return jwtTokenService.response(usuario, filialId, refreshToken, filialNome, filialCnpj);
     }
 
     private void revokeActiveTokens(Usuario usuario) {
@@ -134,31 +221,31 @@ public class AuthService {
         }
         String normalized = Normalizer.normalize(usuario.getPerfil().getNome().trim(), Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "")
-                .replaceAll("[^A-Za-z0-9]+", "_")
+                .replaceAll("[^A-Za-z0-9]", "_")
                 .replaceAll("^_+|_+$", "")
                 .toUpperCase(Locale.ROOT);
         return CLIENT_PROFILES.contains(normalized);
     }
 
-    private String issueRefreshToken(Usuario usuario, HttpServletRequest request) {
+    private String issueRefreshToken(Usuario usuario, Long filialId, HttpServletRequest request) {
         byte[] random = new byte[48];
         secureRandom.nextBytes(random);
         String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
 
         RefreshToken token = new RefreshToken();
         token.setUsuario(usuario);
+        token.setFilialId(filialId != null ? filialId : usuario.getFilialId());
         token.setTokenHash(dataProtectionService.hash(rawToken));
         token.setCreatedAt(LocalDateTime.now());
         token.setExpiresAt(LocalDateTime.now().plusDays(refreshTokenDays));
         token.setIpHash(dataProtectionService.hash(clientIp(request)));
-        token.setUserAgentHash(dataProtectionService.hash(request.getHeader("User-Agent")));
+        token.setUserAgentHash(dataProtectionService.hash(request == null ? null : request.getHeader("User-Agent")));
         refreshTokenRepository.save(token);
         return rawToken;
     }
 
     private String clientIp(HttpServletRequest request) {
         if (request == null) {
-
             return null;
         }
         return request.getRemoteAddr();

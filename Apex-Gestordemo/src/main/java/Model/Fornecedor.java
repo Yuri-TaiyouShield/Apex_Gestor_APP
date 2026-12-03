@@ -5,7 +5,8 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "fornecedor")
+@Table(name = "fornecedor", uniqueConstraints = {
+    @UniqueConstraint(name = "uk_fornecedor_tenant_cnpj", columnNames = {"empresa_id", "filial_id", "cnpj"})})
 @Data
 public class Fornecedor {
 
@@ -19,7 +20,7 @@ public class Fornecedor {
     private String razaoSocial;
     @Column(name = "nome_fantasia", nullable = false, length = 45)
     private String nomeFantasia;
-    @Column(nullable = false, unique = true, length = 18)
+    @Column(nullable = false, length = 18)
     private String cnpj;
     @Column(name = "inscricao_estadual", length = 20)
     private String inscricaoEstadual;

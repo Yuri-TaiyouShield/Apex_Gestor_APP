@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonBadge, IonButton, IonIcon, IonCard, IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonItem, IonLabel } from '@ionic/angular/standalone';
 import { catchError, forkJoin, of } from 'rxjs';
@@ -321,6 +321,7 @@ import { currency } from '../core/view-utils';
 })
 export class DashboardPage {
   private readonly api = inject(ApexApiService);
+  private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(SessionService);
   readonly report = signal<RelatorioFinanceiro>({
     totalVendas: 0,
@@ -390,6 +391,9 @@ export class DashboardPage {
 
   constructor() {
     this.loadDashboard();
+    const onFilialChanged = () => this.loadDashboard();
+    window.addEventListener('apex-filial-changed', onFilialChanged);
+    this.destroyRef.onDestroy(() => window.removeEventListener('apex-filial-changed', onFilialChanged));
   }
 
   ionViewWillEnter(): void {

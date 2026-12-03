@@ -8,12 +8,17 @@ import { AuthService } from './auth.service';
 import {
   AdmCalcRequest,
   AplicarPrecoProdutoRequest,
+  ArquivarForecastRequest,
   B2cCartMergeRequest,
   B2cCartMergeResponse,
   BaixaTituloFinanceiroRequest,
   BalancoPatrimonialGerencialRequest,
   BalancoPatrimonialGerencialResponse,
+  CaixaFecharOperacaoPayload,
+  CaixaFecharSessaoPayload,
+  CaixaOperacaoConferencia,
   CaixaSessao,
+  CaixaTerminal,
   CentroCustoBootstrapResponse,
   CentroCustoRequest,
   CentroCustoResponse,
@@ -30,6 +35,7 @@ import {
   CheckoutPayment,
   Cliente,
   CondicaoPagamento,
+  DescontoTipo,
   Despesa,
   DreComparativoFiliaisResponse,
   DreDrillDownResponse,
@@ -37,6 +43,7 @@ import {
   DreGerencialResponse,
   DreQueryParams,
   EstornoMovimentacaoRequest,
+  FilialInfo,
   FinancialAuditEvent,
   FinancialCalculationResponse,
   FinancialDocument,
@@ -54,6 +61,9 @@ import {
   InvestimentosRetornoPainel,
   LaborCalculationRequest,
   MovimentacaoFinanceiraResponse,
+  NfeXmlEfetivacaoRequest,
+  NfeXmlPreview,
+  NotaFiscalEntrada,
   OrigemClassificacaoFinanceira,
   PainelInteligenciaAdministrativaResponse,
   ParametroInteligenciaAdministrativa,
@@ -61,6 +71,7 @@ import {
   PlanoContasBootstrapResponse,
   PlanoContasRequest,
   PlanoContasResponse,
+  ProdutoFornecedor,
   RelatorioOperacional,
   PricingCalculationRequest,
   PricingCalculationResponse,
@@ -70,6 +81,7 @@ import {
   RegraClassificacaoResponse,
   RelatorioFinanceiro,
   RecebimentoPagamento,
+  RecebimentoVendaPayload,
   ResultadoClassificacaoLote,
   SignFinancialDocumentRequest,
   SimulacaoInvestimentoRequest,
@@ -90,6 +102,20 @@ import {
   OrcamentoDetalheResponse,
   OrcamentoOpcoesResponse,
   OrcamentoResumo,
+  AtualizarPremissasForecastRequest,
+  CalcularForecastPreviaRequest,
+  CriarForecastRequest,
+  CriarNovaVersaoForecastRequest,
+  ForecastAcuraciaResponse,
+  ForecastComparativoCenariosResponse,
+  ForecastComparativoExercicioResponse,
+  ForecastDetalheResponse,
+  ForecastOpcoesResponse,
+  ForecastProjecaoCalculada,
+  ForecastResumo,
+  PublicarForecastRequest,
+  StatusVersaoForecast,
+  TipoCenarioForecast,
   Usuario,
   Venda,
   VendaDevolucaoRequest
@@ -105,6 +131,11 @@ export class ApexApiService {
 
   constructor() {
     window.addEventListener('apex-auth-cleared', () => this.listCache.clear());
+    window.addEventListener('apex-filial-changed', () => this.listCache.clear());
+  }
+
+  minhasFiliais(): Observable<FilialInfo[]> {
+    return this.list<FilialInfo>('/api/filiais/minhas');
   }
 
   list<T>(endpoint: string, options: { refresh?: boolean } = {}): Observable<T[]> {
@@ -199,13 +230,80 @@ export class ApexApiService {
     );
   }
 
-  openCashier(valor: number): Observable<CaixaSessao> {
+  openCashier(payload: number | {
+    valor?: number;
+    valorTrocoInicial?: number;
+    terminalId?: number | null;
+    operadorLogin?: string;
+    observacao?: string;
+  }): Observable<CaixaSessao> {
+    const body = typeof payload === 'number'
+      ? { valor: payload, observacao: 'Abertura de caixa pelo Apex Gestor' }
+      : {
+          valor: payload.valor ?? payload.valorTrocoInicial ?? 0,
+          valorTrocoInicial: payload.valorTrocoInicial ?? payload.valor ?? 0,
+          terminalId: payload.terminalId ?? undefined,
+          operadorLogin: payload.operadorLogin || undefined,
+          observacao: payload.observacao || 'Abertura de caixa pelo Apex Gestor'
+        };
     return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<CaixaSessao>(this.config.apiUrl('/api/caixa/abrir'), {
-        valor,
-        observacao: 'Abertura de caixa pelo Apex Gestor'
-      })),
+      switchMap(() => this.http.post<CaixaSessao>(this.config.apiUrl('/api/caixa/abrir'), body)),
       tap(() => this.invalidate('/api/caixa'))
+    );
+  }
+
+  operacaoCaixaAtual(): Observable<CaixaOperacaoConferencia | null> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() => this.http.get<CaixaOperacaoConferencia>(this.config.apiUrl('/api/caixa/operacao/atual'))),
+      catchError((error) => {
+        if (error?.status === 204 || error?.status === 404) {
+          return of(null);
+        }
+        return throwError(() => error);
+      })
+    );
+  }
+
+  abrirOperacaoCaixaFilial(observacao?: string): Observable<CaixaOperacaoConferencia> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() => this.http.post<CaixaOperacaoConferencia>(
+        this.config.apiUrl('/api/caixa/operacao/abrir'),
+        observacao ? { observacao } : {}
+      )),
+      tap(() => this.invalidate('/api/caixa'))
+    );
+  }
+
+  conferenciaOperacaoCaixa(id: number): Observable<CaixaOperacaoConferencia> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() => this.http.get<CaixaOperacaoConferencia>(this.config.apiUrl(`/api/caixa/operacao/${id}/conferencia`)))
+    );
+  }
+
+  fecharOperacaoCaixaFilial(id: number, payload: CaixaFecharOperacaoPayload): Observable<CaixaOperacaoConferencia> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() => this.http.post<CaixaOperacaoConferencia>(
+        this.config.apiUrl(`/api/caixa/operacao/${id}/fechar`),
+        payload
+      )),
+      tap(() => this.invalidate('/api/caixa'))
+    );
+  }
+
+  listarTerminaisCaixa(): Observable<CaixaTerminal[]> {
+    return this.list<CaixaTerminal>('/api/caixa/terminais');
+  }
+
+  criarTerminalCaixa(payload: { codigo: string; nome: string }): Observable<CaixaTerminal> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() => this.http.post<CaixaTerminal>(this.config.apiUrl('/api/caixa/terminais'), payload)),
+      tap(() => this.invalidate('/api/caixa'))
+    );
+  }
+
+  sessoesCaixaAbertas(): Observable<CaixaSessao[]> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() => this.http.get<CaixaSessao[]>(this.config.apiUrl('/api/caixa/sessoes-abertas')))
     );
   }
 
@@ -223,9 +321,12 @@ export class ApexApiService {
     );
   }
 
-  closeCashier(id: number, saldoInformado?: number): Observable<CaixaSessao> {
+  closeCashier(id: number, payload?: number | CaixaFecharSessaoPayload): Observable<CaixaSessao> {
+    const body: CaixaFecharSessaoPayload = typeof payload === 'number'
+      ? { valor: payload }
+      : (payload ?? {});
     return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<CaixaSessao>(this.config.apiUrl(`/api/caixa/${id}/fechar`), { valor: saldoInformado })),
+      switchMap(() => this.http.post<CaixaSessao>(this.config.apiUrl(`/api/caixa/${id}/fechar`), body)),
       tap(() => this.invalidate('/api/caixa'))
     );
   }
@@ -236,9 +337,14 @@ export class ApexApiService {
     );
   }
 
-  receiveCashierSale(id: number, pagamentos: RecebimentoPagamento[], idempotencyKey = this.newIdempotencyKey()): Observable<Venda> {
+  receiveCashierSale(
+    id: number,
+    payload: RecebimentoPagamento[] | RecebimentoVendaPayload,
+    idempotencyKey = this.newIdempotencyKey()
+  ): Observable<Venda> {
+    const body = Array.isArray(payload) ? { pagamentos: payload } : payload;
     return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<Venda>(this.config.apiUrl(`/api/caixa/vendas/${id}/receber`), { pagamentos }, {
+      switchMap(() => this.http.post<Venda>(this.config.apiUrl(`/api/caixa/vendas/${id}/receber`), body, {
         headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey })
       })),
       tap(() => this.invalidateOperationalSaleData())
@@ -1057,6 +1163,241 @@ export class ApexApiService {
     );
   }
 
+  getForecastOpcoes(anoExercicio?: number | null): Observable<ForecastOpcoesResponse> {
+    const params = this.buildParams({
+      anoExercicio: anoExercicio !== undefined && anoExercicio !== null ? String(anoExercicio) : undefined
+    });
+    return this.getWithOptionalParams<ForecastOpcoesResponse>('/api/financeiro/forecast/opcoes', params);
+  }
+
+  listarForecasts(query: {
+    anoExercicio?: number | null;
+    tipoCenario?: TipoCenarioForecast | null;
+    status?: StatusVersaoForecast | null;
+    filialFiltroId?: number | null;
+    somenteAtivos?: boolean;
+  } = {}): Observable<ForecastResumo[]> {
+    const params = this.buildParams({
+      anoExercicio: query.anoExercicio !== undefined && query.anoExercicio !== null ? String(query.anoExercicio) : undefined,
+      tipoCenario: query.tipoCenario ?? undefined,
+      status: query.status ?? undefined,
+      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
+      somenteAtivos: query.somenteAtivos
+    });
+    return this.getWithOptionalParams<ForecastResumo[]>('/api/financeiro/forecast', params);
+  }
+
+  getForecastDetalhe(
+    id: number,
+    query: {
+      versaoId?: number | null;
+      filialFiltroId?: number | null;
+      consolidarFiliais?: boolean;
+      centroCustoFiltroId?: number | null;
+    } = {}
+  ): Observable<ForecastDetalheResponse> {
+    const params = this.buildParams({
+      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
+      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
+      consolidarFiliais: query.consolidarFiliais,
+      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
+    });
+    return this.getWithOptionalParams<ForecastDetalheResponse>(`/api/financeiro/forecast/${id}`, params);
+  }
+
+  simularForecastPrevia(payload: CalcularForecastPreviaRequest): Observable<ForecastProjecaoCalculada> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.post<ForecastProjecaoCalculada>(
+          this.config.apiUrl('/api/financeiro/forecast/simular-previa'),
+          payload
+        )
+      )
+    );
+  }
+
+  criarForecast(payload: CriarForecastRequest): Observable<ForecastDetalheResponse> {
+    const idempotencyKey = payload.idempotencyKey ?? this.newIdempotencyKey();
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.post<ForecastDetalheResponse>(
+          this.config.apiUrl('/api/financeiro/forecast'),
+          { ...payload, idempotencyKey },
+          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
+        )
+      ),
+      tap(() => this.invalidate('/api/financeiro/forecast'))
+    );
+  }
+
+  atualizarPremissasForecast(
+    forecastId: number,
+    versaoId: number,
+    payload: AtualizarPremissasForecastRequest
+  ): Observable<ForecastDetalheResponse> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.put<ForecastDetalheResponse>(
+          this.config.apiUrl(`/api/financeiro/forecast/${forecastId}/versoes/${versaoId}/premissas`),
+          payload
+        )
+      ),
+      tap(() => this.invalidate('/api/financeiro/forecast'))
+    );
+  }
+
+  recalcularForecast(
+    forecastId: number,
+    versaoId: number,
+    payload: { version: number; justificativa?: string }
+  ): Observable<ForecastDetalheResponse> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.post<ForecastDetalheResponse>(
+          this.config.apiUrl(`/api/financeiro/forecast/${forecastId}/versoes/${versaoId}/recalcular`),
+          payload
+        )
+      ),
+      tap(() => this.invalidate('/api/financeiro/forecast'))
+    );
+  }
+
+  publicarVersaoForecast(
+    forecastId: number,
+    versaoId: number,
+    payload: PublicarForecastRequest
+  ): Observable<ForecastDetalheResponse> {
+    const idempotencyKey = payload.idempotencyKey ?? this.newIdempotencyKey();
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.post<ForecastDetalheResponse>(
+          this.config.apiUrl(`/api/financeiro/forecast/${forecastId}/versoes/${versaoId}/publicar`),
+          { ...payload, idempotencyKey },
+          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
+        )
+      ),
+      tap(() => this.invalidate('/api/financeiro/forecast'))
+    );
+  }
+
+  arquivarVersaoForecast(
+    forecastId: number,
+    versaoId: number,
+    payload: ArquivarForecastRequest
+  ): Observable<ForecastDetalheResponse> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.post<ForecastDetalheResponse>(
+          this.config.apiUrl(`/api/financeiro/forecast/${forecastId}/versoes/${versaoId}/arquivar`),
+          payload
+        )
+      ),
+      tap(() => this.invalidate('/api/financeiro/forecast'))
+    );
+  }
+
+  criarNovaVersaoForecast(
+    forecastId: number,
+    payload: CriarNovaVersaoForecastRequest = {}
+  ): Observable<ForecastDetalheResponse> {
+    const idempotencyKey = payload.idempotencyKey ?? this.newIdempotencyKey();
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.post<ForecastDetalheResponse>(
+          this.config.apiUrl(`/api/financeiro/forecast/${forecastId}/nova-versao`),
+          { ...payload, idempotencyKey },
+          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
+        )
+      ),
+      tap(() => this.invalidate('/api/financeiro/forecast'))
+    );
+  }
+
+  getForecastComparativoCenarios(
+    forecastId: number,
+    query: {
+      versaoId?: number | null;
+      filialFiltroId?: number | null;
+      consolidarFiliais?: boolean;
+      centroCustoFiltroId?: number | null;
+    } = {}
+  ): Observable<ForecastComparativoCenariosResponse> {
+    const params = this.buildParams({
+      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
+      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
+      consolidarFiliais: query.consolidarFiliais,
+      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
+    });
+    return this.getWithOptionalParams<ForecastComparativoCenariosResponse>(
+      `/api/financeiro/forecast/${forecastId}/comparativo-cenarios`,
+      params
+    );
+  }
+
+  getForecastComparativoExercicio(
+    forecastId: number,
+    query: {
+      versaoId?: number | null;
+      orcamentoId?: number | null;
+      filialFiltroId?: number | null;
+      consolidarFiliais?: boolean;
+      centroCustoFiltroId?: number | null;
+    } = {}
+  ): Observable<ForecastComparativoExercicioResponse> {
+    const params = this.buildParams({
+      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
+      orcamentoId: query.orcamentoId !== undefined && query.orcamentoId !== null ? String(query.orcamentoId) : undefined,
+      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
+      consolidarFiliais: query.consolidarFiliais,
+      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
+    });
+    return this.getWithOptionalParams<ForecastComparativoExercicioResponse>(
+      `/api/financeiro/forecast/${forecastId}/comparativo-exercicio`,
+      params
+    );
+  }
+
+  getForecastAcuracia(
+    forecastId: number,
+    query: { versaoId?: number | null; linhaDre?: number | null } = {}
+  ): Observable<ForecastAcuraciaResponse> {
+    const params = this.buildParams({
+      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
+      linhaDre: query.linhaDre !== undefined && query.linhaDre !== null ? String(query.linhaDre) : undefined
+    });
+    return this.getWithOptionalParams<ForecastAcuraciaResponse>(
+      `/api/financeiro/forecast/${forecastId}/acuracia`,
+      params
+    );
+  }
+
+  exportarForecast(
+    forecastId: number,
+    formato: 'CSV' | 'JSON',
+    query: {
+      versaoId?: number | null;
+      filialFiltroId?: number | null;
+      consolidarFiliais?: boolean;
+      centroCustoFiltroId?: number | null;
+    } = {}
+  ): Observable<string> {
+    const params = this.buildParams({
+      formato,
+      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
+      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
+      consolidarFiliais: query.consolidarFiliais,
+      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
+    });
+    return this.readiness.waitForApi().pipe(
+      switchMap(() =>
+        this.http.get(this.config.apiUrl(`/api/financeiro/forecast/${forecastId}/exportar`), {
+          params,
+          responseType: 'text'
+        })
+      )
+    );
+  }
+
   private buildFluxoCaixaParams(query: FluxoCaixaQueryParams): HttpParams | undefined {
     return this.buildParams({
       dataInicio: query.dataInicio,
@@ -1109,9 +1450,20 @@ export class ApexApiService {
     clienteId: number;
     usuarioId: number;
     desconto: number;
-    itens: Array<{ produtoId: number; quantidade: number }>;
+    descontoTipo?: DescontoTipo;
+    descontoPercentual?: number;
+    motivoDesconto?: string;
+    itens: Array<{
+      produtoId: number;
+      quantidade: number;
+      descontoTipo?: DescontoTipo;
+      descontoValor?: number;
+      descontoPercentual?: number;
+    }>;
     pagamentos?: CheckoutPayment[];
     observacao?: string;
+    observacaoEntrega?: string;
+    observacaoFinanceira?: string;
     caixaSessaoId?: number;
     condicaoPagamentoId?: number;
     idempotencyKey?: string;
@@ -1120,12 +1472,20 @@ export class ApexApiService {
       clienteId: payload.clienteId,
       usuarioId: this.auth.user()?.usuarioId ?? payload.usuarioId,
       desconto: payload.desconto,
+      descontoTipo: payload.descontoTipo,
+      descontoPercentual: payload.descontoPercentual,
+      motivoDesconto: payload.motivoDesconto,
       observacao: payload.observacao,
+      observacaoEntrega: payload.observacaoEntrega,
+      observacaoFinanceira: payload.observacaoFinanceira,
       caixaSessaoId: payload.caixaSessaoId,
       condicaoPagamentoId: payload.condicaoPagamentoId,
       itens: payload.itens.map((item) => ({
         produtoId: item.produtoId,
-        quantidade: item.quantidade
+        quantidade: item.quantidade,
+        descontoTipo: item.descontoTipo,
+        descontoValor: item.descontoValor,
+        descontoPercentual: item.descontoPercentual
       })),
       pagamentos: (payload.pagamentos ?? []).map((payment) => ({
         formaPagamentoId: payment.formaPagamentoId,
@@ -1145,6 +1505,13 @@ export class ApexApiService {
     );
   }
 
+  updateVendaObservacoes(
+    id: number,
+    payload: { observacao?: string; observacaoEntrega?: string; observacaoFinanceira?: string }
+  ): Observable<Venda> {
+    return this.patch<Venda>(`/api/vendas/${id}/observacoes`, payload);
+  }
+
   private invalidateOperationalSaleData(): void {
     this.invalidate('/api/vendas');
     this.invalidate('/api/caixa');
@@ -1160,6 +1527,48 @@ export class ApexApiService {
       })),
       tap(() => this.invalidateOperationalSaleData())
     );
+  }
+
+  preAnalisarNfeXmlFile(file: File): Observable<NfeXmlPreview> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.readiness.waitForApi().pipe(
+      switchMap(() => this.http.post<NfeXmlPreview>(this.config.apiUrl('/api/nfs/xml/pre-analisar'), formData))
+    );
+  }
+
+  preAnalisarNfeXmlTexto(xml: string): Observable<NfeXmlPreview> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() => this.http.post<NfeXmlPreview>(this.config.apiUrl('/api/nfs/xml/pre-analisar'), { xml }))
+    );
+  }
+
+  efetivarNfeXml(
+    payload: NfeXmlEfetivacaoRequest,
+    idempotencyKey = this.newIdempotencyKey()
+  ): Observable<NotaFiscalEntrada> {
+    return this.readiness.waitForApi().pipe(
+      switchMap(() => this.http.post<NotaFiscalEntrada>(this.config.apiUrl('/api/nfs/xml/efetivar'), payload, {
+        headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey })
+      })),
+      tap(() => {
+        this.invalidateOperationalSaleData();
+        this.invalidate('/api/nfs');
+        this.invalidate('/api/fornecedores');
+      })
+    );
+  }
+
+  listarNfsEntrada(refresh = false): Observable<NotaFiscalEntrada[]> {
+    return this.list<NotaFiscalEntrada>('/api/nfs/entrada', { refresh });
+  }
+
+  detalharNfEntrada(id: number): Observable<NotaFiscalEntrada> {
+    return this.getById<NotaFiscalEntrada>('/api/nfs/entrada', id);
+  }
+
+  listarDeParaFornecedor(refresh = false): Observable<ProdutoFornecedor[]> {
+    return this.list<ProdutoFornecedor>('/api/nfs/de-para', { refresh });
   }
 
   private buildParams(entries: Record<string, string | boolean | undefined>): HttpParams | undefined {

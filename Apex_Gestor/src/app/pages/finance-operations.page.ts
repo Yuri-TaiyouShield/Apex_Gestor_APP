@@ -27,9 +27,9 @@ type FinanceTab = 'receber' | 'pagar' | 'caixas';
         </header>
 
         @if (message()) {
-          <div class="state-line" [class.warning]="error()">
+          <div class="apex-banner state-line" [class.is-warning]="error()" [class.is-info]="!error()" role="status">
             <ion-icon [name]="error() ? 'warning-outline' : 'checkmark-circle-outline'"></ion-icon>
-            {{ message() }}
+            <span>{{ message() }}</span>
           </div>
         }
 
@@ -39,7 +39,7 @@ type FinanceTab = 'receber' | 'pagar' | 'caixas';
           <article class="metric-card"><span>Caixas conciliados</span><strong>{{ closedCashiers() }}</strong><small>{{ cashiers().length }} sessões</small></article>
         </section>
 
-        <ion-segment [value]="tab()" (ionChange)="tab.set($any($event.detail.value))">
+        <ion-segment scrollable="true" [value]="tab()" (ionChange)="tab.set($any($event.detail.value))">
           <ion-segment-button value="receber"><ion-label>Contas a receber</ion-label></ion-segment-button>
           <ion-segment-button value="pagar"><ion-label>Contas a pagar</ion-label></ion-segment-button>
           <ion-segment-button value="caixas"><ion-label>Conciliação de caixa</ion-label></ion-segment-button>
@@ -49,11 +49,25 @@ type FinanceTab = 'receber' | 'pagar' | 'caixas';
           <ion-card class="data-card">
             <ion-card-header><ion-card-title>Contas a receber</ion-card-title><ion-card-subtitle>Valores originados nas vendas e recebimentos do Caixa.</ion-card-subtitle></ion-card-header>
             <ion-card-content><div class="table-wrap"><table>
-              <thead><tr><th>ID</th><th>Cliente / venda</th><th>Bruto</th><th>Desconto</th><th>Líquido</th><th>Pago</th><th>Saldo</th><th>Vencimento</th><th>Forma</th><th>Status</th><th>Escopo</th></tr></thead>
+              <thead><tr><th>ID</th><th>Cliente / venda</th><th class="num">Bruto</th><th class="num">Desconto</th><th class="num">Líquido</th><th class="num">Pago</th><th class="num">Saldo</th><th>Parcela / Modalidade</th><th>Taxa / Repasse</th><th>Vencimento</th><th>Forma</th><th>Status</th><th>Escopo</th></tr></thead>
               <tbody>
                 @for (row of receivable(); track row.idContaReceber) {
-                  <tr><td>#{{ row.idContaReceber }}</td><td><strong>{{ row.clienteNome || 'Cliente #' + row.clienteId }}</strong><small>{{ row.numeroVenda || 'Venda #' + row.vendaId }}</small></td><td>{{ row.valorBruto | currency:'BRL' }}</td><td>{{ row.desconto | currency:'BRL' }}</td><td>{{ row.valorLiquido | currency:'BRL' }}</td><td>{{ row.valorPago | currency:'BRL' }}</td><td>{{ row.saldo | currency:'BRL' }}</td><td>{{ row.vencimento | date:'dd/MM/yyyy' }}</td><td>{{ row.formaPagamentoNome || 'Misto' }}</td><td><span class="status-pill active">{{ row.status }}</span></td><td>E{{ row.empresaId }} / F{{ row.filialId }}</td></tr>
-                } @empty { <tr><td colspan="11">Nenhuma conta a receber no escopo autorizado.</td></tr> }
+                  <tr>
+                    <td>#{{ row.idContaReceber }}</td>
+                    <td><strong>{{ row.clienteNome || 'Cliente #' + row.clienteId }}</strong><small>{{ row.numeroVenda || 'Venda #' + row.vendaId }}</small>@if (row.descricao) { <small>{{ row.descricao }}</small> }</td>
+                    <td class="num">{{ row.valorBruto | currency:'BRL' }}</td>
+                    <td class="num">{{ row.desconto | currency:'BRL' }}</td>
+                    <td class="num">{{ row.valorLiquido | currency:'BRL' }}</td>
+                    <td class="num">{{ row.valorPago | currency:'BRL' }}</td>
+                    <td class="num">{{ row.saldo | currency:'BRL' }}</td>
+                    <td>{{ row.numeroParcela ? (row.numeroParcela + '/' + (row.totalParcelas || 1)) : '1/1' }} · {{ row.modalidadeRecebivel || 'DIRETO' }}</td>
+                    <td>@if (row.valorTaxa) { {{ row.valorTaxa | currency:'BRL' }} } @else { - }<small>@if (row.dataPrevistaRepasse) { Repasse {{ row.dataPrevistaRepasse | date:'dd/MM/yyyy' }} }</small></td>
+                    <td>{{ row.vencimento | date:'dd/MM/yyyy' }}</td>
+                    <td>{{ row.formaPagamentoNome || 'Misto' }}</td>
+                    <td><span class="status-pill" [class]="statusPillClass(row.status)">{{ row.status }}</span></td>
+                    <td>E{{ row.empresaId }} / F{{ row.filialId }}</td>
+                  </tr>
+                } @empty { <tr><td colspan="13">Nenhuma conta a receber no escopo autorizado.</td></tr> }
               </tbody>
             </table></div></ion-card-content>
           </ion-card>
@@ -64,10 +78,10 @@ type FinanceTab = 'receber' | 'pagar' | 'caixas';
             <ion-card class="data-card">
               <ion-card-header><ion-card-title>Contas a pagar</ion-card-title><ion-card-subtitle>Compromissos da empresa e filial autorizadas.</ion-card-subtitle></ion-card-header>
               <ion-card-content><div class="table-wrap"><table>
-                <thead><tr><th>ID</th><th>Fornecedor</th><th>Categoria / descrição</th><th>Valor</th><th>Vencimento</th><th>Forma prevista</th><th>Status</th><th>Escopo</th></tr></thead>
+                <thead><tr><th>ID</th><th>Fornecedor</th><th>Categoria / descrição</th><th class="num">Valor</th><th>Vencimento</th><th>Forma prevista</th><th>Status</th><th>Escopo</th></tr></thead>
                 <tbody>
                   @for (row of payable(); track row.idContaPagar) {
-                    <tr><td>#{{ row.idContaPagar }}</td><td>{{ row.fornecedorNome || 'Não informado' }}</td><td><strong>{{ row.categoriaNome || 'Geral' }}</strong><small>{{ row.descricao }}</small></td><td>{{ row.valor | currency:'BRL' }}</td><td>{{ row.vencimento | date:'dd/MM/yyyy' }}</td><td>{{ row.formaPagamentoPrevistaNome || 'A definir' }}</td><td><span class="status-pill active">{{ row.status }}</span></td><td>E{{ row.empresaId }} / F{{ row.filialId }}</td></tr>
+                    <tr><td>#{{ row.idContaPagar }}</td><td>{{ row.fornecedorNome || 'Não informado' }}</td><td><strong>{{ row.categoriaNome || 'Geral' }}</strong><small>{{ row.descricao }}</small></td><td class="num">{{ row.valor | currency:'BRL' }}</td><td>{{ row.vencimento | date:'dd/MM/yyyy' }}</td><td>{{ row.formaPagamentoPrevistaNome || 'A definir' }}</td><td><span class="status-pill" [class]="statusPillClass(row.status)">{{ row.status }}</span></td><td>E{{ row.empresaId }} / F{{ row.filialId }}</td></tr>
                   } @empty { <tr><td colspan="8">Nenhuma conta a pagar no escopo autorizado.</td></tr> }
                 </tbody>
               </table></div></ion-card-content>
@@ -108,11 +122,17 @@ type FinanceTab = 'receber' | 'pagar' | 'caixas';
   `,
   styles: [`
     .finance-page { max-width: 1600px; }
+    .state-line { margin-bottom: 14px; align-items: center; }
     .metric-grid { display:grid; gap:12px; grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:16px; }
-    .metric-card { background:var(--apex-surface); border:1px solid var(--apex-border); border-radius:16px; display:grid; gap:4px; padding:18px; }
+    .metric-card { border:1px solid var(--apex-border); border-radius:16px; display:grid; gap:4px; padding:18px; }
     .metric-card span,.metric-card small { color:var(--apex-text-muted); } .metric-card strong { font-size:1.55rem; }
     ion-segment { margin-bottom:14px; }
     .split-grid { align-items:start; display:grid; gap:14px; grid-template-columns:minmax(0,1.5fr) minmax(320px,.5fr); }
+    .split-grid > ion-card.data-card { min-width: 0; }
+    table { font-variant-numeric: tabular-nums; }
+    th.num, td.num { text-align: right; white-space: nowrap; }
+    .status-pill.danger { background: var(--apex-status-danger-bg); border-color: var(--apex-status-danger-border); color: var(--apex-status-danger); }
+    .status-pill.warning { background: var(--apex-status-warning-bg); border-color: var(--apex-status-warning-border); color: var(--apex-status-warning); }
     td small { color:var(--apex-text-muted); display:block; margin-top:3px; }
     .cashier-grid { display:grid; gap:14px; grid-template-columns:repeat(2,minmax(0,1fr)); }
     dl { display:grid; gap:8px; grid-template-columns:repeat(2,minmax(0,1fr)); } dl div { border-bottom:1px solid var(--apex-border); padding:8px 0; } dt { color:var(--apex-text-muted); font-size:.78rem; } dd { font-weight:700; margin:3px 0 0; }
@@ -155,6 +175,17 @@ export class FinanceOperationsPage {
     if (!this.payableForm.descricao?.trim() || Number(this.payableForm.valor) <= 0 || !this.payableForm.vencimento) { this.error.set(true); this.message.set('Informe descrição, valor e vencimento.'); return; }
     this.saving.set(true); this.api.createAccountPayable(this.payableForm).pipe(catchError((e) => { this.error.set(true); this.message.set(e?.error?.detail || 'Não foi possível salvar a conta.'); return of(null); }), finalize(() => this.saving.set(false)))
       .subscribe((saved) => { if (!saved) return; this.payable.update((rows) => [saved, ...rows]); this.payableForm = this.emptyPayable(); this.error.set(false); this.message.set(`Conta a pagar #${saved.idContaPagar} criada.`); });
+  }
+
+  statusPillClass(status: string | undefined): string {
+    const normalized = (status || '').toUpperCase();
+    if (normalized === 'PAGO' || normalized === 'RECEBIDO' || normalized === 'QUITADO' || normalized === 'LIQUIDADO') {
+      return 'status-pill active';
+    }
+    if (normalized === 'VENCIDO' || normalized === 'ATRASADO' || normalized === 'CANCELADO' || normalized === 'ESTORNADO') {
+      return 'status-pill danger';
+    }
+    return 'status-pill warning';
   }
 
   private emptyPayable(): Partial<ContaPagar> { return { descricao: '', valor: 0, vencimento: new Date().toISOString().slice(0, 10) }; }

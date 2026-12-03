@@ -1,18 +1,47 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonContent, IonSearchbar, IonSelect, IonSelectOption, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCardSubtitle } from '@ionic/angular/standalone';
+import {
+  IonButton,
+  IonCard,
+  IonCardContent,
+  IonCardHeader,
+  IonCardSubtitle,
+  IonCardTitle,
+  IonContent,
+  IonItem,
+  IonSearchbar,
+  IonSelect,
+  IonSelectOption,
+  IonTextarea
+} from '@ionic/angular/standalone';
 import { catchError, finalize, of } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
 import { SessionService } from '../core/session.service';
 import { Venda, VendaDevolucaoRequest, VendaStatus } from '../core/models';
 import { DialogService } from '../core/ui/dialog.service';
+import { ToastService } from '../core/ui/toast.service';
 import { currency, date } from '../core/view-utils';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, IonContent, IonSearchbar, IonSelect, IonSelectOption, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCardSubtitle],
+  imports: [
+    CommonModule,
+    FormsModule,
+    IonContent,
+    IonSearchbar,
+    IonSelect,
+    IonSelectOption,
+    IonButton,
+    IonCard,
+    IonCardContent,
+    IonCardHeader,
+    IonCardTitle,
+    IonCardSubtitle,
+    IonItem,
+    IonTextarea
+  ],
   template: `
     <ion-content><main class="page history-page">
       <header class="page-header"><div><span class="page-kicker">Pós-venda auditável</span><h1>Histórico de Vendas</h1>
@@ -22,32 +51,140 @@ import { currency, date } from '../core/view-utils';
         <ion-button (click)="load()" [disabled]="loading()">Buscar</ion-button></section>
       @if (message()) { <div class="state-line" [class.warning]="error()">{{ message() }}</div> }
       <ion-card class="data-card"><ion-card-content><div class="table-wrap"><table><thead><tr><th>ID</th><th>Status</th><th>Cliente / vendedor</th><th>Itens</th><th>Total</th><th>Data</th><th>Ações</th></tr></thead><tbody>
-        @for (sale of sales(); track sale.idVenda) { <tr><td><strong>#{{ sale.idVenda }}</strong><small>{{ sale.numeroVenda }}</small></td><td><span class="status-pill" [class.active]="sale.status === 'FINALIZADA'">{{ sale.status }}</span>@if (sale.motivoRecusa) { <small>Motivo: {{ sale.motivoRecusa }}</small> }</td><td>{{ sale.clienteNome }}<small>{{ sale.usuarioNome }}</small></td><td>{{ sale.itens.length }}<small>@for (item of sale.itens; track item.produtoId) { {{ item.quantidade }}× {{ item.descricao }} · }</small></td><td>{{ money(sale.valorTotal) }}</td><td>{{ asDate(sale.dataVenda) }}</td><td><ion-button size="small" fill="outline" (click)="select(sale)">Detalhes</ion-button></td></tr> }
+        @for (sale of sales(); track sale.idVenda) { <tr><td><strong>#{{ sale.idVenda }}</strong><small>{{ sale.numeroVenda }}</small></td><td><span class="status-pill" [class.active]="sale.status === 'FINALIZADA' || sale.status === 'PAGA'">{{ sale.status }}</span>@if (sale.motivoRecusa) { <small>Motivo: {{ sale.motivoRecusa }}</small> }</td><td>{{ sale.clienteNome }}<small>{{ sale.usuarioNome }}</small></td><td>{{ sale.itens.length }}<small>@for (item of sale.itens; track item.produtoId) { {{ item.quantidade }}× {{ item.descricao }} · }</small></td><td>{{ money(sale.valorTotal) }}@if ((sale.valorSaldoPendente ?? 0) > 0) { <small>Saldo: {{ money(sale.valorSaldoPendente!) }}</small> }</td><td>{{ asDate(sale.dataVenda) }}</td><td><ion-button size="small" fill="outline" (click)="select(sale)">Detalhes</ion-button></td></tr> }
         @empty { <tr><td colspan="7"><div class="empty-state">Nenhuma venda encontrada para os filtros.</div></td></tr> }
       </tbody></table></div></ion-card-content></ion-card>
 
-      @if (selected(); as sale) { <ion-card class="data-card detail-card"><ion-card-header><ion-card-title>{{ sale.numeroVenda || '#' + sale.idVenda }}</ion-card-title><ion-card-subtitle>{{ sale.status }} · empresa {{ sale.empresaId }} / filial {{ sale.filialId }}</ion-card-subtitle></ion-card-header><ion-card-content>
-        <div class="detail-grid"><span><small>Subtotal</small><strong>{{ money(sale.valorTotal + sale.desconto) }}</strong></span><span><small>Desconto</small><strong>{{ money(sale.desconto) }}</strong></span><span><small>Total</small><strong>{{ money(sale.valorTotal) }}</strong></span><span><small>Caixa</small><strong>{{ sale.caixaSessaoId || '-' }}</strong></span></div>
-        @if (canReturn() && (sale.status === 'FINALIZADA' || sale.status === 'TROCA_PARCIAL')) { <div class="return-actions"><ion-button color="warning" fill="outline" (click)="operateReturn(sale, 'PARCIAL')">Devolução parcial</ion-button><ion-button color="danger" fill="outline" (click)="operateReturn(sale, 'TOTAL')">Devolução total</ion-button><ion-button fill="outline" (click)="operateReturn(sale, 'TROCA')">Trocar item</ion-button></div> }
-      </ion-card-content></ion-card> }
+      @if (selected(); as sale) {
+        <ion-card class="data-card detail-card">
+          <ion-card-header>
+            <ion-card-title>{{ sale.numeroVenda || '#' + sale.idVenda }}</ion-card-title>
+            <ion-card-subtitle>
+              {{ sale.status }} · empresa {{ sale.empresaId }} / filial {{ sale.filialId }}
+              @if (sale.filialCnpj) { · CNPJ {{ sale.filialCnpj }} }
+            </ion-card-subtitle>
+          </ion-card-header>
+          <ion-card-content class="stack">
+            <div class="detail-grid">
+              <span><small>Valor bruto</small><strong>{{ money(sale.valorBruto ?? (sale.valorTotal + sale.desconto)) }}</strong></span>
+              <span>
+                <small>Desconto ({{ sale.descontoTipo || 'VALOR' }})</small>
+                <strong>{{ money(sale.desconto) }} @if (sale.descontoPercentual) { ({{ sale.descontoPercentual | number:'1.1-2' }}%) }</strong>
+              </span>
+              <span><small>Total líquido</small><strong>{{ money(sale.valorTotal) }}</strong></span>
+              <span><small>Pago / Pendente</small><strong>{{ money(sale.valorPagoParcial ?? sale.valorTotal) }} / {{ money(sale.valorSaldoPendente ?? 0) }}</strong></span>
+            </div>
+            @if (sale.motivoDesconto) {
+              <p class="muted-note">Motivo do desconto: {{ sale.motivoDesconto }}</p>
+            }
+
+            <section class="subblock">
+              <strong>Componentes de pagamento ({{ sale.pagamentos.length }})</strong>
+              @if (sale.pagamentos.length > 0) {
+                <div class="payments-list">
+                  @for (pag of sale.pagamentos; track $index) {
+                    <div class="payment-row">
+                      <span>
+                        <strong>{{ pag.nome }}</strong>
+                        <small>
+                          {{ pag.numeroParcelas }}x · {{ pag.statusPagamento || 'PROCESSADO' }}
+                          @if (pag.bandeira) { · {{ pag.bandeira }} }
+                          @if (pag.dataVencimento) { · Venc.: {{ pag.dataVencimento }} }
+                        </small>
+                      </span>
+                      <strong>
+                        {{ money(pag.valorPago) }}
+                        @if (pag.valorTaxa) { <small>Taxa: {{ money(pag.valorTaxa) }}</small> }
+                      </strong>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <p class="muted-note">Nenhum pagamento registrado para esta venda ainda.</p>
+              }
+            </section>
+
+            <section class="subblock">
+              <strong>Observações individuais da venda</strong>
+              <small class="muted-note">Alterar estas observações atualiza apenas esta venda, sem afetar o cadastro do cliente ou outras compras.</small>
+              <ion-item>
+                <ion-textarea label="A. Observações gerais da venda" label-placement="stacked" rows="2" [(ngModel)]="editObservacao"></ion-textarea>
+              </ion-item>
+              <ion-item>
+                <ion-textarea label="B. Informações sobre entrega" label-placement="stacked" rows="2" [(ngModel)]="editObservacaoEntrega"></ion-textarea>
+              </ion-item>
+              <ion-item>
+                <ion-textarea label="C. Informações financeiras / comerciais" label-placement="stacked" rows="2" [(ngModel)]="editObservacaoFinanceira"></ion-textarea>
+              </ion-item>
+              <div>
+                <ion-button size="small" fill="outline" [disabled]="savingNotes()" (click)="saveObservations(sale)">
+                  {{ savingNotes() ? 'Salvando...' : 'Salvar observações desta venda' }}
+                </ion-button>
+              </div>
+            </section>
+
+            @if (canReturn() && (sale.status === 'FINALIZADA' || sale.status === 'PAGA' || sale.status === 'TROCA_PARCIAL')) {
+              <div class="return-actions">
+                <ion-button color="warning" fill="outline" (click)="operateReturn(sale, 'PARCIAL')">Devolução parcial</ion-button>
+                <ion-button color="danger" fill="outline" (click)="operateReturn(sale, 'TOTAL')">Devolução total</ion-button>
+                <ion-button fill="outline" (click)="operateReturn(sale, 'TROCA')">Trocar item</ion-button>
+              </div>
+            }
+          </ion-card-content>
+        </ion-card>
+      }
     </main></ion-content>
   `,
   styles: [`
-    .filter-bar{align-items:center;background:var(--apex-bg-surface);border:1px solid var(--apex-border);border-radius:8px;display:grid;gap:8px;grid-template-columns:minmax(260px,1fr) 220px auto;margin-bottom:12px;padding:8px}.filter-bar ion-searchbar{padding:0}td small{color:var(--apex-muted);display:block;font-size:.74rem;margin-top:3px}.detail-card{margin-top:12px}.detail-grid{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}.detail-grid span{background:var(--apex-card-muted);border:1px solid var(--apex-border);border-radius:8px;padding:10px}.detail-grid small,.detail-grid strong{display:block}.detail-grid small{color:var(--apex-muted)}.return-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}@media(max-width:800px){.filter-bar,.detail-grid{grid-template-columns:1fr}}
+    .filter-bar{align-items:center;background:var(--apex-bg-surface);border:1px solid var(--apex-border);border-radius:8px;display:grid;gap:8px;grid-template-columns:minmax(260px,1fr) 220px auto;margin-bottom:12px;padding:8px}.filter-bar ion-searchbar{padding:0}td small{color:var(--apex-muted);display:block;font-size:.74rem;margin-top:3px}.detail-card{margin-top:12px}.stack{display:grid;gap:12px}.detail-grid{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}.detail-grid span{background:var(--apex-card-muted);border:1px solid var(--apex-border);border-radius:8px;padding:10px}.detail-grid small,.detail-grid strong{display:block}.detail-grid small{color:var(--apex-muted)}.subblock{border:1px solid var(--apex-border);border-radius:10px;display:grid;gap:8px;padding:12px}.payments-list{display:grid;gap:6px}.payment-row{align-items:center;border-bottom:1px solid var(--apex-border);display:flex;justify-content:space-between;padding:6px 0}.payment-row small{color:var(--apex-muted);display:block}.muted-note{color:var(--apex-muted);font-size:.82rem;margin:0}.return-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}@media(max-width:800px){.filter-bar,.detail-grid{grid-template-columns:1fr}}
   `]
 })
 export class SalesHistoryPage {
   private readonly api = inject(ApexApiService);
   private readonly session = inject(SessionService);
   private readonly dialog = inject(DialogService);
-  readonly sales = signal<Venda[]>([]); readonly selected = signal<Venda | null>(null); readonly loading = signal(false); readonly message = signal(''); readonly error = signal(false);
+  private readonly toast = inject(ToastService);
+  readonly sales = signal<Venda[]>([]); readonly selected = signal<Venda | null>(null); readonly loading = signal(false); readonly savingNotes = signal(false); readonly message = signal(''); readonly error = signal(false);
   readonly money = currency; readonly asDate = date; query = ''; status = '';
+  editObservacao = '';
+  editObservacaoEntrega = '';
+  editObservacaoFinanceira = '';
   readonly statuses: VendaStatus[] = ['EM_ATENDIMENTO', 'AGUARDANDO_CAIXA', 'EM_PAGAMENTO', 'PAGA', 'FINALIZADA', 'CANCELADA', 'DEVOLVIDA', 'TROCA_PARCIAL', 'TROCA_TOTAL'];
-  readonly canReturn = computed(() => this.session.hasAnyRole(['ROLE_SYSADMIN', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_GERENTE']));
+  readonly canReturn = computed(() => this.session.hasAnyRole(['ROLE_SYSADMIN', 'ROLE_DONO_GERENTE', 'ROLE_DONO', 'ROLE_ADMIN', 'ROLE_GERENTE']));
   constructor() { this.load(); }
   ionViewWillEnter(): void { this.load(); }
   load(): void { this.loading.set(true); this.api.salesHistory(this.query, this.status).pipe(catchError((e) => { this.message.set(e?.error?.detail || 'Não foi possível consultar o histórico.'); this.error.set(true); return of([]); }), finalize(() => this.loading.set(false))).subscribe((value) => { this.sales.set(value); if (!this.error()) this.message.set(`${value.length} venda(s) encontrada(s).`); }); }
-  select(sale: Venda): void { this.selected.set(sale); }
+  select(sale: Venda): void {
+    this.selected.set(sale);
+    this.editObservacao = sale.observacao ?? '';
+    this.editObservacaoEntrega = sale.observacaoEntrega ?? '';
+    this.editObservacaoFinanceira = sale.observacaoFinanceira ?? '';
+  }
+
+  saveObservations(sale: Venda): void {
+    this.savingNotes.set(true);
+    this.api.updateVendaObservacoes(sale.idVenda, {
+      observacao: this.editObservacao,
+      observacaoEntrega: this.editObservacaoEntrega,
+      observacaoFinanceira: this.editObservacaoFinanceira
+    })
+      .pipe(
+        catchError((e) => {
+          this.message.set(e?.error?.detail || 'Não foi possível atualizar as observações da venda.');
+          this.error.set(true);
+          return of(null);
+        }),
+        finalize(() => this.savingNotes.set(false))
+      )
+      .subscribe((updated) => {
+        if (!updated) return;
+        this.selected.set(updated);
+        this.sales.update((rows) => rows.map((r) => (r.idVenda === updated.idVenda ? updated : r)));
+        this.error.set(false);
+        this.message.set(`Observações da venda #${updated.idVenda} atualizadas.`);
+        this.toast.success('Observações da venda salvas.');
+      });
+  }
   async operateReturn(sale: Venda, tipo: VendaDevolucaoRequest['tipo']): Promise<void> {
     const actionLabel = tipo === 'TROCA' ? 'Troca de item' : tipo === 'PARCIAL' ? 'Devolução parcial' : 'Devolução total';
     const motivo = await this.dialog.prompt({

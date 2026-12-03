@@ -104,12 +104,23 @@ public class JwtTokenService {
     }
 
     public AuthResponseDTO response(Usuario usuario, String refreshToken) {
+        return response(usuario, refreshToken, null, null);
+    }
+
+    public AuthResponseDTO response(Usuario usuario, String refreshToken, String filialNome, String filialCnpj) {
+        return response(usuario, usuario.getFilialId(), refreshToken, filialNome, filialCnpj);
+    }
+
+    public AuthResponseDTO response(Usuario usuario, Long filialId, String refreshToken, String filialNome,
+            String filialCnpj) {
+        Long effectiveFilialId = filialId != null ? filialId : usuario.getFilialId();
         Duration ttl = Duration.ofMinutes(30);
         List<String> roles = roles(usuario);
         String accessToken = issueAccessToken(usuario.getIdUsuario(), usuario.getNome(), usuario.getLogin(), roles,
-                usuario.getEmpresaId(), usuario.getFilialId(), ttl);
+                usuario.getEmpresaId(), effectiveFilialId, ttl);
         return new AuthResponseDTO(accessToken, refreshToken, Instant.now().plus(ttl), "Bearer",
-                usuario.getIdUsuario(), usuario.getNome(), usuario.getLogin(), roles);
+                usuario.getIdUsuario(), usuario.getNome(), usuario.getLogin(), roles,
+                usuario.getEmpresaId(), effectiveFilialId, filialNome, filialCnpj);
     }
 
     private List<String> roles(Usuario usuario) {

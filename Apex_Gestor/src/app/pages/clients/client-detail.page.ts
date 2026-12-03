@@ -172,7 +172,7 @@ import {
               <ion-card class="data-card">
                 <ion-card-content class="card-stack">
                   <div class="section-head">
-                    <h2>Contatos e observações</h2>
+                    <h2>Contatos</h2>
                   </div>
 
                   <dl class="spec-grid">
@@ -188,11 +188,16 @@ import {
                       <dt>E-mail</dt>
                       <dd>{{ item.email || '-' }}</dd>
                     </div>
-                    <div class="span-full">
-                      <dt>Observações</dt>
-                      <dd>{{ item.observacoes || 'Nenhuma observação registrada.' }}</dd>
-                    </div>
+                    @if (item.observacoes) {
+                      <div class="span-full">
+                        <dt>Observação legada do cadastro</dt>
+                        <dd>{{ item.observacoes }}</dd>
+                      </div>
+                    }
                   </dl>
+                  <p class="muted-text">
+                    Orientações comerciais, de entrega e financeiras agora ficam registradas individualmente em cada venda.
+                  </p>
                 </ion-card-content>
               </ion-card>
             </section>

@@ -18,6 +18,7 @@ ion-split-pane {
   display: grid;
   grid-template-columns: var(--apex-current-sidebar-width, var(--apex-sidebar-width)) minmax(0, 1fr);
   min-height: 100vh;
+  min-height: 100dvh;
   transition: grid-template-columns var(--apex-duration) var(--apex-ease);
 }
 
@@ -28,6 +29,7 @@ ion-split-pane {
     display: block;
     grid-column: 1;
     min-height: 100vh;
+    min-height: 100dvh;
     position: relative;
     width: var(--apex-current-sidebar-width, var(--apex-sidebar-width));
   }
@@ -38,6 +40,7 @@ ion-menu ion-content {
   background: var(--apex-bg-sidebar-glow), var(--apex-bg-sidebar);
   display: block;
   min-height: 100vh;
+  min-height: 100dvh;
   position: relative;
 }
 
@@ -128,7 +131,7 @@ ion-menu.collapsed ion-item ion-icon {
   align-items: center;
   border-bottom: 1px solid var(--apex-sidebar-border);
   display: grid;
-  grid-template-columns: 38px 1fr;
+  grid-template-columns: 42px 1fr;
   gap: 10px;
   margin-bottom: 8px;
   padding: 16px 14px 12px;
@@ -153,17 +156,20 @@ ion-menu.collapsed ion-item ion-icon {
 }
 
 .brand-mark {
+  --apex-logo-ink: var(--apex-sidebar-text, #f8fafc);
+  --apex-logo-accent: #f2911b;
   align-items: center;
-  background: var(--apex-brand-gradient);
-  border-radius: var(--apex-radius-md);
-  box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35);
-  color: #ffffff;
+  background: transparent;
+  color: var(--apex-sidebar-text, #f8fafc);
   display: flex;
-  font-size: 1.1rem;
-  font-weight: 850;
-  height: 38px;
+  height: 42px;
   justify-content: center;
-  width: 38px;
+  width: 42px;
+}
+
+.brand-mark app-apex-logo {
+  height: 100%;
+  width: 100%;
 }
 
 .brand-copy {
@@ -422,6 +428,7 @@ ion-menu.collapsed ion-item ion-icon {
   grid-column: 2;
   inset: auto !important;
   min-height: 100vh;
+  min-height: 100dvh;
   min-width: 0;
   overflow: hidden;
   position: relative !important;
@@ -504,6 +511,37 @@ ion-menu.collapsed ion-item ion-icon {
   .privacy-badge span {
     display: none;
   }
+}
+
+.branch-switcher,
+.branch-badge {
+  align-items: center;
+  background: var(--apex-bg-input, rgba(148, 163, 184, 0.12));
+  border: 1px solid var(--apex-border);
+  border-radius: 999px;
+  color: var(--apex-text-primary);
+  display: inline-flex;
+  font-size: 0.78rem;
+  font-weight: 600;
+  gap: 6px;
+  max-width: 280px;
+  padding: 4px 10px;
+}
+
+.branch-switcher select {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  max-width: 230px;
+  outline: none;
+}
+
+.branch-badge span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

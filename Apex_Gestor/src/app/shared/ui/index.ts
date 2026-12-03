@@ -11,6 +11,10 @@ export {
   ApexComparisonBarsChartComponent,
   type ApexComparisonBarItem
 } from './charts/apex-comparison-bars-chart.component';
+export {
+  ApexForecastRangeChartComponent,
+  type ApexForecastRangePoint
+} from './charts/apex-forecast-range-chart.component';
 export { ApexDonutChartComponent } from './charts/apex-donut-chart.component';
 export {
   APEX_SERIES_COLORS,
@@ -32,3 +36,4 @@ export { ApexRecordActionsComponent, type ApexExtraAction } from './record-actio
 export { ApexFormSectionComponent } from './form-section/apex-form-section.component';
 export { ApexFormActionsComponent } from './form-actions/apex-form-actions.component';
 export { ApexErrorSummaryComponent } from './error-summary/apex-error-summary.component';
+export { ApexLogoComponent } from './apex-logo/apex-logo.component';

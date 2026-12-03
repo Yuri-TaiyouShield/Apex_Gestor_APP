@@ -10,6 +10,7 @@ restartPolicyMaxRetries = 3
 
 [variables]
 PORT = "8080"
+SPRING_PROFILES_ACTIVE = "prod"
 RAILWAY_DOCKERFILE_PATH = "Apex-Gestordemo/Dockerfile"
 JPA_DDL_AUTO = "validate"
 APEX_SECURITY_REQUIRE_AUTH = "true"

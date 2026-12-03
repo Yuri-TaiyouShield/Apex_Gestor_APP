@@ -3544,7 +3544,10 @@ public class IndicadoresAdministrativosService {
 
     private List<Long> resolverFiliaisEscopo(Long empresaId, Long currentFilialId, Long filialFiltroId, boolean consolidar) {
         if (consolidar) {
-            List<Filial> filiais = filialRepository.findByEmpresaIdEmpresaAndDeletedAtIsNullOrderByIdFilialAsc(empresaId);
+            List<Filial> filiais = filialRepository.findByEmpresaIdEmpresaAndDeletedAtIsNullOrderByIdFilialAsc(empresaId)
+                    .stream()
+                    .filter(f -> f.getStatus() != 0)
+                    .toList();
             if (filiais.isEmpty()) {
                 return List.of(currentFilialId);
             }

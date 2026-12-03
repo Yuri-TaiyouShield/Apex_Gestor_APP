@@ -18,6 +18,7 @@ class LegacyControllerDtoContractTests {
                 EnderecoController.class,
                 ProdutoVendaController.class,
                 VendaPagamentoController.class,
+                FilialController.class,
                 NotaFiscalController.class,
                 DespesaController.class,
                 PlanoContasController.class,
@@ -29,7 +30,8 @@ class LegacyControllerDtoContractTests {
                 IndicadoresAdministrativosController.class,
                 LicenseController.class,
                 GovernancaSegregacaoController.class,
-                OrcamentoEmpresarialController.class);
+                OrcamentoEmpresarialController.class,
+                ForecastPlanejamentoController.class);
         for (Class<?> controller : controllers) {
             for (Method method : controller.getDeclaredMethods()) {
                 if (isEndpoint(method)) {
@@ -54,7 +56,8 @@ class LegacyControllerDtoContractTests {
                 IndicadoresAdministrativosController.class,
                 LicenseController.class,
                 GovernancaSegregacaoController.class,
-                OrcamentoEmpresarialController.class);
+                OrcamentoEmpresarialController.class,
+                ForecastPlanejamentoController.class);
         for (Class<?> controller : financialControllers) {
             for (Method method : controller.getDeclaredMethods()) {
                 if (isEndpoint(method)) {

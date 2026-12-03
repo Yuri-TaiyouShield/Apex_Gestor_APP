@@ -33,7 +33,9 @@
       <ion-content>
         <div class="sidebar-shell" [class.is-collapsed]="sidebar.isCollapsed()">
           <section class="brand-panel" [class.is-collapsed]="sidebar.isCollapsed()">
-            <div class="brand-mark" aria-hidden="true">A</div>
+            <div class="brand-mark" aria-hidden="true">
+              <app-apex-logo />
+            </div>
             <div class="brand-copy" [class.apex-sr-only]="sidebar.isCollapsed()">
               <strong>{{ title() }}</strong>
               <span>{{ platformLabel() }} | {{ session.roleLabel() }}</span>
@@ -144,6 +146,30 @@
             </span>
           </ion-title>
           <ion-buttons slot="end" class="header-actions">
+            @if (filiais().length > 1) {
+              <label class="branch-switcher" title="Filial e CNPJ ativos nesta operação">
+                <ion-icon name="business-outline" aria-hidden="true"></ion-icon>
+                <select
+                  aria-label="Selecionar filial ativa"
+                  [value]="session.activeFilialId() ?? ''"
+                  [disabled]="switchingFilial()"
+                  (change)="onBranchSelected($event)"
+                >
+                  @for (f of filiais(); track f.idFilial) {
+                    <option [value]="f.idFilial">
+                      {{ f.nome }}{{ f.cnpj ? ' · ' + formatCnpj(f.cnpj) : '' }}
+                    </option>
+                  }
+                </select>
+              </label>
+            } @else {
+              @if (activeFilialLabel(); as branchLabel) {
+                <span class="branch-badge" [title]="branchLabel">
+                  <ion-icon name="business-outline" aria-hidden="true"></ion-icon>
+                  <span>{{ branchLabel }}</span>
+                </span>
+              }
+            }
             <span class="privacy-badge" title="Controles automáticos de privacidade, auditoria e mascaramento ativos">
               <ion-icon name="shield-checkmark-outline" aria-hidden="true"></ion-icon>
               <span>Privacidade ativa</span>
@@ -175,6 +201,10 @@
           </div>
         }
       </ion-header>
+
+      @if (!isCommerce()) {
+        <app-workspace-tab-bar></app-workspace-tab-bar>
+      }
 
       <ion-router-outlet [animated]="false"></ion-router-outlet>
     </div>

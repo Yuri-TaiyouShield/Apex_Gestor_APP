@@ -12,6 +12,7 @@ describe('ApiConfigService', () => {
   afterEach(() => {
     localStorage.clear();
     delete window.apexDesktop;
+    document.querySelector('meta[name="apex-api-mode"]')?.remove();
   });
 
   function freshService(): ApiConfigService {
@@ -92,5 +93,18 @@ describe('ApiConfigService', () => {
     const service = freshService();
 
     expect(service.baseUrl()).toBe('http://localhost:8080');
+  });
+
+  it('usa mesma origem vazia quando meta apex-api-mode=same-origin estiver presente atrás de proxy Nginx', () => {
+    const meta = document.createElement('meta');
+    meta.name = 'apex-api-mode';
+    meta.content = 'same-origin';
+    document.head.appendChild(meta);
+
+    const service = freshService();
+
+    expect(service.baseUrl()).toBe('');
+    expect(service.apiUrl('/api/produtos')).toBe('/api/produtos');
+    expect(service.healthUrl()).toBe('/actuator/health');
   });
 });

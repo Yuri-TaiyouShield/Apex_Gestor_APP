@@ -111,6 +111,24 @@ public class EstoqueMovimentacaoService {
             BigDecimal custoMedioAnterior,
             BigDecimal custoMedioPosterior,
             BigDecimal valorTotalCusto) {
+        return registrar(produto, tipo, quantidade, saldoAnterior, saldoPosterior, referenciaTipo, referenciaId,
+                motivo, null, custoUnitario, custoMedioAnterior, custoMedioPosterior, valorTotalCusto);
+    }
+
+    public EstoqueMovimentacao registrar(
+            Produto produto,
+            TipoMovimentacaoEstoque tipo,
+            int quantidade,
+            int saldoAnterior,
+            int saldoPosterior,
+            String referenciaTipo,
+            Long referenciaId,
+            String motivo,
+            Long usuarioId,
+            BigDecimal custoUnitario,
+            BigDecimal custoMedioAnterior,
+            BigDecimal custoMedioPosterior,
+            BigDecimal valorTotalCusto) {
         EstoqueMovimentacao movimentacao = new EstoqueMovimentacao();
         movimentacao.setProduto(produto);
         movimentacao.setTipo(tipo);
@@ -120,6 +138,7 @@ public class EstoqueMovimentacaoService {
         movimentacao.setReferenciaTipo(referenciaTipo);
         movimentacao.setReferenciaId(referenciaId);
         movimentacao.setMotivo(motivo);
+        movimentacao.setUsuarioId(usuarioId);
         movimentacao.setEmpresaId(produto.getEmpresaId());
         movimentacao.setFilialId(produto.getFilialId());
         movimentacao.setCustoUnitario(custoUnitario);

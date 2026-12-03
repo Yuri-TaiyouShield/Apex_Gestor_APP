@@ -1,0 +1,75 @@
+# Respeita X-Forwarded-Proto somente quando APEX_TRUST_X_FORWARDED_PROTO=true (proxy TLS externo confiavel).
+map "${APEX_TRUST_X_FORWARDED_PROTO}:${http_x_forwarded_proto}" $apex_forwarded_proto {
+  default $scheme;
+  "true:https" "https";
+  "true:http" "http";
+}
+
+server {
+  listen 8080;
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+
+  server_tokens off;
+
+  # Headers de seguranca HTTP emitidos de forma unica pelo Nginx (HSTS permanece exclusivo do terminador TLS/HTTPS)
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header X-Frame-Options "DENY" always;
+  add_header Referrer-Policy "no-referrer" always;
+  add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+
+  location = /healthz {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+
+  location = /actuator/health {
+    proxy_hide_header Content-Security-Policy;
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header Referrer-Policy;
+    proxy_pass http://${APEX_BACKEND_HOST}:${APEX_BACKEND_PORT};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $apex_forwarded_proto;
+  }
+
+  location /actuator/health/ {
+    proxy_hide_header Content-Security-Policy;
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header Referrer-Policy;
+    proxy_pass http://${APEX_BACKEND_HOST}:${APEX_BACKEND_PORT};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $apex_forwarded_proto;
+  }
+
+  location /actuator/ {
+    return 404;
+  }
+
+  location /api/ {
+    proxy_hide_header Content-Security-Policy;
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header Referrer-Policy;
+    proxy_pass http://${APEX_BACKEND_HOST}:${APEX_BACKEND_PORT};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $apex_forwarded_proto;
+  }
+
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+}

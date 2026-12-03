@@ -16,7 +16,13 @@
     "frontend:build:mobile:staff": "npm --prefix Apex_Gestor run build:mobile:staff:sync",
     "frontend:build:mobile:client": "npm --prefix Apex_Gestor run build:mobile:client:sync",
     "desktop:build": "npm --prefix Apex_Gestor run build:electron:secure:dir",
-    "quality": "node scripts/audit-spring-data-jpa.cjs && npm run backend:test && npm run frontend:lint && npm run frontend:test"
+    "quality": "node scripts/audit-spring-data-jpa.cjs && npm run backend:test && npm run frontend:lint && npm run frontend:test",
+    "infra:up": "node scripts/infra/apex-cli.mjs up",
+    "infra:stop": "node scripts/infra/apex-cli.mjs stop",
+    "infra:status": "node scripts/infra/apex-cli.mjs status",
+    "infra:doctor": "node scripts/infra/apex-cli.mjs doctor",
+    "infra:test": "node scripts/infra/apex-cli.mjs test",
+    "infra:test:mysql": "node scripts/infra/apex-cli.mjs test:mysql"
   },
   "workspaces": [
     "apps/*",

@@ -131,6 +131,12 @@ public class ClienteService {
         if (!cliente.getEmpresaId().equals(empresaAtual) || !cliente.getFilialId().equals(filialAtual)) {
             throw new IllegalArgumentException("Cliente fora do escopo da empresa/filial ativa.");
         }
+        clienteRepository.findByTipoDocumentoAndCpfCnpjAndEmpresaIdAndFilialId(
+                cliente.getTipoDocumento(), cliente.getCpfCnpj(), empresaAtual, filialAtual)
+                .filter(outro -> cliente.getIdCliente() == null || !outro.getIdCliente().equals(cliente.getIdCliente()))
+                .ifPresent(outro -> {
+                    throw new IllegalArgumentException("Ja existe cliente cadastrado com este CPF/CNPJ nesta filial.");
+                });
         return clienteRepository.save(cliente);
     }
 

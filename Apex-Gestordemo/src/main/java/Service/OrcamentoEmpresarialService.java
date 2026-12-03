@@ -63,6 +63,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -97,6 +98,9 @@ public class OrcamentoEmpresarialService {
     private final FinancialAuditTrailService financialAuditTrailService;
     private final AuditTrailService auditTrailService;
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private FilialAccessGuardService filialAccessGuardService;
 
     public OrcamentoEmpresarialService(
             OrcamentoEmpresarialRepository orcamentoRepository,
@@ -179,6 +183,20 @@ public class OrcamentoEmpresarialService {
             StatusVersaoOrcamento statusFiltro,
             Long filialFiltroId,
             Boolean somenteAtivos) {
+        return listar(empresaId, currentFilialId, anoReferencia, periodicidade, statusFiltro, filialFiltroId,
+                somenteAtivos, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrcamentoResumoDTO> listar(
+            Long empresaId,
+            Long currentFilialId,
+            Integer anoReferencia,
+            TipoPeriodicidadeOrcamento periodicidade,
+            StatusVersaoOrcamento statusFiltro,
+            Long filialFiltroId,
+            Boolean somenteAtivos,
+            HttpServletRequest request) {
         List<OrcamentoEmpresarial> candidatos = orcamentoRepository
                 .findByEmpresaIdOrderByAnoReferenciaDescMesInicioDescIdOrcamentoDesc(empresaId);
         Map<Long, String> nomesFiliais = contextoService.mapaNomesFiliais(empresaId, currentFilialId);
@@ -191,6 +209,10 @@ public class OrcamentoEmpresarialService {
             versoesPorOrcamento.computeIfAbsent(v.getOrcamentoId(), ignored -> new ArrayList<>()).add(v);
         }
 
+        boolean podeConsolidar = request == null
+                || filialAccessGuardService == null
+                || filialAccessGuardService.podeConsolidarMultiCnpj(request);
+
         List<OrcamentoResumoDTO> resultado = new ArrayList<>();
         for (OrcamentoEmpresarial orc : candidatos) {
             if (Boolean.TRUE.equals(somenteAtivos) && !orc.isAtivo()) {
@@ -200,6 +222,9 @@ public class OrcamentoEmpresarialService {
                 continue;
             }
             if (periodicidade != null && orc.getPeriodicidade() != periodicidade) {
+                continue;
+            }
+            if (orc.isEscopoMultifilial() && !podeConsolidar) {
                 continue;
             }
             if (!orc.isEscopoMultifilial() && !Objects.equals(orc.getFilialId(), currentFilialId)) {
@@ -334,7 +359,18 @@ public class OrcamentoEmpresarialService {
             Long empresaId,
             Long currentFilialId,
             HttpServletRequest request) {
+        return buscarDetalheInterno(orcamentoId, versaoId, empresaId, currentFilialId, request, false);
+    }
+
+    private OrcamentoDetalheResponseDTO buscarDetalheInterno(
+            Long orcamentoId,
+            Long versaoId,
+            Long empresaId,
+            Long currentFilialId,
+            HttpServletRequest request,
+            boolean permitirDelegacaoFilial) {
         OrcamentoEmpresarial orc = localizarOrcamentoTenant(orcamentoId, empresaId, currentFilialId);
+        validarEscopoMultifilialOrcamento(orc, currentFilialId, request, permitirDelegacaoFilial);
         List<OrcamentoVersao> versoes = versaoRepository
                 .findByOrcamentoIdAndEmpresaIdOrderByNumeroVersaoDesc(orc.getIdOrcamento(), empresaId);
         if (versoes.isEmpty()) {
@@ -424,6 +460,7 @@ public class OrcamentoEmpresarialService {
             Long currentFilialId,
             HttpServletRequest request) {
         OrcamentoEmpresarial orc = localizarOrcamentoTenant(orcamentoId, empresaId, currentFilialId);
+        validarEscopoMultifilialOrcamento(orc, currentFilialId, request, false);
         OrcamentoVersao versao = localizarVersaoTenant(versaoId, orc.getIdOrcamento(), empresaId);
 
         validarVersaoMutavel(versao, body.version());
@@ -471,6 +508,7 @@ public class OrcamentoEmpresarialService {
             Long currentFilialId,
             HttpServletRequest request) {
         OrcamentoEmpresarial orc = localizarOrcamentoTenant(orcamentoId, empresaId, currentFilialId);
+        validarEscopoMultifilialOrcamento(orc, currentFilialId, request, false);
         OrcamentoVersao versao = localizarVersaoTenant(versaoId, orc.getIdOrcamento(), empresaId);
 
         validarVersaoMutavel(versao, body.version());
@@ -528,6 +566,7 @@ public class OrcamentoEmpresarialService {
         exigirPermissaoTransicao(acao, request);
 
         OrcamentoEmpresarial orc = localizarOrcamentoTenant(orcamentoId, empresaId, currentFilialId);
+        validarEscopoMultifilialOrcamento(orc, currentFilialId, request, true);
         OrcamentoVersao versao = localizarVersaoTenant(versaoId, orc.getIdOrcamento(), empresaId);
 
         Long actorId = privacyGuardService.currentUserId(request);
@@ -546,7 +585,8 @@ public class OrcamentoEmpresarialService {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
                             "Idempotency-Key ja utilizada em ciclo anterior desta versao; utilize uma nova chave.");
                 }
-                return buscarDetalhe(orc.getIdOrcamento(), versao.getIdOrcamentoVersao(), empresaId, currentFilialId, request);
+                return buscarDetalheInterno(
+                        orc.getIdOrcamento(), versao.getIdOrcamentoVersao(), empresaId, currentFilialId, request, true);
             }
         }
 
@@ -683,7 +723,8 @@ public class OrcamentoEmpresarialService {
                 request,
                 trimOrNull(body.parecer()) != null ? body.parecer().trim() : "Transicao " + acao.name());
 
-        return buscarDetalhe(orc.getIdOrcamento(), versaoSalva.getIdOrcamentoVersao(), empresaId, currentFilialId, request);
+        return buscarDetalheInterno(
+                orc.getIdOrcamento(), versaoSalva.getIdOrcamentoVersao(), empresaId, currentFilialId, request, true);
     }
 
     @Transactional
@@ -694,6 +735,7 @@ public class OrcamentoEmpresarialService {
             Long currentFilialId,
             HttpServletRequest request) {
         OrcamentoEmpresarial orc = localizarOrcamentoTenant(orcamentoId, empresaId, currentFilialId);
+        validarEscopoMultifilialOrcamento(orc, currentFilialId, request, false);
         if (isPeriodoIntegralmenteEncerrado(empresaId, orc.getFilialId(), orc.getAnoReferencia(), orc.getMesInicio(), orc.getMesFim())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Nao e possivel criar revisao de orcamento para periodo integralmente encerrado.");
@@ -783,7 +825,22 @@ public class OrcamentoEmpresarialService {
             Long centroCustoFiltroId,
             Long empresaId,
             Long currentFilialId) {
+        return consultarComparativo(orcamentoId, versaoId, filialFiltroId, consolidarFiliais, centroCustoFiltroId,
+                empresaId, currentFilialId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public OrcamentoComparativoResponseDTO consultarComparativo(
+            Long orcamentoId,
+            Long versaoId,
+            Long filialFiltroId,
+            Boolean consolidarFiliais,
+            Long centroCustoFiltroId,
+            Long empresaId,
+            Long currentFilialId,
+            HttpServletRequest request) {
         OrcamentoEmpresarial orc = localizarOrcamentoTenant(orcamentoId, empresaId, currentFilialId);
+        validarEscopoMultifilialOrcamento(orc, currentFilialId, request, false);
         List<OrcamentoVersao> versoes = versaoRepository
                 .findByOrcamentoIdAndEmpresaIdOrderByNumeroVersaoDesc(orc.getIdOrcamento(), empresaId);
         OrcamentoVersao versao = versaoId != null
@@ -814,8 +871,23 @@ public class OrcamentoEmpresarialService {
             Long centroCustoFiltroId,
             Long empresaId,
             Long currentFilialId) {
+        return consultarDashboard(orcamentoId, anoReferencia, periodicidade, filialFiltroId, consolidarFiliais,
+                centroCustoFiltroId, empresaId, currentFilialId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public OrcamentoDashboardResponseDTO consultarDashboard(
+            Long orcamentoId,
+            Integer anoReferencia,
+            TipoPeriodicidadeOrcamento periodicidade,
+            Long filialFiltroId,
+            Boolean consolidarFiliais,
+            Long centroCustoFiltroId,
+            Long empresaId,
+            Long currentFilialId,
+            HttpServletRequest request) {
         List<OrcamentoResumoDTO> disponiveis = listar(
-                empresaId, currentFilialId, anoReferencia, periodicidade, null, filialFiltroId, true);
+                empresaId, currentFilialId, anoReferencia, periodicidade, null, filialFiltroId, true, request);
 
         if (disponiveis.isEmpty() && orcamentoId == null) {
             return new OrcamentoDashboardResponseDTO(
@@ -842,12 +914,12 @@ public class OrcamentoEmpresarialService {
                         .orElse(disponiveis.get(0).idOrcamento());
 
         OrcamentoComparativoResponseDTO comp = consultarComparativo(
-                alvoId, null, filialFiltroId, consolidarFiliais, centroCustoFiltroId, empresaId, currentFilialId);
+                alvoId, null, filialFiltroId, consolidarFiliais, centroCustoFiltroId, empresaId, currentFilialId, request);
 
         OrcamentoResumoDTO destaque = disponiveis.stream()
                 .filter(o -> Objects.equals(o.idOrcamento(), alvoId))
                 .findFirst()
-                .orElseGet(() -> listar(empresaId, currentFilialId, null, null, null, null, null).stream()
+                .orElseGet(() -> listar(empresaId, currentFilialId, null, null, null, null, null, request).stream()
                         .filter(o -> Objects.equals(o.idOrcamento(), alvoId))
                         .findFirst()
                         .orElse(null));
@@ -890,7 +962,7 @@ public class OrcamentoEmpresarialService {
             Long currentFilialId,
             HttpServletRequest request) {
         OrcamentoComparativoResponseDTO comp = consultarComparativo(
-                orcamentoId, versaoId, filialFiltroId, consolidarFiliais, centroCustoFiltroId, empresaId, currentFilialId);
+                orcamentoId, versaoId, filialFiltroId, consolidarFiliais, centroCustoFiltroId, empresaId, currentFilialId, request);
 
         StringBuilder sb = new StringBuilder();
         sb.append("Codigo;Conta;Tipo;Natureza;Sintetica;Orcado;Realizado;ComprometidoAberto;ComprometidoTotal;Projetado;DesvioAbsoluto;DesvioPercentual;SaldoOrcamentario;ExecucaoPercentual;Classificacao\n");
@@ -911,7 +983,7 @@ public class OrcamentoEmpresarialService {
             Long currentFilialId,
             HttpServletRequest request) {
         OrcamentoComparativoResponseDTO comp = consultarComparativo(
-                orcamentoId, versaoId, filialFiltroId, consolidarFiliais, centroCustoFiltroId, empresaId, currentFilialId);
+                orcamentoId, versaoId, filialFiltroId, consolidarFiliais, centroCustoFiltroId, empresaId, currentFilialId, request);
         registrarAuditoriaExportacao(comp, "JSON", empresaId, currentFilialId, request);
         return comp;
     }
@@ -1449,6 +1521,25 @@ public class OrcamentoEmpresarialService {
             throw new AccessDeniedException("Orcamento exclusivo de outra filial fora do escopo da filial ativa.");
         }
         return orc;
+    }
+
+    private void validarEscopoMultifilialOrcamento(
+            OrcamentoEmpresarial orc,
+            Long currentFilialId,
+            HttpServletRequest request,
+            boolean permitirDelegacaoFilial) {
+        if (!orc.isEscopoMultifilial() || request == null || filialAccessGuardService == null) {
+            return;
+        }
+        if (filialAccessGuardService.podeConsolidarMultiCnpj(request)) {
+            return;
+        }
+        if (permitirDelegacaoFilial) {
+            filialAccessGuardService.validarAcessoFilial(request, orc.getEmpresaId(), currentFilialId, orc.getFilialId());
+            return;
+        }
+        throw new AccessDeniedException(
+                "Orcamento consolidado multi-filial exige perfil proprietario (DONO/SYSADMIN).");
     }
 
     private OrcamentoVersao localizarVersaoTenant(

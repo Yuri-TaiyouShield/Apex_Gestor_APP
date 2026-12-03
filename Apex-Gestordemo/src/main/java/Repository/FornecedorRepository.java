@@ -11,6 +11,8 @@ public interface FornecedorRepository extends JpaRepository<Fornecedor, Long> {
 
     Optional<Fornecedor> findByCnpj(String cnpj);
 
+    Optional<Fornecedor> findByCnpjAndEmpresaIdAndFilialId(String cnpj, Long empresaId, Long filialId);
+
     List<Fornecedor> findByEmpresaIdAndFilialIdOrderByRazaoSocialAsc(Long empresaId, Long filialId);
 
     Optional<Fornecedor> findByIdFornecedorAndEmpresaIdAndFilialId(Long idFornecedor, Long empresaId, Long filialId);

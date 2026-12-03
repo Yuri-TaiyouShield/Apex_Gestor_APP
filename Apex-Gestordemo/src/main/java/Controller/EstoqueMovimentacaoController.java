@@ -30,6 +30,8 @@ public class EstoqueMovimentacaoController {
     private AuthorizationService authorizationService;
     @Autowired
     private TenantScopeService tenantScopeService;
+    @Autowired
+    private Service.PrivacyGuardService privacyGuardService;
 
     @GetMapping("/produto/{produtoId}")
     public List<EstoqueMovimentacaoResponseDTO> listarPorProduto(@PathVariable Long produtoId,
@@ -58,7 +60,7 @@ public class EstoqueMovimentacaoController {
                     body.getMotivo(),
                     tenantScopeService.empresaId(request),
                     tenantScopeService.filialId(request),
-                    body.getUsuarioId());
+                    privacyGuardService.currentUserId(request));
             return new ResponseEntity<>(toResponse(movimentacao), HttpStatus.CREATED);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());

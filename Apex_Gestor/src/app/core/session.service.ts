@@ -5,11 +5,19 @@ import { ApexRole, Persona } from './models';
 
 const STORAGE_KEY = 'apex.persona';
 const ROLES_STORAGE_KEY = 'apex.roles';
+const EMPRESA_STORAGE_KEY = 'apex.activeEmpresaId';
+const FILIAL_STORAGE_KEY = 'apex.activeFilialId';
+const FILIAL_NOME_KEY = 'apex.activeFilialNome';
+const FILIAL_CNPJ_KEY = 'apex.activeFilialCnpj';
 
 @Injectable({ providedIn: 'root' })
 export class SessionService {
   readonly persona = signal<Persona>(this.readPersona());
   readonly roles = signal<ApexRole[]>(this.readRoles());
+  readonly activeEmpresaId = signal<number | null>(this.readPositiveInt(EMPRESA_STORAGE_KEY));
+  readonly activeFilialId = signal<number | null>(this.readPositiveInt(FILIAL_STORAGE_KEY));
+  readonly activeFilialNome = signal<string | null>(this.readOptionalString(FILIAL_NOME_KEY));
+  readonly activeFilialCnpj = signal<string | null>(this.readOptionalString(FILIAL_CNPJ_KEY));
   readonly accessIssue = signal<string | null>(null);
   readonly roleLabel = computed(() => {
     const primaryRole = this.roles()[0];
@@ -56,11 +64,35 @@ export class SessionService {
     this.roles.set(normalized);
   }
 
+  setTenantBranchContext(ctx: {
+    empresaId?: number | null;
+    filialId?: number | null;
+    filialNome?: string | null;
+    filialCnpj?: string | null;
+  }): void {
+    this.writeStorageNumber(EMPRESA_STORAGE_KEY, ctx.empresaId);
+    this.writeStorageNumber(FILIAL_STORAGE_KEY, ctx.filialId);
+    this.writeStorageString(FILIAL_NOME_KEY, ctx.filialNome);
+    this.writeStorageString(FILIAL_CNPJ_KEY, ctx.filialCnpj);
+    this.activeEmpresaId.set(ctx.empresaId ?? null);
+    this.activeFilialId.set(ctx.filialId ?? null);
+    this.activeFilialNome.set(ctx.filialNome ?? null);
+    this.activeFilialCnpj.set(ctx.filialCnpj ?? null);
+  }
+
   clearAuthContext(): void {
     localStorage.removeItem(ROLES_STORAGE_KEY);
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(EMPRESA_STORAGE_KEY);
+    localStorage.removeItem(FILIAL_STORAGE_KEY);
+    localStorage.removeItem(FILIAL_NOME_KEY);
+    localStorage.removeItem(FILIAL_CNPJ_KEY);
     this.roles.set([]);
     this.persona.set(DEFAULT_PERSONA);
+    this.activeEmpresaId.set(null);
+    this.activeFilialId.set(null);
+    this.activeFilialNome.set(null);
+    this.activeFilialCnpj.set(null);
     this.accessIssue.set(null);
   }
 
@@ -99,6 +131,33 @@ export class SessionService {
       return roles.map((role) => this.normalizeRole(role));
     } catch {
       return [];
+    }
+  }
+
+  private readPositiveInt(key: string): number | null {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? Number(raw) : NaN;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }
+
+  private readOptionalString(key: string): string | null {
+    const raw = localStorage.getItem(key);
+    return raw && raw.trim() ? raw : null;
+  }
+
+  private writeStorageNumber(key: string, value?: number | null): void {
+    if (value !== undefined && value !== null && Number.isFinite(value) && value > 0) {
+      localStorage.setItem(key, String(value));
+    } else {
+      localStorage.removeItem(key);
+    }
+  }
+
+  private writeStorageString(key: string, value?: string | null): void {
+    if (value && value.trim()) {
+      localStorage.setItem(key, value.trim());
+    } else {
+      localStorage.removeItem(key);
     }
   }
 }

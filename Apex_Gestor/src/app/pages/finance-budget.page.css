@@ -1,5 +1,6 @@
 .budget-shell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding: 20px;
   max-width: 1480px;
@@ -64,7 +65,7 @@
 .field select,
 .field textarea,
 .table-input {
-  background: var(--apex-bg-subtle, var(--apex-bg-surface));
+  background: var(--apex-bg-surface-subtle);
   border: 1px solid var(--apex-border-default);
   border-radius: var(--apex-radius-md, 8px);
   color: var(--apex-text-primary);
@@ -120,9 +121,9 @@
 }
 
 .tab-btn.active {
-  background: var(--apex-brand-primary, #1d4ed8);
-  border-color: var(--apex-brand-primary, #1d4ed8);
-  color: #ffffff;
+  background: var(--apex-fill-primary);
+  border-color: var(--apex-fill-primary);
+  color: var(--apex-fill-primary-contrast);
 }
 
 .kpi-grid {
@@ -137,12 +138,22 @@
   gap: 16px;
 }
 
+.dashboard-split > * {
+  min-width: 0;
+}
+
 .dimensions-grid,
 .split-list-create,
 .gov-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 16px;
+}
+
+.dimensions-grid > *,
+.split-list-create > *,
+.gov-grid > * {
+  min-width: 0;
 }
 
 .desvios-stack {
@@ -162,7 +173,7 @@
   gap: 10px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: var(--apex-bg-subtle, rgba(148, 163, 184, 0.08));
+  background: var(--apex-bg-surface-subtle);
   margin-bottom: 6px;
 }
 
@@ -181,18 +192,18 @@
 }
 
 .pill--danger {
-  background: rgba(220, 38, 38, 0.14);
-  color: #dc2626;
+  background: var(--apex-status-danger-bg);
+  color: var(--apex-status-danger);
 }
 
 .pill--success {
-  background: rgba(5, 150, 105, 0.14);
-  color: #059669;
+  background: var(--apex-status-success-bg);
+  color: var(--apex-status-success);
 }
 
 .pill--info {
-  background: rgba(29, 78, 216, 0.12);
-  color: var(--apex-brand-primary, #1d4ed8);
+  background: var(--apex-status-info-bg);
+  color: var(--apex-status-info);
 }
 
 .table-scroll {
@@ -203,6 +214,7 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 0.87rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .data-table th,
@@ -210,6 +222,12 @@
   text-align: left;
   padding: 10px 8px;
   border-bottom: 1px solid var(--apex-border-subtle);
+}
+
+.data-table th.num,
+.data-table td.num {
+  text-align: right;
+  white-space: nowrap;
 }
 
 .data-table th {
@@ -270,8 +288,8 @@
 .hash-box {
   padding: 10px 12px;
   border-radius: 8px;
-  background: rgba(15, 118, 110, 0.08);
-  border: 1px solid rgba(15, 118, 110, 0.25);
+  background: var(--apex-bg-surface-subtle);
+  border: 1px solid var(--apex-border-default);
   font-size: 0.82rem;
   word-break: break-all;
 }
@@ -300,18 +318,18 @@
 }
 
 .btn--primary {
-  background: var(--apex-brand-primary, #1d4ed8);
-  color: #ffffff;
+  background: var(--apex-fill-primary);
+  color: var(--apex-fill-primary-contrast);
 }
 
 .btn--success {
-  background: #059669;
-  color: #ffffff;
+  background: var(--apex-fill-success);
+  color: var(--apex-fill-success-contrast);
 }
 
 .btn--danger {
-  background: #dc2626;
-  color: #ffffff;
+  background: var(--apex-fill-danger);
+  color: var(--apex-fill-danger-contrast);
 }
 
 .btn--outline {
@@ -336,24 +354,28 @@
 }
 
 .alert--success {
-  background: rgba(5, 150, 105, 0.14);
-  border: 1px solid rgba(5, 150, 105, 0.35);
+  background: var(--apex-status-success-bg);
+  border: 1px solid var(--apex-status-success-border);
+  color: var(--apex-status-success);
 }
 
 .alert--error {
-  background: rgba(220, 38, 38, 0.14);
-  border: 1px solid rgba(220, 38, 38, 0.35);
+  background: var(--apex-status-danger-bg);
+  border: 1px solid var(--apex-status-danger-border);
+  color: var(--apex-status-danger);
 }
 
 .alert--warning {
-  background: rgba(217, 119, 6, 0.14);
-  border: 1px solid rgba(217, 119, 6, 0.35);
+  background: var(--apex-status-warning-bg);
+  border: 1px solid var(--apex-status-warning-border);
+  color: var(--apex-status-warning);
   margin-bottom: 12px;
 }
 
 .alert--info {
-  background: rgba(29, 78, 216, 0.1);
-  border: 1px solid rgba(29, 78, 216, 0.3);
+  background: var(--apex-status-info-bg);
+  border: 1px solid var(--apex-status-info-border);
+  color: var(--apex-status-info);
   margin-bottom: 12px;
 }
 
@@ -363,6 +385,8 @@
   color: inherit;
   cursor: pointer;
   font-size: 1.2rem;
+  min-width: 28px;
+  min-height: 28px;
 }
 
 @media (max-width: 960px) {

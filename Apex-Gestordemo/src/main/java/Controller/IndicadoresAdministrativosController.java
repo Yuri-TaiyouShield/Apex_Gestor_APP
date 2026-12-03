@@ -40,6 +40,8 @@ public class IndicadoresAdministrativosController {
 
     @Autowired(required = false)
     private TenantFeatureGuardService tenantFeatureGuardService;
+    @Autowired(required = false)
+    private Service.FilialAccessGuardService filialAccessGuardService;
 
     public IndicadoresAdministrativosController(
             IndicadoresAdministrativosService indicadoresService,
@@ -59,14 +61,19 @@ public class IndicadoresAdministrativosController {
             @RequestParam(required = false) Boolean consolidarFiliais,
             HttpServletRequest request) {
         requireReadPermission(request);
+        Long empresaId = tenantScopeService.empresaId(request);
+        Long currentFilialId = tenantScopeService.filialId(request);
+        if (filialAccessGuardService != null) {
+            filialAccessGuardService.resolverFiliaisEscopo(request, filialId, consolidarFiliais, empresaId, currentFilialId);
+        }
         return ResponseEntity.ok(indicadoresService.consultarPainelConsolidado(
                 competencia,
                 dataInicio,
                 dataFim,
                 filialId,
                 consolidarFiliais,
-                tenantScopeService.empresaId(request),
-                tenantScopeService.filialId(request)));
+                empresaId,
+                currentFilialId));
     }
 
     @GetMapping("/parametros")

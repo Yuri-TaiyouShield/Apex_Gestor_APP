@@ -74,7 +74,7 @@ public class DreGerencialService {
     private static final int MAX_DIAS_PERIODO = 731;
     private static final int MAX_MESES_EVOLUCAO = 24;
 
-    private record DefinicaoLinhaDre(
+    public record DefinicaoLinhaDre(
             int numero,
             String codigo,
             String titulo,
@@ -82,6 +82,10 @@ public class DreGerencialService {
             String sinal,
             List<GrupoDreGerencial> grupos,
             String explicacao) {
+    }
+
+    public List<DefinicaoLinhaDre> getEstrutura17Linhas() {
+        return ESTRUTURA_17_LINHAS;
     }
 
     private static final List<DefinicaoLinhaDre> ESTRUTURA_17_LINHAS = List.of(
@@ -299,7 +303,7 @@ public class DreGerencialService {
                 janela.rotulo(),
                 janela.inicio(),
                 janela.fim(),
-                defLinha == null ? numeroLinha : defLinha.numero(),
+                defLinha == null ? numeroLinha : Integer.valueOf(defLinha.numero()),
                 defLinha == null ? codigoLinha : defLinha.codigo(),
                 defLinha == null ? null : defLinha.titulo(),
                 planoContaId,

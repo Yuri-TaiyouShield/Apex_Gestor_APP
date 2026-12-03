@@ -9,7 +9,7 @@ import java.util.Set;
 
 @Entity
 @Table(name = "Cliente", uniqueConstraints = {
-    @UniqueConstraint(columnNames = {"tipo_documento", "cpf_cnpj"})})
+    @UniqueConstraint(name = "uk_cliente_tenant_doc", columnNames = {"empresa_id", "filial_id", "tipo_documento", "cpf_cnpj"})})
 @Data
 public class Cliente {
 

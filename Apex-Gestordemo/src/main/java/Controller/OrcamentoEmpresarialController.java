@@ -50,6 +50,9 @@ public class OrcamentoEmpresarialController {
     private final TenantScopeService tenantScopeService;
     private final ObjectMapper objectMapper;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private Service.FilialAccessGuardService filialAccessGuardService;
+
     public OrcamentoEmpresarialController(
             OrcamentoEmpresarialService orcamentoService,
             TenantFeatureGuardService tenantFeatureGuardService,
@@ -84,14 +87,18 @@ public class OrcamentoEmpresarialController {
             @RequestParam(required = false) Boolean somenteAtivos,
             HttpServletRequest request) {
         requireBudgetRead(request, "listar orcamentos empresariais");
+        Long empresaId = tenantScopeService.empresaId(request);
+        Long filialId = tenantScopeService.filialId(request);
+        validarEscopoFilial(request, filialFiltroId, false, empresaId, filialId);
         return ResponseEntity.ok(orcamentoService.listar(
-                tenantScopeService.empresaId(request),
-                tenantScopeService.filialId(request),
+                empresaId,
+                filialId,
                 anoReferencia,
                 periodicidade,
                 status,
                 filialFiltroId,
-                somenteAtivos));
+                somenteAtivos,
+                request));
     }
 
     @GetMapping("/dashboard")
@@ -104,6 +111,9 @@ public class OrcamentoEmpresarialController {
             @RequestParam(required = false) Long centroCustoFiltroId,
             HttpServletRequest request) {
         requireBudgetRead(request, "consultar dashboard executivo de orcamento");
+        Long empresaId = tenantScopeService.empresaId(request);
+        Long filialId = tenantScopeService.filialId(request);
+        validarEscopoFilial(request, filialFiltroId, consolidarFiliais, empresaId, filialId);
         return ResponseEntity.ok(orcamentoService.consultarDashboard(
                 orcamentoId,
                 anoReferencia,
@@ -111,8 +121,9 @@ public class OrcamentoEmpresarialController {
                 filialFiltroId,
                 consolidarFiliais,
                 centroCustoFiltroId,
-                tenantScopeService.empresaId(request),
-                tenantScopeService.filialId(request)));
+                empresaId,
+                filialId,
+                request));
     }
 
     @PostMapping
@@ -121,11 +132,14 @@ public class OrcamentoEmpresarialController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             HttpServletRequest request) {
         requireBudgetManage(request, "criar orcamento empresarial");
+        Long empresaId = tenantScopeService.empresaId(request);
+        Long filialId = tenantScopeService.filialId(request);
+        validarEscopoFilial(request, null, body.escopoMultifilial(), empresaId, filialId);
         return ResponseEntity.status(HttpStatus.CREATED).body(orcamentoService.criarOrcamento(
                 body,
                 idempotencyKey,
-                tenantScopeService.empresaId(request),
-                tenantScopeService.filialId(request),
+                empresaId,
+                filialId,
                 request));
     }
 
@@ -219,14 +233,18 @@ public class OrcamentoEmpresarialController {
             @RequestParam(required = false) Long centroCustoFiltroId,
             HttpServletRequest request) {
         requireBudgetRead(request, "consultar comparativo orcado x realizado");
+        Long empresaId = tenantScopeService.empresaId(request);
+        Long filialId = tenantScopeService.filialId(request);
+        validarEscopoFilial(request, filialFiltroId, consolidarFiliais, empresaId, filialId);
         return ResponseEntity.ok(orcamentoService.consultarComparativo(
                 id,
                 versaoId,
                 filialFiltroId,
                 consolidarFiliais,
                 centroCustoFiltroId,
-                tenantScopeService.empresaId(request),
-                tenantScopeService.filialId(request)));
+                empresaId,
+                filialId,
+                request));
     }
 
     @GetMapping("/{id}/exportar")
@@ -244,6 +262,7 @@ public class OrcamentoEmpresarialController {
 
         Long empresaId = tenantScopeService.empresaId(request);
         Long filialId = tenantScopeService.filialId(request);
+        validarEscopoFilial(request, filialFiltroId, consolidarFiliais, empresaId, filialId);
         String fmt = formato == null ? "CSV" : formato.trim().toUpperCase(Locale.ROOT);
         if (!"CSV".equals(fmt) && !"JSON".equals(fmt)) {
             throw new IllegalArgumentException("Formato de exportacao invalido (" + fmt + "). Utilize CSV ou JSON.");
@@ -288,5 +307,12 @@ public class OrcamentoEmpresarialController {
     private void requireBudgetManage(HttpServletRequest request, String action) {
         requireBudgetFeatures(request, action);
         authorizationService.require(request, ApexPermission.BUDGET_MANAGE, "Orcamento", action);
+    }
+
+    private void validarEscopoFilial(HttpServletRequest request, Long filialFiltroId, Boolean consolidarFiliais,
+            Long empresaId, Long currentFilialId) {
+        if (filialAccessGuardService != null) {
+            filialAccessGuardService.resolverFiliaisEscopo(request, filialFiltroId, consolidarFiliais, empresaId, currentFilialId);
+        }
     }
 }

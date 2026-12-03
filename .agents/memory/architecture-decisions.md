@@ -1,0 +1,29 @@
+# MEMÓRIA PERSISTENTE — DECISÕES ARQUITETURAIS (ADRs)
+
+**Origem:** Histórico de Engenharia e Governança do Ecossistema  
+**Data de Atualização:** 2026-11-26  
+**Confiabilidade:** ALTA (Evidenciada em código e infraestrutura)
+
+## ADR-001: Arquitetura Monorepo Multi-Superfície (v4.0.0)
+- **Decisão:** Consolidar governança na raiz `F:\Apex_Gestor_APP` com scripts unificados (`npm run quality`), mantendo backend (`Apex-Gestordemo`) e cliente multi-plataforma (`Apex_Gestor`) sincronizados sob Husky e `lint-staged`.
+- **Justificativa:** Garante que nenhuma alteração em Java, TypeScript ou SQL viole linters ou auditoria JPA antes do commit.
+
+## ADR-002: Segregação de Funções (SoD) e RBAC Granular
+- **Decisão:** Centralizar permissões em `ApexPermission.java` e recursos licenciáveis em `ApexFeature.java`, exigindo separação estrita entre Vendedor e Operador de Caixa (`SegregationOfDutiesViolationException`).
+- **Justificativa:** Previne fraudes operacionais em lojas físicas e permite comercialização modular por plano.
+
+## ADR-003: Memória Persistente Local em `.agents/memory/` vs. Claude-Mem CLI
+- **Decisão:** Adotar estrutura determinística `.agents/memory/` nativa para o Google Antigravity IDE em vez de executar `npx claude-mem install --ide antigravity`.
+- **Justificativa:** A inspeção estática do pacote `claude-mem@16.0.3` comprovou que o flag `--ide antigravity` mapeia para `antigravity-cli` (`agy`), exigindo runtime `bun` e os arquivos locais do plugin Claude Code (`~/.claude/plugins/marketplaces/thedotmack/.../worker-service.cjs`). O sistema `.agents/memory/` funciona nativamente no Antigravity IDE sem risco de bloquear `hooks.json`.
+
+## ADR-004: Otimização de Contexto em Dupla Camada (Headroom MCP + RTK Token Pruner)
+- **Decisão:** Combinar o **Headroom MCP Server** (`headroom-ai==0.45.0` em virtualenv Python 3.14 isolado) para compressão reversível (CCR) de JSON/logs com o **CLI Token Pruner** (`F:\ai-agent-engineering\scripts\token-pruner.mjs`) para filtragem de saídas de terminal.
+- **Justificativa:** Redução comprovada de 49,15% a 85,29% em payloads estruturados e 66,55% em logs reais de testes frontend, com 100% de recuperação lossless via hash CCR.
+
+## ADR-005: Isolamento Multi-Filial por CNPJ e Controle Hierárquico de Caixa (`V21`)
+- **Decisão:** Cada `Filial` passa a carregar CNPJ/identidade fiscal própria (`uk_filial_empresa_cnpj`) e controle de acesso explícito em `usuario_filial`, com troca autenticada de contexto via `POST /api/auth/trocar-filial`, persistência de `filial_id` em `refresh_token` para preservar a filial ativa no refresh, e bloqueio de consolidação multi-CNPJ nos 5 módulos financeiros (incluindo criação/simulação/detalhe de Orçamento e Forecast multi-filial) para perfis não autorizados. O caixa passa a operar em 3 níveis (`CaixaOperacaoFilial`, `CaixaTerminal`, `CaixaSessao`), restringindo abertura/fechamento a `GERENTE`/`DONO`/`SYSADMIN`, exigindo conferência manual confirmada no fechamento, mantendo gaveta física separada de PIX/Cartão e proibindo auto-fechamento em logout ou inatividade.
+- **Justificativa:** Garante isolamento fiscal e operacional entre filiais e elimina quebras silenciosas de caixa por perda de sessão.
+
+## ADR-006: Importação Manual de NF-e XML com Conferência Prévia e Vínculo De-Para (`V22`)
+- **Decisão:** Implementar fluxo em duas etapas (`pre-analisar` somente leitura + `efetivar` transacional único com `Idempotency-Key`), parser DOM protegido contra XXE, tabela `produto_fornecedor` para De-Para com fator de conversão e sinalização explícita `sefazVerificada = false` sem dependência de certificado digital A1 ou WebService SEFAZ.
+- **Justificativa:** Preserva segurança XML, atomicidade estoque/custo/fornecedor/títulos a pagar e previsibilidade para evolução fiscal futura.

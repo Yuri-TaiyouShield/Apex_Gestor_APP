@@ -19,6 +19,8 @@ public interface ContaReceberRepository
     Optional<ContaReceber> findFirstByVendaIdAndEmpresaIdAndFilialIdOrderByIdContaReceberAsc(
             Long vendaId, Long empresaId, Long filialId);
 
+    boolean existsByVendaIdAndEmpresaIdAndFilialId(Long vendaId, Long empresaId, Long filialId);
+
     List<ContaReceber> findAllByVendaIdAndEmpresaIdAndFilialIdOrderByNumeroParcelaAscIdContaReceberAsc(
             Long vendaId, Long empresaId, Long filialId);
 

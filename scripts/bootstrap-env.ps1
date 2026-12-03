@@ -187,14 +187,26 @@ function Find-JdkHome {
         "$env:ProgramFiles\Java",
         "$env:ProgramFiles\Microsoft",
         "$env:ProgramFiles\BellSoft",
-        "$env:ProgramFiles\Zulu",
-        "C:\DevTools",
-        "F:\DevTools",
-        "F:\DevTools\temurin25-portable\unpacked\jdk-25.0.4.1+1"
+        "$env:ProgramFiles\Zulu"
     )) {
         if (Test-Path -LiteralPath $root) {
             $candidates.Add($root)
             Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -match 'jdk|java|temurin|zulu|liberica' } |
+                ForEach-Object { $candidates.Add($_.FullName) }
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($env:APEX_DEVTOOLS_ROOT) -and (Test-Path -LiteralPath $env:APEX_DEVTOOLS_ROOT)) {
+        Get-ChildItem -LiteralPath $env:APEX_DEVTOOLS_ROOT -Directory -Recurse -Depth 3 -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match 'jdk|java|temurin|zulu|liberica' } |
+            ForEach-Object { $candidates.Add($_.FullName) }
+    }
+
+    foreach ($drive in [System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady }) {
+        $devToolsDir = Join-Path $drive.RootDirectory.FullName "DevTools"
+        if (Test-Path -LiteralPath $devToolsDir) {
+            Get-ChildItem -LiteralPath $devToolsDir -Directory -Recurse -Depth 3 -ErrorAction SilentlyContinue |
                 Where-Object { $_.Name -match 'jdk|java|temurin|zulu|liberica' } |
                 ForEach-Object { $candidates.Add($_.FullName) }
         }
@@ -215,10 +227,13 @@ function Find-JdkHome {
 
 function Find-NodeHome {
     $candidates = New-Object System.Collections.Generic.List[string]
-    foreach ($value in @($env:NODE_HOME, [Environment]::GetEnvironmentVariable("NODE_HOME", "User"), [Environment]::GetEnvironmentVariable("NODE_HOME", "Machine"), "F:\nodejs", "C:\nodejs", "$env:ProgramFiles\nodejs", "${env:ProgramFiles(x86)}\nodejs")) {
+    foreach ($value in @($env:NODE_HOME, [Environment]::GetEnvironmentVariable("NODE_HOME", "User"), [Environment]::GetEnvironmentVariable("NODE_HOME", "Machine"), "$env:ProgramFiles\nodejs", "${env:ProgramFiles(x86)}\nodejs")) {
         if (-not [string]::IsNullOrWhiteSpace($value)) {
             $candidates.Add($value)
         }
+    }
+    foreach ($drive in [System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady }) {
+        $candidates.Add((Join-Path $drive.RootDirectory.FullName "nodejs"))
     }
 
     $nodeCommand = Resolve-CommandInfo @("node.exe", "node")
@@ -257,7 +272,7 @@ function Find-DockerHome {
 
 function Find-MavenHome {
     $candidates = New-Object System.Collections.Generic.List[string]
-    foreach ($value in @($env:MAVEN_HOME, [Environment]::GetEnvironmentVariable("MAVEN_HOME", "User"), [Environment]::GetEnvironmentVariable("MAVEN_HOME", "Machine"), "F:\DevTools\maven\apache-maven-3.9.16", "C:\DevTools\maven\apache-maven-3.9.16")) {
+    foreach ($value in @($env:MAVEN_HOME, [Environment]::GetEnvironmentVariable("MAVEN_HOME", "User"), [Environment]::GetEnvironmentVariable("MAVEN_HOME", "Machine"))) {
         if (-not [string]::IsNullOrWhiteSpace($value)) {
             $candidates.Add($value)
         }
@@ -268,7 +283,15 @@ function Find-MavenHome {
         $candidates.Add((Split-Path -Parent (Split-Path -Parent $mvnCommand.Source)))
     }
 
-    foreach ($root in @("$env:ProgramFiles\Apache", "C:\tools", "C:\ProgramData\chocolatey\lib\maven", "C:\DevTools\maven", "F:\DevTools\maven")) {
+    $mavenRoots = New-Object System.Collections.Generic.List[string]
+    foreach ($baseRoot in @("$env:ProgramFiles\Apache", "$env:ProgramData\chocolatey\lib\maven")) {
+        $mavenRoots.Add($baseRoot)
+    }
+    foreach ($drive in [System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady }) {
+        $mavenRoots.Add((Join-Path $drive.RootDirectory.FullName "DevTools\maven"))
+    }
+
+    foreach ($root in ($mavenRoots | Select-Object -Unique)) {
         if (Test-Path -LiteralPath $root) {
             $candidates.Add($root)
             Get-ChildItem -LiteralPath $root -Directory -Recurse -Depth 2 -ErrorAction SilentlyContinue |
@@ -445,11 +468,11 @@ if ($null -ne $mavenHome) {
     }
 }
 
-Ensure-NpmGlobalTool "@angular/cli@19" @("ng.cmd", "ng") "Angular CLI"
-Ensure-NpmGlobalTool "@ionic/cli" @("ionic.cmd", "ionic") "Ionic CLI"
-Ensure-NpmGlobalTool "electron" @("electron.cmd", "electron") "Electron CLI"
-Ensure-NpmGlobalTool "electron-builder" @("electron-builder.cmd", "electron-builder") "Electron Builder"
-Ensure-NpmGlobalTool "@electron-forge/cli" @("electron-forge.cmd", "electron-forge") "Electron Forge"
+Ensure-NpmGlobalTool "@angular/cli@19.2.26" @("ng.cmd", "ng") "Angular CLI"
+Ensure-NpmGlobalTool "@ionic/cli@7.2.1" @("ionic.cmd", "ionic") "Ionic CLI"
+Ensure-NpmGlobalTool "electron@42.0.1" @("electron.cmd", "electron") "Electron CLI"
+Ensure-NpmGlobalTool "electron-builder@26.8.1" @("electron-builder.cmd", "electron-builder") "Electron Builder"
+Ensure-NpmGlobalTool "@electron-forge/cli@8.0.1" @("electron-forge.cmd", "electron-forge") "Electron Forge"
 
 Write-Step "Resumo de alteracoes"
 $Script:Changes | ForEach-Object { Write-Host " - $_" }

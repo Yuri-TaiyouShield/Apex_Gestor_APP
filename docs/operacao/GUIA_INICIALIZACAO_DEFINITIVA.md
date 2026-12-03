@@ -1,9 +1,7 @@
 # Guia Definitivo de Inicialização e Operação Local — Apex Gestor
 
-**Branch de Trabalho:** `codex/consolida-v1-operacional`  
-**Ambiente:** Windows 11 (Nativo / DevTools Portáteis)  
-**Data:** 16 de Novembro de 2026  
-**Status do Ambiente:** ✅ Totalmente Operacional e Estabilizado
+**Ambiente:** Windows 11 (PowerShell 5.1 / Node.js ESM / Java 25 / Docker Desktop)  
+**Data:** 25 de Novembro de 2026  
 
 ---
 
@@ -11,141 +9,110 @@
 
 | Componente | Tecnologia | Configuração Local | Porta |
 |---|---|---|---|
-| **Linguagem / Runtime** | Java OpenJDK (Temurin) | `F:\DevTools\temurin25-portable\unpacked\jdk-25.0.4.1+1` | N/A |
-| **Node.js** | Node.js v24.16.0 / npm | `F:\nodejs` | N/A |
-| **Build Tool Backend** | Maven 3.9.16 / Maven Wrapper | `F:\DevTools\maven\apache-maven-3.9.16` / `.\mvnw.cmd` | N/A |
-| **Banco de Dados** | MySQL Server 8.4 (Serviço Windows) | `MySQL84` (`127.0.0.1:3306`), Database `apex_db` | **3306** |
-| **Backend API** | Spring Boot 4.0.0 (Java 25) | `Apex-Gestordemo` (Spring Security, JWT, JPA, Flyway V2..V12) | **8080** |
-| **Frontend Web** | Angular 19 (Tailwind + Angular Material) | `Apex_Gestor` (SPA / Multiplataforma) | **4200** |
-| **Mensageria** | Transacional via Outbox Pattern | Armazenamento transacional em MySQL (`financial_document_delivery_outbox`) | N/A |
+| **Linguagem / Runtime** | Java OpenJDK (Temurin) | `JAVA_HOME` detectado via `bootstrap-env.ps1` | N/A |
+| **Node.js** | Node.js v24 / npm | `NODE_HOME` | N/A |
+| **Build Tool Backend** | Maven 3.9 / Maven Wrapper | `MAVEN_HOME` ou `.\mvnw.cmd` | N/A |
+| **Banco de Dados** | MySQL Server 8.4 (`MySQL84` ou container `apex-db`) | Schema `apex_db` | `3306` (nativo) / `2705` (container) |
+| **Backend API** | Spring Boot 4.0.0 (Java 25) | `Apex-Gestordemo` (Spring Security, JWT, JPA, Flyway `V2..V20`) | `8080` (`18080` em `test`) |
+| **Frontend Web** | Angular 19 + Ionic 8 | `Apex_Gestor` (`web-client` padrão; `web-staff` com `--profile full`; `same-origin` `/api/` via Nginx `nginxinc/nginx-unprivileged`) | `4201` (`web-client`), `4200` (`web-staff`) / `14200`, `14201` em `test` |
+| **CLI Unificada** | `ApexInfrastructureManager` | `.\apex.ps1` (Windows) / `./apex.sh` (Linux/macOS) + `compose.yaml` | N/A |
+| **Mensageria** | Transactional Outbox Pattern | Armazenamento transacional em MySQL (`financial_document_outbox`) | N/A |
 
 ---
 
 ## 2. Pré-requisitos e Inicialização do Ambiente (Bootstrap)
 
-O script `scripts/bootstrap-env.ps1` é **idempotente** e configura o PATH e variáveis de ambiente no escopo do **Usuário** (sem necessidade de privilégios de Administrador).
+O script `scripts/bootstrap-env.ps1` é **idempotente** e configura `PATH`, `JAVA_HOME`, `NODE_HOME`, `NPM_CONFIG_PREFIX`, `DOCKER_HOME` e `MAVEN_HOME` no escopo do **Usuário**.
 
-### Execução do Bootstrap:
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\bootstrap-env.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap-env.ps1 -CheckOnly -SkipNpmGlobalInstall
 ```
-
-O script detecta automaticamente:
-- `JAVA_HOME` → `F:\DevTools\temurin25-portable\unpacked\jdk-25.0.4.1+1`
-- `NODE_HOME` → `F:\nodejs`
-- `M2_HOME` → `F:\DevTools\maven\apache-maven-3.9.16`
-- Registra os diretórios no PATH do usuário preservando todas as entradas anteriores.
 
 ---
 
-## 3. Banco de Dados MySQL
-
-### Serviço Windows:
-- **Nome do Serviço:** `MySQL84`
-- **Conta de Execução:** `LocalSystem`
-- **Inicialização:** Automática (`Auto`)
-- **Arquivo de Configuração:** `C:\ProgramData\MySQL\MySQL Server 8.4\my.ini`
-- **DataDir:** `C:\ProgramData\MySQL\MySQL Server 8.4\Data`
-
-### Verificação do Serviço:
-```powershell
-Get-Service MySQL84
-```
-
-### Configurações de Conexão:
-- **Host / Porta:** `127.0.0.1:3306`
-- **Base de Dados:** `apex_db`
-- **Usuário:** `root`
-- **Senha:** `apex_dev_2026`
+## 3. Banco de Dados MySQL e Rotinas de Backup/Restore
 
 ### Migrações Flyway:
-O sistema utiliza seleção dinâmica de diretório de migrações (`FlywayRuntimeConfig.java`):
-- MySQL: `classpath:db/migration-mysql` (compatível com DDL específico do MySQL)
+O sistema seleciona o diretório de migrações automaticamente em `FlywayRuntimeConfig.java`:
+- MySQL: `classpath:db/migration-mysql`
 - H2 / Testes: `classpath:db/migration`
-- Migrações aplicadas: `V2` até `V12` (Tabelas operacionais, fiscais, auditoria Envers e governança LGPD).
+- Migrações aplicadas: cadeia versionada incremental (`V2` até `V20`).
+
+### Configurações de Conexão (via `.env` não versionado):
+- **Host / Porta nativa:** `127.0.0.1:3306` (`MySQL84`) ou container Docker (`HOST_DB_PORT=2705`)
+- **Base de Dados:** `apex_db`
+- **Usuário da Aplicação:** `apex_app` (`DB_USERNAME`)
+- **Senha e JWT Secret:** definidos exclusivamente em `.env` ou variáveis de processo (nunca versionar segredos reais).
 
 ### Rotinas de Backup e Restauração:
-- Backup completo:
+- Backup completo (via CLI no Windows ou script direto; gera `.sql` e `.sql.sha256` preservando backups anteriores):
   ```powershell
-  powershell -ExecutionPolicy Bypass -File scripts\backup-mysql.ps1
+  .\apex.ps1 db:backup --env dev
+  # ou diretamente:
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\backup-mysql.ps1 -OutputDirectory .\backups
   ```
-- Restauração:
+- Restauração segura em banco isolado/descartável (valida `.sha256`, bloqueia `prod` e realiza streaming binário em PS 5.1):
   ```powershell
-  powershell -ExecutionPolicy Bypass -File scripts\restore-mysql.ps1 -BackupFile caminho_do_backup.sql
+  .\apex.ps1 db:restore --env test --file .\backups\arquivo.sql --confirm-db apex_db --allow-data-loss
+  # ou diretamente em banco isolado distinto do .env:
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\restore-mysql.ps1 -SqlFile .\backups\arquivo.sql -DatabaseName apex_restore_homolog -ConfirmDatabase apex_restore_homolog -AllowDataLoss
   ```
 
 ---
 
 ## 4. Inicialização do Backend (Spring Boot)
 
-O backend deve ser inicializado a partir da pasta `Apex-Gestordemo`.
+O Spring Boot exige que `DB_PASSWORD` e `APEX_JWT_SECRET` estejam presentes no ambiente do processo (fail-closed). Caso utilize `.env` local com `mvnw.cmd`, carregue as variáveis na sessão PowerShell antes de iniciar:
 
-### Execução via Maven Wrapper:
 ```powershell
-cd Apex-Gestordemo
-.\mvnw.cmd spring-boot:run
-```
-
-### Variáveis de Ambiente Recomendadas (.env):
-O arquivo `.env` na raiz do projeto é utilizado para definir credenciais e parâmetros:
-```dotenv
-DB_URL=jdbc:mysql://localhost:3306/apex_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
-DB_USERNAME=root
-DB_PASSWORD=apex_dev_2026
-DB_PORT=3306
-API_PORT=8080
-APEX_SECURITY_REQUIRE_AUTH=true
-APEX_JWT_SECRET=apex-local-dev-jwt-secret-minimum-32-chars-key-2026
-MANAGEMENT_HEALTH_RABBIT_ENABLED=false
+Get-Content .\.env | ForEach-Object {
+  if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
+    [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim('"'), "Process")
+  }
+}
+node scripts/run-maven.cjs spring-boot:run
 ```
 
 ### Endpoints de Diagnóstico e Validação:
-- Health Check: `GET http://localhost:8080/actuator/health` → `{"status": "UP"}`
-- Teste de Segurança (Autenticação Obrigatória): `GET http://localhost:8080/api/produtos` → `401 Unauthorized`
-- Login com Consentimento LGPD: `POST http://localhost:8080/api/auth/login`
+- Health Check: `GET http://localhost:8080/actuator/health` -> `{"status":"UP"}`
+- Segurança: `GET http://localhost:8080/api/produtos` -> `401 Unauthorized` ou `402` sem credenciais
+- Login: `POST http://localhost:8080/api/auth/login`
 
 ---
 
-## 5. Inicialização do Frontend (Angular)
+## 5. Orquestração Full-Stack e Frontend
 
-O frontend deve ser inicializado a partir da pasta `Apex_Gestor`.
+Via CLI unificada (`.\apex.ps1` no Windows ou `./apex.sh` em Linux/macOS), o `web-client` é servido em `same-origin` atrás do proxy reverso Nginx (`/api/` -> `backend-api:8080`, evitando CORS em runtime containerizado):
 
-### Modo Desenvolvimento:
 ```powershell
-cd Apex_Gestor
-npm start
+.\apex.ps1 doctor --env test --json
+.\apex.ps1 up --env test
+.\apex.ps1 status --env test
+.\apex.ps1 stop --env test
 ```
-ou:
-```powershell
-npm run start:web
-```
-Acesse no navegador: `http://localhost:4200`
 
-### Build de Produção:
+Para desenvolvimento frontend isolado com `ng serve`:
+
 ```powershell
-cd Apex_Gestor
-npm run build:web
+npm run dev:frontend
 ```
+Ou dentro de `Apex_Gestor`: `npm run start:web` (`http://localhost:4200`). Build web seguro: `npm --prefix Apex_Gestor run build:web:client:secure`.
 
 ---
 
-## 6. Execução de Testes Automatizados
+## 6. Execução de Testes Automatizados e Auditorias
 
-### Backend (JUnit 5 + Spring Boot Test):
 ```powershell
-cd Apex-Gestordemo
-.\mvnw.cmd test
+# Suíte rápida unificada (auditorias + Node infra + lint frontend + Maven fast com 0 skips)
+.\apex.ps1 test
+
+# Suíte de integração real MySQL 8.4 (Testcontainers fail-fast, 0 skips)
+.\apex.ps1 test:mysql
+
+# Auditorias individuais
+node scripts/audit-no-secrets.cjs
+node scripts/audit-spring-data-jpa.cjs
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\audit\apex-enterprise-audit.ps1 -SkipBuild -Strict
 ```
-*Total de testes: 53 executados (52 aprovados, 0 falhas, 0 erros, 1 ignorado condicionalmente sem Docker).*
 
----
-
-## 7. Diagnóstico das Causas-Raiz e Soluções Aplicadas
-
-| # | Problema Original | Causa-Raiz | Solução Definitiva |
-|---|---|---|---|
-| 1 | `node`, `java`, `mvn` ausentes no PATH | Instalações portáteis em `F:\` e caminhos obsoletos no PATH do sistema. | `scripts/bootstrap-env.ps1` com injeção segura e idempotente no escopo de Usuário. |
-| 2 | Serviço MySQL84 parado e sem permissão | Permissões de elevação exigidas para comandos manuais; serviço configurado como manual. | Serviço configurado como automático (`LocalSystem`). Porta 3306 ativa. Scripts de backup/restore criados. |
-| 3 | Erro com `APEX_SECURITY_REQUIRE_AUTH=false` | Trava de segurança no `SecurityConfig.java` para prevenir bypass acidental de autenticação. | Autenticação mantida ativa (`require-auth=true`) com JWT secret de alta entropia para desenvolvimento local. |
-| 4 | Divergência de portas (2705 vs 3306) | `.env.example` mencionava 2705 enquanto MySQL rodava em 3306. | Criação de `.env` unificado e atualização de `application.properties`/`application-dev.properties` para a porta 3306. |
-| 5 | RabbitMQ ausente | Starter AMQP tentava conexão com broker inexistente. | Mensageria local isolada via Transactional Outbox Pattern e propriedades `apex.messaging.rabbit.enabled=false`. |
+*Baseline homologada (Fases 6–9): perfil `fast` com `35` suítes (`128` no cabeçalho Surefire / `139` casos `<testcase>` com `@Nested`, `0` skips) e `MySqlOperationalFlowTests` com fail-fast obrigatório quando o Docker daemon está indisponível (`-Pmysql-integration`, `0` skips).*

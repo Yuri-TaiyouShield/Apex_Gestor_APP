@@ -1,0 +1,117 @@
+{
+  "format_version": 1,
+  "project_name": "Apex_Gestor_APP",
+  "project_root": "F:\\Apex_Gestor_APP",
+  "generated_at": "2026-11-22T02:06:00-03:00",
+  "primary_stack": [
+    "Java 25",
+    "Spring Boot 4.0.0",
+    "Hibernate ORM / JPA / Envers",
+    "Flyway + MySQL 8.4",
+    "Angular 19.2.22",
+    "TypeScript 5.5.4",
+    "Ionic 8.8.6",
+    "Capacitor 8.3.4",
+    "Electron 42.0.1",
+    "Playwright 1.61+",
+    "Docker & Docker Compose",
+    "GitHub Actions"
+  ],
+  "mandatory_workflow_skills": [
+    "understand-anything",
+    "search-first",
+    "task-observer",
+    "human-engineering",
+    "verification-before-completion"
+  ],
+  "domain_skills": {
+    "architecture": [
+      "architecture-patterns",
+      "architecture-blueprint-generator",
+      "api-design-principles",
+      "create-architectural-decision-record",
+      "arch-review"
+    ],
+    "backend_java_spring": [
+      "java-springboot",
+      "java-hibernate-jpa",
+      "spring-security",
+      "spring-observability",
+      "java-junit",
+      "java-testcontainers"
+    ],
+    "frontend_mobile_desktop": [
+      "frontend-design",
+      "design-system-patterns",
+      "web-design-guidelines",
+      "accessibility-compliance",
+      "typescript-advanced-types"
+    ],
+    "database_mysql_sql": [
+      "sql-code-review",
+      "sql-optimization",
+      "sql-object-impact-analysis",
+      "database-migration"
+    ],
+    "security_and_compliance": [
+      "bug-hunter",
+      "security-review",
+      "auth-implementation-patterns",
+      "threat-model-analyst",
+      "gdpr-compliant",
+      "secret-scanning",
+      "sast-configuration",
+      "mcp-security-audit",
+      "agent-owasp-compliance",
+      "agent-supply-chain",
+      "audit-integrity"
+    ],
+    "testing_and_qa": [
+      "bug-hunter",
+      "e2e-testing-patterns",
+      "playwright-cli",
+      "test-gap-audit",
+      "test-driven-development",
+      "systematic-debugging",
+      "bug-reproduction-brief",
+      "bug-receipt"
+    ],
+    "devops_and_git": [
+      "multi-stage-dockerfile",
+      "github-actions-hardening",
+      "devops-rollout-plan",
+      "git-authoring",
+      "conventional-commits",
+      "split-commit"
+    ],
+    "reporting_and_docs": [
+      "docx",
+      "xlsx",
+      "pdf",
+      "tech-docs",
+      "natural-writing",
+      "anti-cliche"
+    ]
+  },
+  "recommended_subagents": [
+    "software-architect",
+    "backend-engineer",
+    "frontend-engineer",
+    "database-architect",
+    "cybersecurity-engineer",
+    "qa-engineer",
+    "devops-engineer",
+    "performance-engineer",
+    "sre-engineer",
+    "code-reviewer"
+  ],
+  "active_mcp_servers": [
+    "context7",
+    "playwright",
+    "headroom"
+  ],
+  "optional_mcp_servers_pending_credentials": [
+    "github (requires GITHUB_MCP_PAT)",
+    "perplexity (requires PERPLEXITY_API_KEY)"
+  ]
+}

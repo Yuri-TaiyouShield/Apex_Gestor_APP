@@ -3,6 +3,7 @@ package com.Apex.Apex_Gestordemo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,6 +16,7 @@ import java.time.Duration;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,11 +27,10 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.MySQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers(disabledWithoutDocker = true)
+@Tag("mysql-integration")
 @ActiveProfiles("local")
 @SpringBootTest(properties = {
         "apex.seed.homologacao=true",
@@ -41,12 +42,20 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 })
 @AutoConfigureMockMvc
 class MySqlOperationalFlowTests {
+    static final MySQLContainer<?> MYSQL;
 
-    @Container
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.0")
-            .withDatabaseName("apex_test")
-            .withUsername("apex")
-            .withPassword("apex_test_only");
+    static {
+        if (!DockerClientFactory.instance().isDockerAvailable()) {
+            throw new IllegalStateException(
+                    "Docker daemon indisponivel para executar testes @Tag(\"mysql-integration\"). "
+                            + "Fail-fast ativo: inicie o Docker antes de rodar o perfil mysql-integration.");
+        }
+        MYSQL = new MySQLContainer<>("mysql:8.4.0")
+                .withDatabaseName("apex_test")
+                .withUsername("apex")
+                .withPassword("apex_test_only");
+        MYSQL.start();
+    }
 
     @DynamicPropertySource
     static void mysqlProperties(DynamicPropertyRegistry registry) {
@@ -67,9 +76,9 @@ class MySqlOperationalFlowTests {
     @Test
     void mysqlValidaFlywayTenantRbacVendaCaixaFinanceiroEstoqueDevolucaoELgpd() throws Exception {
         Integer migrations = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1 AND version IN ('2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18')",
+                "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1 AND version IN ('2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22')",
                 Integer.class);
-        assertThat(migrations).isEqualTo(17);
+        assertThat(migrations).isEqualTo(21);
 
         mvc.perform(get("/api/caixa/atual"))
                 .andExpect(status().isUnauthorized());
@@ -124,7 +133,13 @@ class MySqlOperationalFlowTests {
                 .isEqualTo(stockBefore);
 
         mvc.perform(post("/api/caixa/abrir").header("Authorization", bearer(cashier))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"valor\":100.00,\"observacao\":\"Teste MySQL\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"valor\":100.00,\"observacao\":\"Tentativa Caixa\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/caixa/operacao/abrir").header("Authorization", bearer(manager))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"observacao\":\"Abertura MySQL\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/caixa/abrir").header("Authorization", bearer(manager))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"valor\":100.00,\"operadorLogin\":\"v5_caixa\",\"observacao\":\"Teste MySQL\"}"))
                 .andExpect(status().isOk());
 
         BigDecimal cashPart = new BigDecimal("20.00");
@@ -140,9 +155,9 @@ class MySqlOperationalFlowTests {
 
         assertThat(jdbc.queryForObject("SELECT quantidade_estoque FROM produtos WHERE id_produto=?", Integer.class, productId))
                 .isEqualTo(stockBefore - 2);
-        assertThat(jdbc.queryForObject("SELECT status FROM conta_receber WHERE venda_id=?", String.class, saleId))
-                .isEqualTo("PAGO");
-        assertThat(jdbc.queryForObject("SELECT saldo FROM conta_receber WHERE venda_id=?", BigDecimal.class, saleId))
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM conta_receber WHERE venda_id=? AND status='PAGO'", Integer.class, saleId))
+                .isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COALESCE(SUM(saldo), 0) FROM conta_receber WHERE venda_id=?", BigDecimal.class, saleId))
                 .isEqualByComparingTo(BigDecimal.ZERO);
 
         String invalidReturn = json.writeValueAsString(Map.of("tipo", "TOTAL", "motivo", "",
@@ -278,6 +293,69 @@ class MySqlOperationalFlowTests {
                 .andExpect(status().isOk());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orcamento_versao_aud WHERE orcamento_id=?", Integer.class, orcId))
                 .isGreaterThanOrEqualTo(3);
+
+        // Escrita e trilha Envers de PoliticaSegregacaoAprovacao (validando V20 exigir_aprovador_diferente)
+        mvc.perform(put("/api/financeiro/governanca/politicas-sod")
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "dominioOperacao", "ORCAMENTO",
+                                "exigirAprovadorDistinto", true,
+                                "permitirExcecaoUnipessoal", false,
+                                "exigirJustificativa", true,
+                                "alcadaGerenteMaximo", new BigDecimal("50000.00")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exigirAprovadorDistinto").value(true));
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM politica_segregacao_aprovacao_aud WHERE dominio_operacao = 'ORCAMENTO' AND exigir_aprovador_diferente = 1",
+                Integer.class)).isGreaterThanOrEqualTo(1);
+
+        // Sublote 5.2 Forecast HTTP escrita + leitura + Envers em MySQL 8.4 real
+        mvc.perform(get("/api/financeiro/forecast/opcoes")
+                        .header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.filiais").isArray());
+        mvc.perform(post("/api/financeiro/forecast")
+                        .header("Authorization", bearer(owner))
+                        .header("Idempotency-Key", "mysql-v19-forecast-create")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.ofEntries(
+                                Map.entry("codigo", "FCST-MYSQL-V19"),
+                                Map.entry("nome", "Forecast MySQL 8.4 Smoke"),
+                                Map.entry("anoReferencia", 2026),
+                                Map.entry("competenciaInicio", ym.toString()),
+                                Map.entry("horizonteMeses", 6),
+                                Map.entry("tipoCenario", "REALISTA"),
+                                Map.entry("metodoPrincipal", "MEDIA_MOVEL"),
+                                Map.entry("janelaHistoricaMeses", 6),
+                                Map.entry("orcamentoReferenciaId", orcId),
+                                Map.entry("versaoOrcamentoRefId", verId),
+                                Map.entry("escopoMultifilial", false),
+                                Map.entry("permitirRebaixamentoMetodo", true),
+                                Map.entry("premissasCenario", Map.of(
+                                        "variacaoReceitaPct", new BigDecimal("5.00"),
+                                        "pmrFallbackDias", new BigDecimal("30.00"),
+                                        "pmeFallbackDias", new BigDecimal("25.00"),
+                                        "pmpFallbackDias", new BigDecimal("20.00")))))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.planejamento.codigo").value("FCST-MYSQL-V19"));
+        mvc.perform(get("/api/financeiro/forecast")
+                        .header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].codigo").value("FCST-MYSQL-V19"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM forecast_versao_aud", Integer.class))
+                .isGreaterThanOrEqualTo(1);
+
+        // Regressao DRE drill-down sem numeroLinha em MySQL 8.4 real
+        mvc.perform(get("/api/financeiro/dre/lancamentos")
+                        .param("tipoPeriodo", "MENSAL")
+                        .param("competencia", ym.toString())
+                        .param("compararPeriodoAnterior", "true")
+                        .param("consolidarFiliais", "false")
+                        .header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.numeroLinhaFiltro").doesNotExist())
+                .andExpect(jsonPath("$.lancamentos").isArray());
     }
 
     private String login(String login) throws Exception {

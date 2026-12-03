@@ -1,11 +1,12 @@
 package Controller;
 
-import DTO.VendaRequestDTO;
-import DTO.VendaResponseDTO;
 import DTO.MotivoOperacaoRequestDTO;
 import DTO.VendaDevolucaoRequestDTO;
 import DTO.VendaDevolucaoResponseDTO;
 import DTO.VendaEventoResponseDTO;
+import DTO.VendaObservacoesRequestDTO;
+import DTO.VendaRequestDTO;
+import DTO.VendaResponseDTO;
 import Model.Cliente;
 import Model.FormaPagamento;
 import Model.Produto;
@@ -27,7 +28,6 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,7 +40,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/vendas")
-
 public class VendaController {
 
     @Autowired
@@ -102,6 +101,16 @@ public class VendaController {
         return new ResponseEntity<>(toResponse(novaVenda), HttpStatus.CREATED);
     }
 
+    @PatchMapping("/{id}/observacoes")
+    public VendaResponseDTO atualizarObservacoes(@PathVariable Long id,
+            @Valid @RequestBody VendaObservacoesRequestDTO body, HttpServletRequest request) {
+        authorizationService.require(request, ApexPermission.SALE_CREATE, "Vendas", "atualizar observacoes da venda");
+        Venda existente = vendaService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new IllegalArgumentException("Venda nao encontrada no tenant."));
+        requireOwnerIfSeller(existente, request);
+        return toResponse(vendaService.atualizarObservacoes(id, body, empresaId(request), filialId(request), request));
+    }
+
     @PatchMapping("/{id}/enviar-caixa")
     public VendaResponseDTO reenviar(@PathVariable Long id, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.SALE_CREATE, "Vendas", "reenviar venda ao caixa");
@@ -156,7 +165,12 @@ public class VendaController {
         usuario.setIdUsuario(currentUserId != null ? currentUserId : request.usuarioId());
         venda.setUsuario(usuario);
         venda.setDesconto(request.desconto() == null ? BigDecimal.ZERO : request.desconto());
+        venda.setDescontoTipo(request.descontoTipo());
+        venda.setDescontoPercentual(request.descontoPercentual());
+        venda.setMotivoDesconto(request.motivoDesconto());
         venda.setObservacao(request.observacao());
+        venda.setObservacaoEntrega(request.observacaoEntrega());
+        venda.setObservacaoFinanceira(request.observacaoFinanceira());
         venda.setCaixaSessaoId(request.caixaSessaoId());
         venda.setCondicaoPagamentoId(request.condicaoPagamentoId());
         List<ProdutoVenda> itens = new ArrayList<>();
@@ -166,6 +180,9 @@ public class VendaController {
             ProdutoVenda produtoVenda = new ProdutoVenda();
             produtoVenda.setProduto(produto);
             produtoVenda.setQuantidade(item.quantidade());
+            produtoVenda.setDescontoTipo(item.descontoTipo());
+            produtoVenda.setDescontoValor(item.descontoValor());
+            produtoVenda.setDescontoPercentual(item.descontoPercentual());
             itens.add(produtoVenda);
         }
         venda.setItens(itens);
@@ -185,16 +202,34 @@ public class VendaController {
 
     private void validarPermissaoDesconto(VendaRequestDTO request, HttpServletRequest httpRequest) {
         BigDecimal desconto = request.desconto() == null ? BigDecimal.ZERO : request.desconto();
-        if (desconto.compareTo(BigDecimal.ZERO) <= 0) {
+        BigDecimal descontoPct = request.descontoPercentual() == null ? BigDecimal.ZERO : request.descontoPercentual();
+        boolean temDescontoItem = request.itens().stream().anyMatch(item ->
+                (item.descontoValor() != null && item.descontoValor().compareTo(BigDecimal.ZERO) > 0)
+                        || (item.descontoPercentual() != null && item.descontoPercentual().compareTo(BigDecimal.ZERO) > 0));
+        if (desconto.compareTo(BigDecimal.ZERO) <= 0 && descontoPct.compareTo(BigDecimal.ZERO) <= 0 && !temDescontoItem) {
             return;
         }
         authorizationService.require(httpRequest, ApexPermission.SALE_DISCOUNT_APPLY, "Vendas", "aplicar desconto");
-        if (desconto.compareTo(new BigDecimal("50.00")) > 0) {
-            authorizationService.require(httpRequest, ApexPermission.SALE_DISCOUNT_OVERRIDE, "Vendas",
-                    "autorizar desconto acima do limite operacional");
+        BigDecimal maxPctItem = request.itens().stream()
+                .map(i -> i.descontoPercentual() == null ? BigDecimal.ZERO : i.descontoPercentual())
+                .max(BigDecimal::compareTo)
+                .orElse(BigDecimal.ZERO);
+        BigDecimal somaValorItens = request.itens().stream()
+                .map(i -> i.descontoValor() == null ? BigDecimal.ZERO : i.descontoValor())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean acimaLimiteValor = desconto.add(somaValorItens).compareTo(new BigDecimal("50.00")) > 0;
+        boolean acimaLimitePct = descontoPct.compareTo(new BigDecimal("10.00")) > 0
+                || maxPctItem.compareTo(new BigDecimal("10.00")) > 0;
+        if (acimaLimiteValor || acimaLimitePct) {
+            if (!authorizationService.can(httpRequest, ApexPermission.SALE_DISCOUNT_OVERRIDE)
+                    && !authorizationService.can(httpRequest, ApexPermission.DISCOUNT_APPROVE)) {
+                authorizationService.require(httpRequest, ApexPermission.SALE_DISCOUNT_OVERRIDE, "Vendas",
+                        "autorizar desconto acima do limite operacional");
+            }
         }
         auditTrailService.registrarPrivacidade("VENDA_DESCONTO_APLICADO", "Venda", null, "Vendas",
-                null, "desconto=" + desconto, httpRequest, "Desconto aplicado no PDV.");
+                null, "desconto=" + desconto + ";pct=" + descontoPct + ";motivo=" + request.motivoDesconto(),
+                httpRequest, "Desconto aplicado no PDV.");
     }
 
     public VendaResponseDTO toPublicResponse(Venda venda) {
@@ -227,7 +262,15 @@ public class VendaController {
                 venda.getFinalizadoEm(),
                 venda.getMotivoRecusa(),
                 safeItems(venda),
-                safePagamentos(venda));
+                safePagamentos(venda),
+                venda.getValorBruto(),
+                venda.getDescontoTipo(),
+                venda.getDescontoPercentual(),
+                venda.getMotivoDesconto(),
+                venda.getObservacaoEntrega(),
+                venda.getObservacaoFinanceira(),
+                venda.getValorPagoParcial(),
+                venda.getValorSaldoPendente());
     }
 
     private List<VendaResponseDTO.ItemDTO> safeItems(Venda venda) {
@@ -238,7 +281,11 @@ public class VendaController {
                             item.getProduto() == null ? null : item.getProduto().getDescricao(),
                             item.getQuantidade(),
                             item.getPrecoUnitario(),
-                            item.getPrecoTotal()))
+                            item.getPrecoTotal(),
+                            item.getValorBruto(),
+                            item.getDescontoTipo(),
+                            item.getDescontoPercentual(),
+                            item.getDescontoValor()))
                     .toList();
         } catch (RuntimeException ex) {
             return List.of();
@@ -249,11 +296,20 @@ public class VendaController {
         try {
             return venda.getPagamentos() == null ? List.of() : venda.getPagamentos().stream()
                     .map(pagamento -> new VendaResponseDTO.PagamentoDTO(
+                            pagamento.getIdVendaPagamento(),
                             pagamento.getFormaPagamento() == null ? null : pagamento.getFormaPagamento().getIdFormaPagamento(),
                             pagamento.getFormaPagamento() == null ? null : pagamento.getFormaPagamento().getNome(),
                             pagamento.getValorPago(),
                             pagamento.getNumeroParcelas(),
-                            pagamento.getCreditoId()))
+                            pagamento.getCreditoId(),
+                            pagamento.getStatusPagamento(),
+                            pagamento.getTaxaPercentual(),
+                            pagamento.getValorTaxa(),
+                            pagamento.getValorLiquido(),
+                            pagamento.getBandeira(),
+                            pagamento.getCodigoAutorizacao(),
+                            pagamento.getNsu(),
+                            pagamento.getDataVencimento()))
                     .toList();
         } catch (RuntimeException ex) {
             return List.of();

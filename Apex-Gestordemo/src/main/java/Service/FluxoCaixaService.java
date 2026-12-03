@@ -787,7 +787,8 @@ public class FluxoCaixaService {
                 }
                 MovimentacaoFinanceira m2 = m1.getTransferenciaParId() == null
                         ? null
-                        : movimentacaoRepository.findById(m1.getTransferenciaParId()).orElse(null);
+                        : movimentacaoRepository.findByIdMovimentacaoFinanceiraAndEmpresaIdAndFilialId(
+                                m1.getTransferenciaParId(), empresaId, filialId).orElse(null);
                 List<MovimentacaoFinanceiraResponseDTO> res = new ArrayList<>();
                 res.add(toMovimentacaoResponse(m1, Map.of(), Map.of(), Map.of()));
                 if (m2 != null) {

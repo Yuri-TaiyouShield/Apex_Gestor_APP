@@ -22,6 +22,7 @@ import {
   shieldCheckmarkOutline,
   storefrontOutline,
   sunnyOutline,
+  trendingUpOutline,
   warningOutline
 } from 'ionicons/icons';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -30,6 +31,7 @@ import { MenuController } from '@ionic/angular/standalone';
 import { Subject, of } from 'rxjs';
 
 import { AppComponent } from './app.component';
+import { ApexApiService } from './core/apex-api.service';
 import { AuthService } from './core/auth.service';
 import { LicenseService } from './core/license.service';
 import { SessionService } from './core/session.service';
@@ -83,6 +85,7 @@ describe('AppComponent shell', () => {
       'shield-checkmark-outline': shieldCheckmarkOutline,
       'storefront-outline': storefrontOutline,
       'sunny-outline': sunnyOutline,
+      'trending-up-outline': trendingUpOutline,
       'warning-outline': warningOutline
     });
   });
@@ -128,6 +131,7 @@ describe('AppComponent shell', () => {
         { provide: ActivatedRoute, useValue: {} },
         { provide: Router, useValue: routerMock },
         { provide: MenuController, useValue: menu },
+        { provide: ApexApiService, useValue: { minhasFiliais: () => of([]) } },
         { provide: AuthService, useValue: { isAuthenticated: () => false } },
         { provide: LicenseService, useValue: { loadEntitlement: () => of(null) } },
         { provide: SessionService, useValue: session },
@@ -145,9 +149,15 @@ describe('AppComponent shell', () => {
     document.documentElement.classList.remove('ion-palette-dark');
   });
 
-  it('exibe Apex Gestor para o quadro de funcionários fora do comércio', () => {
+  it('exibe Apex Gestor e renderiza o logotipo vetorial com anéis, esferas e letra A para o quadro de funcionários fora do comércio', () => {
+    fixture.detectChanges();
     expect(fixture.componentInstance.title()).toBe('Apex Gestor');
     expect(fixture.componentInstance.isCommerce()).toBeFalse();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const logoSvg = host.querySelector('.brand-mark app-apex-logo svg.apex-logo-svg');
+    expect(logoSvg).not.toBeNull();
+    expect(host.querySelectorAll('.brand-mark app-apex-logo circle.apex-logo-orb').length).toBe(5);
   });
 
   it('troca o título para a loja white-label em rotas de comércio B2C', () => {

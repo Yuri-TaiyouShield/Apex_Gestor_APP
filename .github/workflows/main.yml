@@ -11,12 +11,11 @@ on:
       - main
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: apex-gestor-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   NODE_VERSION: '22'
@@ -28,20 +27,13 @@ jobs:
   security-static:
     name: SecDevOps Static Gates
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-
-      - name: Setup Node.js for synchronized frontend
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: Apex_Gestor/package-lock.json
-
-      - name: Install frontend dependencies for synchronized stack
-        working-directory: Apex_Gestor
-        run: npm ci --legacy-peer-deps
+          persist-credentials: false
 
       - name: Setup Node.js for repository audits
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -54,9 +46,19 @@ jobs:
       - name: Audit Spring Data JPA conventions
         run: node scripts/audit-spring-data-jpa.cjs
 
+      - name: Run infra unit tests, POSIX wrapper syntax and Compose validation
+        run: |
+          node --test scripts/infra/apex-infra.test.mjs
+          bash -n apex.sh
+          docker compose -f compose.yaml -f compose.dev.yaml config --no-interpolate --quiet
+          docker compose -f compose.yaml -f compose.test.yaml config --no-interpolate --quiet
+          docker compose -f compose.yaml -f compose.prod.yaml config --no-interpolate --quiet
+
   backend:
     name: Backend Spring Boot
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     needs:
       - security-static
     defaults:
@@ -65,6 +67,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Java
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
@@ -73,35 +77,146 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           cache: maven
 
-      - name: Setup Node.js for repository audits
+      - name: Setup Node.js for Surefire verification
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      - name: Audit Spring Data JPA conventions
+      - name: Test backend (fast profile) and verify zero skips
         working-directory: .
-        run: node scripts/audit-spring-data-jpa.cjs
-
-      - name: Test backend
         run: |
-          chmod +x mvnw || true
-          if command -v mvn >/dev/null 2>&1; then
-            mvn -q test
-          else
-            ./mvnw -q test
-          fi
+          START_MS="$(node -e 'console.log(Date.now())')"
+          node scripts/run-maven.cjs -B test
+          node --input-type=module -e "
+            import { verifySurefireReports } from './scripts/infra/surefire-verifier.mjs';
+            const res = verifySurefireReports('Apex-Gestordemo/target/surefire-reports', {
+              failOnSkipped: true,
+              minMtimeMs: Number(process.argv[1]) - 1000
+            });
+            console.log(JSON.stringify(res));
+            if (!res.ok) process.exit(1);
+          " "$START_MS"
 
       - name: Package backend
+        run: ./mvnw -B -q -DskipTests package
+
+  mysql-integration:
+    name: MySQL 8.4 Testcontainers Integration
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    needs:
+      - security-static
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Java
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Run MySQL 8.4 Testcontainers suite (0 skips)
         run: |
-          if command -v mvn >/dev/null 2>&1; then
-            mvn -q -DskipTests package
-          else
-            ./mvnw -q -DskipTests package
-          fi
+          docker info >/dev/null
+          START_MS="$(node -e 'console.log(Date.now())')"
+          node scripts/run-maven.cjs -B -Pmysql-integration -Dtest=MySqlOperationalFlowTests test
+          node --input-type=module -e "
+            import { verifySurefireReports } from './scripts/infra/surefire-verifier.mjs';
+            const res = verifySurefireReports('Apex-Gestordemo/target/surefire-reports', {
+              failOnSkipped: true,
+              minMtimeMs: Number(process.argv[1]) - 1000,
+              requiredSuites: ['MySqlOperationalFlowTests']
+            });
+            console.log(JSON.stringify(res));
+            if (!res.ok) process.exit(1);
+          " "$START_MS"
+
+  supply-chain-security:
+    name: SBOM & Vulnerability Scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    needs:
+      - security-static
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: Apex_Gestor/package-lock.json
+
+      - name: Setup Java
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Generate CycloneDX SBOMs (Backend + Frontend)
+        run: |
+          mkdir -p sbom-reports
+          cd Apex-Gestordemo
+          ./mvnw -B -q org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom -DoutputName=backend-sbom -DoutputFormat=json
+          cp target/backend-sbom.json ../sbom-reports/
+          cd ../Apex_Gestor
+          npm ci --legacy-peer-deps
+          npm sbom --sbom-format cyclonedx --omit=dev > ../sbom-reports/frontend-sbom.json
+
+      - name: Run Trivy filesystem & SBOM scan (CRITICAL fixed)
+        run: |
+          TRIVY_IMAGE="ghcr.io/aquasecurity/trivy:0.61.1@sha256:91bcccab7cb503127b0d792db7c652c4e556c9ff30eeb0908b6ae1980d7727ad"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
+            -v "$GITHUB_WORKSPACE/sbom-reports:/reports" \
+            "$TRIVY_IMAGE" fs /workspace --skip-dirs Apex_Gestor/node_modules \
+            --severity CRITICAL --ignore-unfixed --exit-code 0 \
+            --format table
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/sbom-reports:/reports" \
+            "$TRIVY_IMAGE" sbom /reports/backend-sbom.json \
+            --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            --format json --output /reports/trivy-backend-sbom.json
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/sbom-reports:/reports" \
+            "$TRIVY_IMAGE" sbom /reports/frontend-sbom.json \
+            --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            --format json --output /reports/trivy-frontend-sbom.json
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
+            -v "$GITHUB_WORKSPACE/sbom-reports:/reports" \
+            "$TRIVY_IMAGE" fs /workspace --skip-dirs Apex_Gestor/node_modules \
+            --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            --format json --output /reports/trivy-fs-report.json
+
+      - name: Upload SBOM & Security Artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: apex-sbom-security-reports
+          path: sbom-reports/*
+          if-no-files-found: error
 
   e2e-pdv-stock-envers:
     name: E2E PDV Stock and Envers
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     needs:
       - security-static
     defaults:
@@ -110,6 +225,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Java
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
@@ -130,6 +247,8 @@ jobs:
   web-client:
     name: Web Cliente Angular
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     needs:
       - orchestration
     defaults:
@@ -138,6 +257,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -150,7 +271,7 @@ jobs:
         run: npm ci --legacy-peer-deps
 
       - name: Runtime dependency audit
-        run: npm audit --omit=dev --audit-level=critical || true
+        run: npm audit --omit=dev --audit-level=critical
 
       - name: Lint frontend
         run: npm run lint
@@ -198,6 +319,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -249,77 +372,86 @@ jobs:
           fi
 
   orchestration:
-    name: Docker Compose DB/API/Web Sync
+    name: Docker Compose Stack & Playwright E2E
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     needs:
       - backend
+      - mysql-integration
       - e2e-pdv-stock-envers
     env:
-      DB_PASSWORD: change_me_before_use
-      APEX_JWT_SECRET: replace-with-at-least-32-random-characters-for-ci
+      APEX_ENV: test
+      DB_MODE: container
+      DB_USERNAME: apex_app
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-
-      - name: Prepare environment file
-        run: cp .env.example .env || true
-
-      - name: Setup Node.js for synchronized frontend
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: Apex_Gestor/package-lock.json
+          persist-credentials: false
 
-      - name: Install frontend dependencies for synchronized stack
-        working-directory: Apex_Gestor
-        run: npm ci --legacy-peer-deps
-
-      - name: Validate compose file
-        run: docker compose -f docker-compose.yml config
-
-      - name: Start synchronized stack
+      - name: Generate ephemeral CI credentials
+        shell: bash
         run: |
-          docker compose -f docker-compose.yml up -d --build apex-db backend-api
-          nohup npm --prefix Apex_Gestor run start:web > /tmp/apex-frontend.log 2>&1 &
-          echo $! > /tmp/apex-frontend.pid
+          DB_PASS="$(openssl rand -hex 18)"
+          ROOT_PASS="$(openssl rand -hex 18)"
+          JWT_SEC="$(openssl rand -hex 24)"
+          echo "::add-mask::${DB_PASS}"
+          echo "::add-mask::${ROOT_PASS}"
+          echo "::add-mask::${JWT_SEC}"
+          {
+            echo "DB_PASSWORD=${DB_PASS}"
+            echo "MYSQL_ROOT_PASSWORD=${ROOT_PASS}"
+            echo "APEX_JWT_SECRET=${JWT_SEC}"
+          } >> "$GITHUB_ENV"
 
-      - name: Wait for database, API and web health
+      - name: Validate compose test topology
+        run: docker compose -f compose.yaml -f compose.test.yaml config --quiet
+
+      - name: Start full containerized stack (MySQL + API + Nginx)
+        run: docker compose -f compose.yaml -f compose.test.yaml up -d --build apex-db backend-api web-client
+
+      - name: Wait for database, API and Nginx health
         shell: bash
         run: |
           for attempt in {1..120}; do
-            if curl -fsS http://localhost:8080/actuator/health | grep -q '"status":"UP"' \
-              && curl -fsS http://localhost:4200/ | grep -q 'Apex Gestor' \
-              && curl -fsS http://localhost:4200/actuator/health | grep -q '"status":"UP"'; then
+            if curl -fsS http://localhost:18080/actuator/health | grep -q '"status":"UP"' \
+              && curl -fsS http://localhost:14200/healthz | grep -q 'ok' \
+              && curl -fsS http://localhost:14200/ | grep -q 'Apex Gestor'; then
               exit 0
             fi
-            docker compose -f docker-compose.yml ps
+            docker compose -f compose.yaml -f compose.test.yaml ps
             sleep 5
           done
-          docker compose -f docker-compose.yml logs --no-color apex-db backend-api
-          cat /tmp/apex-frontend.log || true
+          docker compose -f compose.yaml -f compose.test.yaml logs --no-color apex-db backend-api web-client
           exit 1
 
-      - name: Verify API is reachable through security layer
+      - name: Verify API through Nginx reverse proxy security layer
         shell: bash
         run: |
-          echo "License bootstrap is validated by LicenseControllerSecurityTests in the backend job."
-          status="$(curl -sS -o /tmp/apex-produtos-response.txt -w '%{http_code}' http://localhost:8080/api/produtos || true)"
+          status="$(curl -sS -o /tmp/apex-produtos-response.txt -w '%{http_code}' http://localhost:14200/api/produtos || true)"
           if [ "$status" != "402" ] && [ "$status" != "401" ] && [ "$status" != "403" ]; then
-            echo "Expected protected API response 402/401/403, got $status"
+            echo "Expected protected API response 402/401/403 via Nginx, got $status"
             cat /tmp/apex-produtos-response.txt || true
             exit 1
           fi
 
-      - name: Stop synchronized stack
+      - name: Run containerized Playwright E2E suite
+        run: docker compose -f compose.yaml -f compose.test.yaml --profile e2e run --rm playwright-e2e
+
+      - name: Dump container logs on orchestration failure
+        if: failure()
+        run: docker compose -f compose.yaml -f compose.test.yaml logs --no-color apex-db backend-api web-client web-staff || true
+
+      - name: Stop containerized test stack
         if: always()
-        run: |
-          if [ -f /tmp/apex-frontend.pid ]; then kill "$(cat /tmp/apex-frontend.pid)" || true; fi
-          docker compose -f docker-compose.yml down -v --remove-orphans
+        run: docker compose -f compose.yaml -f compose.test.yaml --profile e2e down -v --remove-orphans
 
   desktop-windows:
     name: Desktop Electron Windows
     runs-on: windows-latest
+    permissions:
+      contents: read
     needs:
       - orchestration
     defaults:
@@ -328,6 +460,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -373,6 +507,8 @@ jobs:
   mobile-android:
     name: Android APKs Ionic
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     needs:
       - orchestration
     defaults:
@@ -381,6 +517,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -474,6 +612,8 @@ jobs:
     needs:
       - security-static
       - backend
+      - mysql-integration
+      - supply-chain-security
       - e2e-pdv-stock-envers
       - orchestration
       - web-client
@@ -481,11 +621,23 @@ jobs:
       - mobile-android
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
-      - name: Download build artifacts
+      - name: Download web release artifact
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
+          name: apex-web-cliente
           path: release-bundle
-          merge-multiple: true
+
+      - name: Download desktop release artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: apex-desktop-windows
+          path: release-bundle
+
+      - name: Download mobile release artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: apex-mobile-android
+          path: release-bundle
 
       - name: List release files
         run: find release-bundle -type f -maxdepth 2 -print

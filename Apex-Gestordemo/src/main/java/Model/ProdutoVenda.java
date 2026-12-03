@@ -29,4 +29,12 @@ public class ProdutoVenda {
     private BigDecimal custoUnitario;
     @Column(name = "preco_total", precision = 10, scale = 2)
     private BigDecimal precoTotal;
+    @Column(name = "valor_bruto", precision = 12, scale = 2)
+    private BigDecimal valorBruto;
+    @Column(name = "desconto_tipo", length = 20)
+    private String descontoTipo;
+    @Column(name = "desconto_percentual", precision = 7, scale = 4)
+    private BigDecimal descontoPercentual;
+    @Column(name = "desconto_valor", precision = 12, scale = 2)
+    private BigDecimal descontoValor;
 }

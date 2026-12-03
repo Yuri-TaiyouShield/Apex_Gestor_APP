@@ -1,12 +1,16 @@
 package com.Apex.Apex_Gestordemo.web;
 
 import java.net.URI;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.NoSuchElementException;
+import java.util.regex.Pattern;
 
 import Service.DataProtectionService;
 import com.Apex.Apex_Gestordemo.security.FeatureNotLicensedException;
 import com.Apex.Apex_Gestordemo.security.SegregationOfDutiesViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -24,9 +28,19 @@ import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice(basePackages = {"Controller", "com.Apex.Apex_Gestordemo"})
 public class ApiExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+    private static final Pattern JDBC_CREDENTIAL_PATTERN = Pattern.compile(
+            "(?i)(jdbc:[a-z0-9:]+//)([^/@\\s]+):([^/@\\s]+)@|(password|passwd|pwd|secret|token)=([^\\s&;]+)");
 
     private final DataProtectionService dataProtectionService;
 
@@ -87,6 +101,18 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(DataAccessException.class)
     public ResponseEntity<ProblemDetail> handleDataAccess(DataAccessException ex, HttpServletRequest request) {
+        String method = request != null ? sanitizeLogValue(request.getMethod(), 16) : "-";
+        String path = request != null ? sanitizeLogValue(request.getRequestURI(), 160) : "-";
+        Object traceIdObj = request != null ? request.getAttribute(RequestTraceFilter.TRACE_ID_ATTRIBUTE) : null;
+        String traceId = traceIdObj != null ? sanitizeLogValue(String.valueOf(traceIdObj), 64) : "-";
+        SQLException sqlEx = findSqlException(ex);
+        String sqlState = sqlEx != null && sqlEx.getSQLState() != null ? sanitizeLogValue(sqlEx.getSQLState(), 16) : "-";
+        String errorCode = sqlEx != null ? String.valueOf(sqlEx.getErrorCode()) : "-";
+        Throwable root = ex.getMostSpecificCause();
+        String exceptionType = root != null ? root.getClass().getSimpleName() : ex.getClass().getSimpleName();
+        String safeMessage = sanitizeLogValue(root != null ? root.getMessage() : ex.getMessage(), 240);
+        log.error("data_access_error traceId={} method={} path={} exceptionType={} sqlState={} errorCode={} message=\"{}\"",
+                traceId, method, path, exceptionType, sqlState, errorCode, safeMessage);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(createProblem(HttpStatus.SERVICE_UNAVAILABLE,
                 "Dependencia indisponivel", "O armazenamento nao esta disponivel no momento. Tente novamente.", request));
     }
@@ -139,8 +165,39 @@ public class ApiExceptionHandler {
                 "Regra de negocio nao atendida", safeBusinessMessage(ex.getMessage()), request));
     }
 
+    @ExceptionHandler({
+            MethodArgumentTypeMismatchException.class,
+            HandlerMethodValidationException.class,
+            ConstraintViolationException.class,
+            MissingServletRequestParameterException.class,
+            MissingRequestHeaderException.class
+    })
+    public ResponseEntity<ProblemDetail> handleBadParameters(Exception ex, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(createProblem(HttpStatus.BAD_REQUEST,
+                "Parametro invalido", "Revise os parametros ou filtros informados na requisicao.", request));
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ProblemDetail> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex,
+            HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(createProblem(HttpStatus.METHOD_NOT_ALLOWED,
+                "Metodo HTTP nao suportado", "O metodo utilizado nao e suportado para este recurso.", request));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> handleUnexpected(Exception ex, HttpServletRequest request) {
+        String method = request != null ? sanitizeLogValue(request.getMethod(), 16) : "-";
+        String path = request != null ? sanitizeLogValue(request.getRequestURI(), 160) : "-";
+        Object traceIdObj = request != null ? request.getAttribute(RequestTraceFilter.TRACE_ID_ATTRIBUTE) : null;
+        String traceId = traceIdObj != null ? sanitizeLogValue(String.valueOf(traceIdObj), 64) : "-";
+        String origin = "-";
+        if (ex.getStackTrace() != null && ex.getStackTrace().length > 0) {
+            StackTraceElement top = ex.getStackTrace()[0];
+            origin = sanitizeLogValue(top.getClassName() + ":" + top.getLineNumber(), 120);
+        }
+        String safeMessage = sanitizeLogValue(ex.getMessage(), 240);
+        log.error("unexpected_error traceId={} method={} path={} exceptionType={} origin={} message=\"{}\"",
+                traceId, method, path, ex.getClass().getSimpleName(), origin, safeMessage);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createProblem(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "Erro interno",
@@ -152,10 +209,36 @@ public class ApiExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(title);
         problem.setType(URI.create("https://apexgestor.local/problems/" + status.value()));
-        problem.setProperty("path", request.getRequestURI());
+        problem.setProperty("path", request != null ? request.getRequestURI() : null);
         problem.setProperty("timestamp", OffsetDateTime.now().toString());
-        problem.setProperty("traceId", request.getAttribute(RequestTraceFilter.TRACE_ID_ATTRIBUTE));
+        problem.setProperty("traceId", request != null ? request.getAttribute(RequestTraceFilter.TRACE_ID_ATTRIBUTE) : null);
         return problem;
+    }
+
+    private SQLException findSqlException(Throwable ex) {
+        Throwable current = ex;
+        int depth = 0;
+        while (current != null && depth++ < 16) {
+            if (current instanceof SQLException sqlEx) {
+                return sqlEx;
+            }
+            current = current.getCause();
+        }
+        return null;
+    }
+
+    private String sanitizeLogValue(String raw, int maxLength) {
+        if (raw == null || raw.isBlank()) {
+            return "-";
+        }
+        String singleLine = raw.replace('\r', ' ').replace('\n', ' ').replace('"', '\'').trim();
+        String withoutCreds = JDBC_CREDENTIAL_PATTERN.matcher(singleLine).replaceAll(match ->
+                match.group(1) != null ? match.group(1) + "***:***@" : match.group(4) + "=***");
+        String masked = dataProtectionService.maskSensitiveText(withoutCreds);
+        if (masked == null || masked.isBlank()) {
+            return "-";
+        }
+        return masked.length() > maxLength ? masked.substring(0, maxLength) + "..." : masked;
     }
 
     private String safeBusinessMessage(String message) {

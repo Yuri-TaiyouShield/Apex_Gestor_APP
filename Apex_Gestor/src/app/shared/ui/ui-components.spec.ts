@@ -37,6 +37,8 @@ import {
   ApexEmptyStateComponent,
   ApexErrorSummaryComponent,
   ApexFilterBarComponent,
+  ApexForecastRangeChartComponent,
+  ApexForecastRangePoint,
   ApexFormActionsComponent,
   ApexFormSectionComponent,
   ApexKpiCardComponent,
@@ -640,5 +642,39 @@ describe('Design System UI & Declarative SVG Charts', () => {
     const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('apex-form-actions ion-button'));
     buttons.forEach((btn) => btn.click());
     expect(fixture.componentInstance.actions).toEqual(['cancel', 'continue', 'submit']);
+  });
+
+  it('renders ApexForecastRangeChartComponent cone, lines, sr-only table and handles empty state', () => {
+    @Component({
+      standalone: true,
+      imports: [ApexForecastRangeChartComponent],
+      template: `<apex-forecast-range-chart [points]="pts" ariaTitle="Gráfico Forecast Cone"></apex-forecast-range-chart>`
+    })
+    class ForecastChartHostComponent {
+      pts: ApexForecastRangePoint[] = [];
+    }
+
+    TestBed.configureTestingModule({
+      imports: [ForecastChartHostComponent]
+    });
+    const fixture = TestBed.createComponent(ForecastChartHostComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Sem pontos numéricos');
+
+    fixture.componentInstance.pts = [
+      { label: 'nov/26', realista: 10000, otimista: 11000, pessimista: 8500, orcado: 9800, realizado: 10200 },
+      { label: 'dez/26', realista: 12000, otimista: 13200, pessimista: 10200, orcado: 11500, realizado: null }
+    ];
+    fixture.detectChanges();
+
+    expect(el.querySelector('svg.fc-svg')).not.toBeNull();
+    expect(el.querySelectorAll('table.apex-sr-only tbody tr').length).toBe(2);
+    const ptBtn = el.querySelector<SVGGElement>('.pt-group');
+    expect(ptBtn).not.toBeNull();
+    ptBtn?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    expect(el.querySelector('.leg-active')?.textContent).toContain('nov/26');
   });
 });

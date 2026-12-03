@@ -43,10 +43,11 @@ class AuthorizationServiceTests {
     }
 
     @Test
-    void caixaNaoEditaProdutoNemPreco() {
+    void caixaNaoEditaProdutoNemAbreOuFechaCaixa() {
         MockHttpServletRequest request = requestWithRole("ROLE_CAIXA");
 
-        assertThat(authorizationService.can(request, ApexPermission.CASHIER_OPEN)).isTrue();
+        assertThat(authorizationService.can(request, ApexPermission.CASHIER_OPEN)).isFalse();
+        assertThat(authorizationService.can(request, ApexPermission.CASHIER_CLOSE)).isFalse();
         assertThat(authorizationService.can(request, ApexPermission.PRODUCT_VIEW)).isTrue();
         assertThat(authorizationService.can(request, ApexPermission.CUSTOMER_VIEW)).isTrue();
         assertThat(authorizationService.can(request, ApexPermission.CUSTOMER_UPDATE)).isFalse();
@@ -58,11 +59,11 @@ class AuthorizationServiceTests {
     }
 
     @Test
-    void vendedorConsultaClienteMasNaoMantemCadastro() {
+    void vendedorConsultaECadastraClienteNoPdvMasNaoEditaOuDesativa() {
         MockHttpServletRequest request = requestWithRole("ROLE_VENDEDOR");
 
         assertThat(authorizationService.can(request, ApexPermission.CUSTOMER_VIEW)).isTrue();
-        assertThat(authorizationService.can(request, ApexPermission.CUSTOMER_CREATE)).isFalse();
+        assertThat(authorizationService.can(request, ApexPermission.CUSTOMER_CREATE)).isTrue();
         assertThat(authorizationService.can(request, ApexPermission.CUSTOMER_UPDATE)).isFalse();
         assertThat(authorizationService.can(request, ApexPermission.CUSTOMER_DISABLE)).isFalse();
         assertThat(authorizationService.can(request, ApexPermission.SUPPLIER_VIEW)).isFalse();

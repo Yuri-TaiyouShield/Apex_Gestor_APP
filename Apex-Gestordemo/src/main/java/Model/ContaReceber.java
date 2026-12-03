@@ -86,6 +86,8 @@ public class ContaReceber {
     private boolean antecipado = false;
     @Column(name = "conta_financeira_id")
     private Long contaFinanceiraId;
+    @Column(name = "venda_pagamento_id")
+    private Long vendaPagamentoId;
     @Version
     @Column(nullable = false)
     private Long version;

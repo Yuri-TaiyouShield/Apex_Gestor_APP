@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { IonContent } from '@ionic/angular/standalone';
 import { forkJoin } from 'rxjs';
 
 import { parseApiError, flattenApiErrorMessages } from '../core/api-error';
@@ -40,11 +41,13 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
     CommonModule,
     FormsModule,
     RouterLink,
+    IonContent,
     ApexPageHeaderComponent,
     ApexStatusBadgeComponent,
     ApexErrorSummaryComponent
   ],
   template: `
+    <ion-content>
     <div class="cf-shell">
       <apex-page-header
         kicker="Lote 3 • Regime de Caixa & Tesouraria"
@@ -75,7 +78,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
       @if (mensagemSucesso()) {
         <div class="alert alert--success" role="status">
           <span>{{ mensagemSucesso() }}</span>
-          <button type="button" class="alert__close" (click)="mensagemSucesso.set(null)">×</button>
+          <button type="button" class="alert__close" aria-label="Fechar aviso" (click)="mensagemSucesso.set(null)">×</button>
         </div>
       }
 
@@ -286,6 +289,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
           <button
             type="button"
             role="tab"
+            [attr.aria-selected]="abaAtiva() === 'realizado'"
             [class.active]="abaAtiva() === 'realizado'"
             (click)="abaAtiva.set('realizado')"
           >
@@ -294,6 +298,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
           <button
             type="button"
             role="tab"
+            [attr.aria-selected]="abaAtiva() === 'previsto'"
             [class.active]="abaAtiva() === 'previsto'"
             (click)="abaAtiva.set('previsto')"
           >
@@ -302,6 +307,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
           <button
             type="button"
             role="tab"
+            [attr.aria-selected]="abaAtiva() === 'projetado'"
             [class.active]="abaAtiva() === 'projetado'"
             (click)="abaAtiva.set('projetado')"
           >
@@ -310,6 +316,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
           <button
             type="button"
             role="tab"
+            [attr.aria-selected]="abaAtiva() === 'calendario'"
             [class.active]="abaAtiva() === 'calendario'"
             (click)="abaAtiva.set('calendario')"
           >
@@ -318,6 +325,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
           <button
             type="button"
             role="tab"
+            [attr.aria-selected]="abaAtiva() === 'conciliacao'"
             [class.active]="abaAtiva() === 'conciliacao'"
             (click)="selecionarAbaConciliacao()"
           >
@@ -342,7 +350,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
                   }
                 </div>
 
-                <div class="table-responsive">
+                <div class="table-wrap">
                   <table class="cf-table">
                     <thead>
                       <tr>
@@ -505,7 +513,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
                 </div>
               </div>
 
-              <div class="table-responsive">
+              <div class="table-wrap">
                 <table class="cf-table">
                   <thead>
                     <tr>
@@ -823,7 +831,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
                 </div>
               </div>
 
-              <div class="table-responsive">
+              <div class="table-wrap">
                 <table class="cf-table">
                   <thead>
                     <tr>
@@ -1032,7 +1040,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
                 </div>
               </div>
 
-              <div class="table-responsive">
+              <div class="table-wrap">
                 <table class="cf-table">
                   <thead>
                     <tr>
@@ -1116,7 +1124,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
                 </div>
               </div>
 
-              <div class="table-responsive">
+              <div class="table-wrap">
                 <table class="cf-table">
                   <thead>
                     <tr>
@@ -1264,7 +1272,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
                 </div>
               </div>
 
-              <div class="table-responsive">
+              <div class="table-wrap">
                 <table class="cf-table">
                   <thead>
                     <tr>
@@ -1357,6 +1365,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
         }
       }
     </div>
+    </ion-content>
   `,
   styles: [
     `
@@ -1386,11 +1395,13 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
         flex-wrap: wrap;
       }
       .card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
+        background: var(--apex-bg-surface);
+        border: 1px solid var(--apex-border-default);
         border-radius: 0.85rem;
         padding: 1.25rem;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        box-shadow: var(--apex-shadow-sm);
+        color: var(--apex-text-primary);
+        min-width: 0;
       }
       .card__header {
         display: flex;
@@ -1403,10 +1414,11 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
       .card__header h3 {
         margin: 0 0 0.25rem;
         font-size: 1.05rem;
+        color: var(--apex-text-primary);
       }
       .card__header p {
         margin: 0;
-        color: #64748b;
+        color: var(--apex-text-muted);
         font-size: 0.85rem;
       }
       .cf-filters__grid {
@@ -1420,15 +1432,17 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
         flex-direction: column;
         gap: 0.35rem;
         font-size: 0.84rem;
-        color: #334155;
+        color: var(--apex-text-secondary);
       }
       .field input,
       .field select,
       .field textarea {
         padding: 0.5rem 0.65rem;
-        border: 1px solid #cbd5e1;
+        border: 1px solid var(--apex-border-default);
         border-radius: 0.5rem;
         font-size: 0.88rem;
+        background: var(--apex-bg-input);
+        color: var(--apex-text-primary);
       }
       .field--checkbox {
         flex-direction: row;
@@ -1442,31 +1456,33 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
         gap: 0.85rem;
       }
       .kpi-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
+        background: var(--apex-bg-surface);
+        border: 1px solid var(--apex-border-default);
         border-radius: 0.85rem;
         padding: 1rem;
         display: flex;
         flex-direction: column;
         gap: 0.3rem;
+        min-width: 0;
       }
       .kpi-card--highlight {
-        border-color: #0ea5e9;
-        background: #f0f9ff;
+        border-color: var(--apex-status-info-border);
+        background: var(--apex-status-info-bg);
       }
       .kpi-card__label {
         font-size: 0.78rem;
-        color: #64748b;
+        color: var(--apex-text-muted);
         text-transform: uppercase;
         letter-spacing: 0.03em;
       }
       .kpi-card__value {
         font-size: 1.3rem;
-        color: #0f172a;
+        color: var(--apex-text-primary);
+        font-variant-numeric: tabular-nums;
       }
       .kpi-card__meta {
         font-size: 0.78rem;
-        color: #64748b;
+        color: var(--apex-text-muted);
       }
       .cf-diagnostico__header {
         display: flex;
@@ -1479,6 +1495,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
       .cf-diagnostico__header h2 {
         margin: 0.4rem 0 0;
         font-size: 1.15rem;
+        color: var(--apex-text-primary);
       }
       .cf-diagnostico__metrics {
         display: flex;
@@ -1488,17 +1505,18 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
       .cf-diagnostico__metrics div {
         display: flex;
         flex-direction: column;
-        background: #f8fafc;
+        background: var(--apex-bg-surface-muted);
         padding: 0.5rem 0.85rem;
         border-radius: 0.5rem;
-        border: 1px solid #e2e8f0;
+        border: 1px solid var(--apex-border-default);
       }
       .cf-diagnostico__dre-bridge {
         display: flex;
         align-items: center;
         gap: 1rem;
         flex-wrap: wrap;
-        background: #f8fafc;
+        background: var(--apex-bg-surface-muted);
+        border: 1px solid var(--apex-border-subtle);
         padding: 0.85rem 1rem;
         border-radius: 0.65rem;
         margin-bottom: 1rem;
@@ -1512,7 +1530,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
         flex: 1;
         min-width: 260px;
         font-size: 0.86rem;
-        color: #334155;
+        color: var(--apex-text-secondary);
       }
       .cf-diagnostico__columns {
         display: grid;
@@ -1522,6 +1540,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
       .cf-diagnostico__columns h3 {
         font-size: 0.92rem;
         margin: 0 0 0.5rem;
+        color: var(--apex-text-primary);
       }
       .clean-list {
         list-style: none;
@@ -1531,12 +1550,13 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
         flex-direction: column;
         gap: 0.4rem;
         font-size: 0.85rem;
+        color: var(--apex-text-secondary);
       }
       .cf-tabs {
         display: flex;
         gap: 0.5rem;
         flex-wrap: wrap;
-        border-bottom: 1px solid #cbd5e1;
+        border-bottom: 1px solid var(--apex-border-default);
         padding-bottom: 0.5rem;
       }
       .cf-tabs button {
@@ -1547,11 +1567,15 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
         cursor: pointer;
         font-weight: 600;
         font-size: 0.86rem;
-        color: #475569;
+        color: var(--apex-text-secondary);
+      }
+      .cf-tabs button:hover {
+        background: var(--apex-bg-surface-subtle);
+        color: var(--apex-text-primary);
       }
       .cf-tabs button.active {
-        background: #0f172a;
-        color: #ffffff;
+        background: var(--apex-fill-primary);
+        color: var(--apex-fill-primary-contrast);
       }
       .cf-tab-panel {
         display: flex;
@@ -1560,26 +1584,40 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
       }
       .cf-grid-2 {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
         gap: 1rem;
+      }
+      .cf-grid-2 > * {
+        min-width: 0;
+      }
+      .table-wrap {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
       }
       .cf-table {
         width: 100%;
         border-collapse: collapse;
         font-size: 0.85rem;
+        font-variant-numeric: tabular-nums;
       }
       .cf-table th,
       .cf-table td {
         padding: 0.6rem 0.65rem;
-        border-bottom: 1px solid #e2e8f0;
+        border-bottom: 1px solid var(--apex-border-default);
         text-align: left;
+        color: var(--apex-text-primary);
+      }
+      .cf-table th {
+        background: var(--apex-bg-surface-muted);
+        color: var(--apex-text-secondary);
       }
       .cf-table th.text-right,
       .cf-table td.text-right {
         text-align: right;
       }
       .row-risco {
-        background: #fef2f2;
+        background: var(--apex-status-danger-bg);
       }
       .row-estornado {
         opacity: 0.6;
@@ -1594,7 +1632,7 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
       .cf-inline-form {
         margin-top: 1rem;
         padding-top: 0.85rem;
-        border-top: 1px solid #e2e8f0;
+        border-top: 1px solid var(--apex-border-default);
       }
       .cf-inline-filters {
         display: flex;
@@ -1614,18 +1652,18 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
         justify-content: center;
       }
       .btn--primary {
-        background: #0284c7;
-        color: #ffffff;
+        background: var(--apex-fill-primary);
+        color: var(--apex-fill-primary-contrast);
       }
       .btn--outline {
-        border-color: #cbd5e1;
-        background: #ffffff;
-        color: #0f172a;
+        border-color: var(--apex-border-default);
+        background: var(--apex-bg-surface);
+        color: var(--apex-text-primary);
       }
       .btn--ghost {
-        background: rgba(255, 255, 255, 0.08);
-        color: var(--apex-text-primary, #f8fafc);
-        border-color: rgba(148, 163, 184, 0.35);
+        background: var(--apex-bg-surface-subtle);
+        color: var(--apex-text-primary);
+        border-color: var(--apex-border-default);
       }
       .btn--small {
         padding: 0.25rem 0.55rem;
@@ -1639,28 +1677,32 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
         font-weight: 600;
       }
       .badge--accent {
-        background: #0284c7;
-        color: #ffffff;
+        background: var(--apex-fill-primary);
+        color: var(--apex-fill-primary-contrast);
       }
       .badge--simulado {
-        background: #7c3aed;
-        color: #ffffff;
+        background: var(--apex-indigo-soft);
+        color: var(--apex-brand-secondary);
+        border: 1px solid color-mix(in srgb, var(--apex-brand-secondary) 30%, transparent);
       }
       .badge--outline {
-        border: 1px solid #cbd5e1;
-        color: #475569;
+        border: 1px solid var(--apex-border-default);
+        color: var(--apex-text-secondary);
       }
       .badge--success {
-        background: #dcfce7;
-        color: #166534;
+        background: var(--apex-status-success-bg);
+        color: var(--apex-status-success);
+        border: 1px solid var(--apex-status-success-border);
       }
       .badge--danger {
-        background: #fee2e2;
-        color: #991b1b;
+        background: var(--apex-status-danger-bg);
+        color: var(--apex-status-danger);
+        border: 1px solid var(--apex-status-danger-border);
       }
       .badge--warning {
-        background: #fef3c7;
-        color: #92400e;
+        background: var(--apex-status-warning-bg);
+        color: var(--apex-status-warning);
+        border: 1px solid var(--apex-status-warning-border);
       }
       .status-pill {
         display: inline-block;
@@ -1670,25 +1712,28 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
         font-weight: 700;
       }
       .status-pill--saudavel {
-        background: #dcfce7;
-        color: #166534;
+        background: var(--apex-status-success-bg);
+        color: var(--apex-status-success);
+        border: 1px solid var(--apex-status-success-border);
       }
       .status-pill--atencao {
-        background: #fef3c7;
-        color: #92400e;
+        background: var(--apex-status-warning-bg);
+        color: var(--apex-status-warning);
+        border: 1px solid var(--apex-status-warning-border);
       }
       .status-pill--critico {
-        background: #fee2e2;
-        color: #991b1b;
+        background: var(--apex-status-danger-bg);
+        color: var(--apex-status-danger);
+        border: 1px solid var(--apex-status-danger-border);
       }
       .text-success {
-        color: #15803d;
+        color: var(--apex-status-success);
       }
       .text-danger {
-        color: #b91c1c;
+        color: var(--apex-status-danger);
       }
       .text-muted {
-        color: #64748b;
+        color: var(--apex-text-muted);
       }
       .d-block {
         display: block;
@@ -1702,18 +1747,27 @@ type CashFlowTab = 'realizado' | 'previsto' | 'projetado' | 'calendario' | 'conc
         font-size: 0.88rem;
       }
       .alert--success {
-        background: #dcfce7;
-        color: #166534;
+        background: var(--apex-status-success-bg);
+        color: var(--apex-status-success);
+        border: 1px solid var(--apex-status-success-border);
       }
       .alert--error {
-        background: #fee2e2;
-        color: #991b1b;
+        background: var(--apex-status-danger-bg);
+        color: var(--apex-status-danger);
+        border: 1px solid var(--apex-status-danger-border);
       }
       .alert__close {
         background: none;
         border: none;
         font-size: 1.1rem;
         cursor: pointer;
+        min-width: 28px;
+        min-height: 28px;
+        color: inherit;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 0.35rem;
       }
     `
   ]

@@ -33,7 +33,7 @@ class FlywayRuntimeTests {
                 SELECT COUNT(*)
                 FROM flyway_schema_history
                 WHERE success = TRUE
-                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18')
+                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22')
                 """, Integer.class);
         Integer caixaSessao = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
@@ -92,9 +92,32 @@ class FlywayRuntimeTests {
         Integer orcamentoItem = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'orcamento_item'
                 """, Integer.class);
+        Integer forecastPlanejamento = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'forecast_planejamento'
+                """, Integer.class);
+        Integer forecastVersao = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'forecast_versao'
+                """, Integer.class);
+        Integer forecastLinha = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'forecast_linha_dre_mensal'
+                """, Integer.class);
+
+        Integer politicaSodCol = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_NAME = 'politica_segregacao_aprovacao' AND COLUMN_NAME = 'exigir_aprovador_diferente'
+                """, Integer.class);
+        Integer v21Operacao = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'caixa_operacao_filial'
+                """, Integer.class);
+        Integer v22DePara = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'produto_fornecedor'
+                """, Integer.class);
 
         assertThat(historico).isEqualTo(1);
-        assertThat(migrations).isEqualTo(17);
+        assertThat(migrations).isEqualTo(21);
+        assertThat(politicaSodCol).isEqualTo(1);
+        assertThat(v21Operacao).isEqualTo(1);
+        assertThat(v22DePara).isEqualTo(1);
         assertThat(caixaSessao).isEqualTo(1);
         assertThat(condicoesPagamento).isEqualTo(1);
         assertThat(categoriaEmpresa).isEqualTo(1);
@@ -109,5 +132,8 @@ class FlywayRuntimeTests {
         assertThat(politicaSod).isEqualTo(1);
         assertThat(orcamentoEmpresarial).isEqualTo(1);
         assertThat(orcamentoItem).isEqualTo(1);
+        assertThat(forecastPlanejamento).isEqualTo(1);
+        assertThat(forecastVersao).isEqualTo(1);
+        assertThat(forecastLinha).isEqualTo(1);
     }
 }

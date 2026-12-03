@@ -7,17 +7,31 @@ on:
       - main
       - "codex/**"
 
-permissions:
-  contents: read
+permissions: {}
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  backend:
-    name: Audit and test backend
+  backend-fast:
+    name: Audit and Fast Backend Tests
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "22"
 
       - name: Set up Java
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
@@ -26,25 +40,68 @@ jobs:
           java-version: "25"
           cache: maven
 
-      - name: Run repository audit
-        shell: pwsh
-        run: ./tools/audit/apex-enterprise-audit.ps1 -SkipBuild -Strict
-
-      - name: Test backend
-        working-directory: Apex-Gestordemo
+      - name: Run static and infra gates
         run: |
-          chmod +x mvnw || true
-          if command -v mvn >/dev/null 2>&1; then
-            mvn -q test
-          else
-            ./mvnw -q test
-          fi
+          node scripts/audit-no-secrets.cjs
+          node scripts/audit-spring-data-jpa.cjs
+          node --test scripts/infra/apex-infra.test.mjs
+          bash -n apex.sh
+
+      - name: Test backend (fast profile) and verify zero skips
+        run: |
+          START_MS="$(node -e 'console.log(Date.now())')"
+          node scripts/run-maven.cjs -B test
+          node --input-type=module -e "
+            import { verifySurefireReports } from './scripts/infra/surefire-verifier.mjs';
+            const res = verifySurefireReports('Apex-Gestordemo/target/surefire-reports', {
+              failOnSkipped: true,
+              minMtimeMs: Number(process.argv[1]) - 1000
+            });
+            console.log(JSON.stringify(res));
+            if (!res.ok) process.exit(1);
+          " "$START_MS"
 
       - name: Package backend
         working-directory: Apex-Gestordemo
+        run: ./mvnw -B -q -DskipTests package
+
+  mysql-integration:
+    name: MySQL 8.4 Testcontainers Integration
+    runs-on: ubuntu-latest
+    needs:
+      - backend-fast
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "22"
+
+      - name: Set up Java
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Run MySQL 8.4 integration suite and verify zero skips
         run: |
-          if command -v mvn >/dev/null 2>&1; then
-            mvn -q -DskipTests package
-          else
-            ./mvnw -q -DskipTests package
-          fi
+          docker info >/dev/null
+          START_MS="$(node -e 'console.log(Date.now())')"
+          node scripts/run-maven.cjs -B -Pmysql-integration -Dtest=MySqlOperationalFlowTests test
+          node --input-type=module -e "
+            import { verifySurefireReports } from './scripts/infra/surefire-verifier.mjs';
+            const res = verifySurefireReports('Apex-Gestordemo/target/surefire-reports', {
+              failOnSkipped: true,
+              minMtimeMs: Number(process.argv[1]) - 1000,
+              requiredSuites: ['MySqlOperationalFlowTests']
+            });
+            console.log(JSON.stringify(res));
+            if (!res.ok) process.exit(1);
+          " "$START_MS"

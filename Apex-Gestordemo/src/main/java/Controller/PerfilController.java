@@ -91,6 +91,10 @@ public class PerfilController {
 
     private void require(HttpServletRequest r, String a) {
         authorizationService.require(r, ApexPermission.ROLE_MANAGE, "Perfis", a);
+        if (!"GET".equalsIgnoreCase(r.getMethod()) && !authorizationService.isOwnerOrSysadmin(r)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Alteracao de perfis globais exige perfil proprietario (DONO) ou SYSADMIN.");
+        }
     }
 
     private PerfilResponseDTO toResponse(Perfil p) {

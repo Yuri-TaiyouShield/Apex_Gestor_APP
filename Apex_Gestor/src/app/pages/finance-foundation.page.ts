@@ -199,7 +199,7 @@ const ORIGEM_LABELS: Record<string, string> = Object.fromEntries(
           </ion-button>
         </apex-page-header>
 
-        <ion-segment [value]="tab()" (ionChange)="setTab($event.detail.value)" aria-label="Seções da Fundação Financeira">
+        <ion-segment scrollable="true" [value]="tab()" (ionChange)="setTab($event.detail.value)" aria-label="Seções da Fundação Financeira">
           <ion-segment-button value="plano-contas">
             <ion-label>Plano de Contas</ion-label>
           </ion-segment-button>
@@ -1335,7 +1335,8 @@ const ORIGEM_LABELS: Record<string, string> = Object.fromEntries(
     .dre-group {
       border: 1px solid var(--apex-border-subtle);
       border-radius: var(--apex-radius-md);
-      overflow: hidden;
+      min-width: 0;
+      overflow: clip;
     }
 
     .dre-group-head {

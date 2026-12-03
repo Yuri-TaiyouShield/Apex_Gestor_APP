@@ -140,6 +140,10 @@ public class HomologacaoDataSeeder implements ApplicationRunner {
         f.setEmpresa(empresa);
         f.setNome("Filial Principal de Homologacao");
         f.setCodigo(FILIAL_CODIGO);
+        f.setCnpj(EMPRESA_CNPJ);
+        f.setRazaoSocial("Apex Homologacao Ltda - Matriz");
+        f.setNomeFantasia("Apex Loja HML Matriz");
+        f.setMatriz(true);
         f.setStatus(1);
         return filialRepository.save(f);
     }
@@ -218,16 +222,34 @@ public class HomologacaoDataSeeder implements ApplicationRunner {
     }
 
     private void formasPagamento(Empresa empresa, Filial filial) {
-        forma("Dinheiro", 1, empresa, filial);
-        forma("PIX", 2, empresa, filial);
-        forma("Cartao", 3, empresa, filial);
-        forma("Credito/Vale", 4, empresa, filial);
+        forma("Dinheiro", 1, "DINHEIRO", true, false, true, false, 1, 0, empresa, filial);
+        forma("PIX", 2, "PIX", false, false, true, false, 1, 0, empresa, filial);
+        forma("Cartao", 3, "CARTAO_CREDITO", false, true, false, true, 12, 30, empresa, filial);
+        forma("Cartao de Debito", 3, "CARTAO_DEBITO", false, true, false, false, 1, 1, empresa, filial);
+        forma("Cartao de Credito", 3, "CARTAO_CREDITO", false, true, false, true, 12, 30, empresa, filial);
+        forma("Crediario / A Prazo", 5, "CREDIARIO", false, true, false, true, 12, 30, empresa, filial);
+        forma("Credito/Vale", 4, "CREDITO_VALE", false, false, true, false, 1, 0, empresa, filial);
     }
 
-    private void forma(String nome, int tipo, Empresa empresa, Filial filial) {
+    private void forma(String nome, int tipo, String modalidade, boolean aceitaTroco, boolean geraRecebivel,
+            boolean baixaAutomatica, boolean permiteParcelamento, int maxParcelas, int prazoRepasseDias,
+            Empresa empresa, Filial filial) {
         if (formaPagamentoRepository.findByNomeAndEmpresaIdAndFilialId(nome, empresa.getIdEmpresa(), filial.getIdFilial()).isPresent()) return;
-        FormaPagamento f = new FormaPagamento(); f.setNome(nome); f.setDescricao(nome + " - homologacao");
-        f.setTipoPagamento(tipo); f.setStatus(1); f.setEmpresaId(empresa.getIdEmpresa()); f.setFilialId(filial.getIdFilial());
+        FormaPagamento f = new FormaPagamento();
+        f.setNome(nome);
+        f.setDescricao(nome + " - homologacao");
+        f.setTipoPagamento(tipo);
+        f.setModalidadePadrao(modalidade);
+        f.setAceitaTroco(aceitaTroco);
+        f.setGeraRecebivel(geraRecebivel);
+        f.setBaixaAutomatica(baixaAutomatica);
+        f.setPermiteParcelamento(permiteParcelamento);
+        f.setMaxParcelas(maxParcelas);
+        f.setPrazoRepasseDias(prazoRepasseDias);
+        f.setTaxaPercentualPadrao(BigDecimal.ZERO);
+        f.setStatus(1);
+        f.setEmpresaId(empresa.getIdEmpresa());
+        f.setFilialId(filial.getIdFilial());
         formaPagamentoRepository.save(f);
     }
 

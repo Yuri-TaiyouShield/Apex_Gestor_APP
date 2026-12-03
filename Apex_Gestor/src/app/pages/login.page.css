@@ -105,17 +105,21 @@
 }
 
 .brand-mark {
+  --apex-logo-ink: var(--apex-ink, #08080a);
+  --apex-logo-accent: #f2911b;
   align-items: center;
-  background: var(--apex-primary);
-  border-radius: 8px;
-  color: #fff;
+  background: transparent;
+  color: var(--apex-ink, #08080a);
   display: flex;
-  font-size: 1.4rem;
-  font-weight: 800;
-  height: 52px;
+  height: 76px;
   justify-content: center;
-  margin-bottom: 22px;
-  width: 52px;
+  margin-bottom: 20px;
+  width: 76px;
+}
+
+.brand-mark app-apex-logo {
+  height: 100%;
+  width: 100%;
 }
 
 .field {

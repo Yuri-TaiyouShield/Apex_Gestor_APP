@@ -129,7 +129,7 @@ export const routes: Routes = [
     canActivate: [roleGuard],
     data: {
       mode: 'create',
-      roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO', 'ROLE_GERENTE', 'ROLE_GESTOR', 'ROLE_SUPERVISOR']
+      roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO', 'ROLE_GERENTE', 'ROLE_GESTOR', 'ROLE_SUPERVISOR', 'ROLE_VENDEDOR']
     },
     loadComponent: () => import('./pages/clients/client-form.page').then((m) => m.ClientFormPage)
   },
@@ -234,7 +234,23 @@ export const routes: Routes = [
     path: 'invoice-entry',
     title: 'Entrada de NF',
     canActivate: [roleGuard],
-    data: { roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_FINANCEIRO', 'ROLE_DESPACHANTE', 'ROLE_ADMIN', 'ROLE_GERENTE'] },
+    data: {
+      roles: [
+        'ROLE_SYSADMIN',
+        'ROLE_DONO',
+        'ROLE_DONO_GERENTE',
+        'ROLE_FINANCEIRO',
+        'ROLE_FINANCAS',
+        'ROLE_DESPACHANTE',
+        'ROLE_ESTOQUISTA',
+        'ROLE_SUPERVISOR',
+        'ROLE_GESTOR',
+        'ROLE_ADMIN',
+        'ROLE_ADMINISTRACAO',
+        'ROLE_ADMIN_MASTER',
+        'ROLE_GERENTE'
+      ]
+    },
     loadComponent: () => import('./pages/invoice-entry.page').then((m) => m.InvoiceEntryPage)
   },
   {
@@ -306,6 +322,13 @@ export const routes: Routes = [
     canActivate: [roleGuard, featureGuard],
     data: { roles: FINANCE_FOUNDATION_ROLES, features: ['FINANCIAL_CORE', 'ADVANCED_FINANCE'] },
     loadComponent: () => import('./pages/finance-budget.page').then((m) => m.FinanceBudgetPage)
+  },
+  {
+    path: 'finance/forecast',
+    title: 'Planejamento & Forecast',
+    canActivate: [roleGuard, featureGuard],
+    data: { roles: FINANCE_FOUNDATION_ROLES, features: ['FINANCIAL_CORE', 'ADVANCED_FINANCE'] },
+    loadComponent: () => import('./pages/finance-forecast.page').then((m) => m.FinanceForecastPage)
   },
   {
     path: 'finance-operations',

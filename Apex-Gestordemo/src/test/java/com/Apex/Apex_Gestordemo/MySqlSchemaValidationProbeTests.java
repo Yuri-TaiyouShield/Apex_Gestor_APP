@@ -4,13 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-@EnabledIf("isMySqlAvailable")
+@Tag("mysql-schema-probe")
 @SpringBootTest(properties = {
         "spring.datasource.url=${DB_URL:jdbc:mysql://127.0.0.1:3306/apex_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}",
         "spring.datasource.username=${DB_USERNAME:root}",
@@ -25,12 +26,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 })
 class MySqlSchemaValidationProbeTests {
 
-    static boolean isMySqlAvailable() {
+    @BeforeAll
+    static void requireLocalMySql() {
         try (var socket = new Socket()) {
             socket.connect(new InetSocketAddress("127.0.0.1", 3306), 1000);
-            return true;
         } catch (Exception e) {
-            return false;
+            throw new IllegalStateException(
+                    "MySQL local em 127.0.0.1:3306 indisponivel para @Tag(\"mysql-schema-probe\"). Fail-fast ativo.", e);
         }
     }
 
@@ -43,7 +45,7 @@ class MySqlSchemaValidationProbeTests {
                 SELECT COUNT(*)
                 FROM flyway_schema_history
                 WHERE success = 1
-                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18')
+                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22')
                 """, Integer.class);
         Integer auditRevision = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
@@ -51,8 +53,33 @@ class MySqlSchemaValidationProbeTests {
                 WHERE table_schema = DATABASE()
                   AND table_name = 'audit_revision'
                 """, Integer.class);
+        Integer forecastTables = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM information_schema.tables
+                WHERE table_schema = DATABASE()
+                  AND table_name IN (
+                    'forecast_planejamento', 'forecast_versao', 'forecast_premissa',
+                    'forecast_linha_dre_mensal', 'forecast_fluxo_ncg_mensal'
+                  )
+                """, Integer.class);
+        Integer politicaSodCol = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM information_schema.columns
+                WHERE table_schema = DATABASE()
+                  AND table_name = 'politica_segregacao_aprovacao'
+                  AND column_name = 'exigir_aprovador_diferente'
+                """, Integer.class);
+        Integer v21V22Tables = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM information_schema.tables
+                WHERE table_schema = DATABASE()
+                  AND table_name IN ('caixa_operacao_filial', 'caixa_terminal', 'usuario_filial', 'produto_fornecedor')
+                """, Integer.class);
 
-        assertThat(migrations).isEqualTo(17);
+        assertThat(migrations).isEqualTo(21);
         assertThat(auditRevision).isEqualTo(1);
+        assertThat(forecastTables).isEqualTo(5);
+        assertThat(politicaSodCol).isEqualTo(1);
+        assertThat(v21V22Tables).isEqualTo(4);
     }
 }

@@ -884,6 +884,60 @@ class DreGerencialLote2IntegrationTests {
         assertThat(bd(json.readTree(consFev).get("cmvCompetencia").asText())).isEqualByComparingTo("-80.00");
     }
 
+    @Test
+    void deveDetalharLancamentosSemNumeroLinha() throws Exception {
+        TenantContext ctx = createTenant("drill-sem-linha");
+        String token = loginToken(ctx.dono.getLogin());
+        bootstrapFoundation(token);
+
+        PlanoContasGerencial contaAluguel = contaPorCodigo(ctx, "5.01");
+        TipoDespesa td = saveTipoDespesa(ctx, "Ocupacao");
+        Fornecedor forn = saveFornecedor(ctx, "Fornecedor Drill");
+        Categoria cat = saveCategoria(ctx, "Geral");
+        Cliente cli = saveCliente(ctx, "Cliente Drill");
+        Produto prod = saveProduto(ctx, cat, forn, "Camisa Drill", bd("30.00"), bd("100.00"));
+        PlanoContasGerencial contaVendas = contaPorCodigo(ctx, "1.01");
+
+        // Cria venda e despesa no mesmo mes para exercitar lancamentos reais sem filtro de linha
+        LocalDate nov = LocalDate.of(2026, 11, 10);
+        saveVenda(ctx, cli, prod, 1, bd("100.00"), bd("30.00"),
+                nov, VendaStatus.FINALIZADA, contaVendas.getIdPlanoConta());
+
+        Despesa d = new Despesa();
+        d.setDescricao("Aluguel Novembro");
+        d.setEmpresaId(ctx.empresaId);
+        d.setFilialId(ctx.filialId);
+        d.setTipoDespesa(td);
+        d.setPlanoContaId(contaAluguel.getIdPlanoConta());
+        d.setValor(bd("50.00"));
+        d.setDataCompetencia(nov);
+        d.setDataVencimento(nov);
+        d.setStatus(1);
+        despesaRepository.save(d);
+
+        String drillSemLinha = mvc.perform(get("/api/financeiro/dre/lancamentos")
+                        .param("tipoPeriodo", "MENSAL")
+                        .param("competencia", "2026-11")
+                        .param("compararPeriodoAnterior", "true")
+                        .param("consolidarFiliais", "false")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        JsonNode root = json.readTree(drillSemLinha);
+        assertThat(root.get("numeroLinhaFiltro").isNull()).isTrue();
+        assertThat(root.get("lancamentos").isArray()).isTrue();
+        assertThat(root.get("lancamentos").size()).isGreaterThanOrEqualTo(2);
+
+        // Parametro invalido continua retornando 400 (nunca 500)
+        mvc.perform(get("/api/financeiro/dre/lancamentos")
+                        .param("tipoPeriodo", "MENSAL")
+                        .param("competencia", "2026-11")
+                        .param("numeroLinha", "99")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest());
+    }
+
     // =========================================================================
     // Helpers de Teste
     // =========================================================================

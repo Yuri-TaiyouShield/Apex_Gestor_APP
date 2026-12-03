@@ -44,7 +44,7 @@ describe('app.routes (clients sub-routes)', () => {
     expect(newIndex).toBeLessThan(detailIndex);
 
     expect(listRoute?.data?.['reuseOnQueryParams']).toBeTrue();
-    expect(newRoute?.data?.['roles']).not.toContain('ROLE_VENDEDOR');
+    expect(newRoute?.data?.['roles']).toContain('ROLE_VENDEDOR');
     expect(editRoute?.data?.['roles']).not.toContain('ROLE_CAIXA');
     expect(newRoute?.data?.['roles']).toContain('ROLE_SUPERVISOR');
     expect(detailRoute?.data?.['roles']).toContain('ROLE_VENDEDOR');

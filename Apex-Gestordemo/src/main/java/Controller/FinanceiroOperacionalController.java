@@ -120,7 +120,10 @@ public class FinanceiroOperacionalController {
         return new ContaReceberResponseDTO(c.getIdContaReceber(), c.getVendaId(), numeroVenda,
                 c.getClienteId(), cliente, c.getFormaPagamentoId(), forma, c.getCondicaoPagamentoId(),
                 c.getCaixaSessaoId(), c.getValorBruto(), c.getDesconto(), c.getValorLiquido(),
-                c.getValorPago(), c.getSaldo(), c.getVencimento(), c.getStatus().name(), c.getEmpresaId(), c.getFilialId());
+                c.getValorPago(), c.getSaldo(), c.getVencimento(), c.getStatus().name(), c.getEmpresaId(), c.getFilialId(),
+                c.getDescricao(), c.getNumeroParcela(), c.getTotalParcelas(), c.getGrupoParcelamento(),
+                c.getModalidadeRecebivel() == null ? "DIRETO" : c.getModalidadeRecebivel().name(),
+                c.getTaxaPercentual(), c.getValorTaxa(), c.getDataPrevistaRepasse(), c.getVendaPagamentoId());
     }
 
     private ContaPagarResponseDTO toResponse(

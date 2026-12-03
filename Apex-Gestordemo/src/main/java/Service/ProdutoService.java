@@ -59,17 +59,21 @@ public class ProdutoService {
             throw new IllegalArgumentException("Descricao do produto e obrigatoria.");
         }
         String codigoBarras = normalize(produto.getCodigoBarras());
-        if (codigoBarras == null) {
-            throw new IllegalArgumentException("Codigo de barras e obrigatorio para produto vendavel.");
+        String codigoInterno = normalize(produto.getCodigoInterno());
+        if (codigoBarras == null && codigoInterno == null) {
+            throw new IllegalArgumentException("Codigo de barras ou codigo interno e obrigatorio para produto vendavel.");
         }
         produto.setCodigoBarras(codigoBarras);
-        Optional<Produto> produtoComMesmoCodigo = produtoRepository.findByCodigoBarrasAndEmpresaIdAndFilialId(
-                codigoBarras,
-                empresaAtual,
-                filialAtual);
-        if (produtoComMesmoCodigo.isPresent()
-                && !produtoComMesmoCodigo.get().getIdProduto().equals(produto.getIdProduto())) {
-            throw new IllegalArgumentException("Codigo de barras ja cadastrado neste escopo de empresa/filial.");
+        produto.setCodigoInterno(codigoInterno);
+        if (codigoBarras != null) {
+            Optional<Produto> produtoComMesmoCodigo = produtoRepository.findByCodigoBarrasAndEmpresaIdAndFilialId(
+                    codigoBarras,
+                    empresaAtual,
+                    filialAtual);
+            if (produtoComMesmoCodigo.isPresent()
+                    && !produtoComMesmoCodigo.get().getIdProduto().equals(produto.getIdProduto())) {
+                throw new IllegalArgumentException("Codigo de barras ja cadastrado neste escopo de empresa/filial.");
+            }
         }
         if (produto.getCategoria() == null || produto.getCategoria().getIdCategoria() == null) {
             throw new IllegalArgumentException("Categoria do produto e obrigatoria.");

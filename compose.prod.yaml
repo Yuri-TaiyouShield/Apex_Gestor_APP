@@ -1,0 +1,151 @@
+name: apex-gestor-prod
+
+services:
+  apex-db:
+    entrypoint:
+      - sh
+      - -eu
+      - -c
+      - |
+        if [ "$${MYSQL_USER:-}" = "root" ] || [ -z "$${MYSQL_USER:-}" ]; then
+          echo "ERRO: Usuario root ou vazio proibido para aplicacao em prod." >&2
+          exit 1
+        fi
+        exec docker-entrypoint.sh "$$@"
+      - --
+    environment:
+      MYSQL_USER: ${CONTAINER_DB_USERNAME:-apex_app}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD em segredo de producao}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Defina MYSQL_ROOT_PASSWORD em segredo de producao}
+    volumes:
+      - apex_mysql_prod_data:/var/lib/mysql
+    networks:
+      - apex_internal
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    mem_limit: 1536m
+    cpus: "2.0"
+    pids_limit: 256
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "prod"
+
+  rabbitmq:
+    networks:
+      - apex_internal
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    mem_limit: 512m
+    cpus: "1.0"
+    pids_limit: 256
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "prod"
+
+  backend-api:
+    entrypoint:
+      - sh
+      - -eu
+      - -c
+      - |
+        if [ "$${DB_USERNAME:-}" = "root" ] || [ -z "$${DB_USERNAME:-}" ]; then
+          echo "ERRO: DB_USERNAME root ou vazio proibido em prod." >&2
+          exit 1
+        fi
+        case ",$${APEX_CORS_ALLOWED_ORIGINS:-}," in
+          *"*"*|*"http://localhost"*|*"http://127.0.0.1"*)
+            echo "ERRO: Origens CORS wildcard ou HTTP loopback nao sao permitidas em prod." >&2
+            exit 1
+            ;;
+        esac
+        exec java -Djava.io.tmpdir=/tmp -jar /app/apex-gestor-api.jar "$$@"
+      - --
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JPA_DDL_AUTO: validate
+      APEX_SECURITY_REQUIRE_AUTH: "true"
+      APEX_SEED_HOMOLOGACAO: "false"
+      DB_USERNAME: ${CONTAINER_DB_USERNAME:-apex_app}
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD em segredo de producao}
+      APEX_JWT_SECRET: ${APEX_JWT_SECRET:?Defina APEX_JWT_SECRET (min 32 chars) em producao}
+      APEX_PRIVACY_HASH_PEPPER: ${APEX_PRIVACY_HASH_PEPPER:?Defina APEX_PRIVACY_HASH_PEPPER (segredo proprio) em producao}
+      APEX_CORS_ALLOWED_ORIGINS: ${APEX_CORS_ALLOWED_ORIGINS:?Defina APEX_CORS_ALLOWED_ORIGINS explicitamente em producao}
+    networks:
+      - apex_internal
+      - apex_edge
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m,uid=10001,gid=10001,mode=0700
+    cap_drop:
+      - ALL
+    mem_limit: 1024m
+    cpus: "1.5"
+    pids_limit: 256
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "prod"
+
+  web-client:
+    ports:
+      - "127.0.0.1:${HOST_WEB_CLIENT_PORT:-8081}:8080"
+    environment:
+      APEX_TRUST_X_FORWARDED_PROTO: ${APEX_TRUST_X_FORWARDED_PROTO:-false}
+    networks:
+      - apex_edge
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m,uid=101,gid=101,mode=0700
+      - /etc/nginx/conf.d:rw,noexec,nosuid,size=4m,uid=101,gid=101,mode=0755
+      - /var/cache/nginx:rw,noexec,nosuid,size=32m,uid=101,gid=101,mode=0755
+      - /var/run:rw,noexec,nosuid,size=4m,uid=101,gid=101,mode=0755
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    cpus: "0.5"
+    pids_limit: 128
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "prod"
+
+  web-staff:
+    ports:
+      - "127.0.0.1:${HOST_WEB_STAFF_PORT:-8082}:8080"
+    environment:
+      APEX_TRUST_X_FORWARDED_PROTO: ${APEX_TRUST_X_FORWARDED_PROTO:-false}
+    networks:
+      - apex_edge
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m,uid=101,gid=101,mode=0700
+      - /etc/nginx/conf.d:rw,noexec,nosuid,size=4m,uid=101,gid=101,mode=0755
+      - /var/cache/nginx:rw,noexec,nosuid,size=32m,uid=101,gid=101,mode=0755
+      - /var/run:rw,noexec,nosuid,size=4m,uid=101,gid=101,mode=0755
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    cpus: "0.5"
+    pids_limit: 128
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "prod"
+
+networks:
+  apex_internal:
+    internal: true
+  apex_edge:
+    driver: bridge
+
+volumes:
+  apex_mysql_prod_data:

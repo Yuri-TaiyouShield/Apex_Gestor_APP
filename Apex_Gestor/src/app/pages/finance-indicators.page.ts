@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { IonContent } from '@ionic/angular/standalone';
 
 import { ApexApiService } from '../core/apex-api.service';
 import { AuthService } from '../core/auth.service';
@@ -30,8 +31,9 @@ type IndicatorsTab =
 @Component({
   selector: 'app-finance-indicators-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, IonContent],
   template: `
+    <ion-content>
     <div class="ind-shell">
       <header class="ind-hero">
         <div class="ind-hero__main">
@@ -61,14 +63,14 @@ type IndicatorsTab =
       @if (mensagemSucesso()) {
         <div class="alert alert--success" role="status">
           <span>{{ mensagemSucesso() }}</span>
-          <button type="button" class="alert__close" (click)="mensagemSucesso.set(null)">×</button>
+          <button type="button" class="alert__close" aria-label="Fechar aviso" (click)="mensagemSucesso.set(null)">×</button>
         </div>
       }
 
       @if (erro()) {
         <div class="alert alert--error" role="alert">
           <span>{{ erro() }}</span>
-          <button type="button" class="alert__close" (click)="erro.set(null)">×</button>
+          <button type="button" class="alert__close" aria-label="Fechar aviso" (click)="erro.set(null)">×</button>
         </div>
       }
 
@@ -433,56 +435,60 @@ type IndicatorsTab =
             <div class="grid-2">
               <div class="card">
                 <h3>Ponto de Equilíbrio por Filial</h3>
-                <table class="ind-table">
-                  <thead>
-                    <tr>
-                      <th>Filial</th>
-                      <th class="text-right">Receita Atual</th>
-                      <th class="text-right">PEC (R$)</th>
-                      <th class="text-right">PEF (R$)</th>
-                      <th class="text-right">PEE (R$)</th>
-                      <th>Situação</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (item of p.pontoEquilibrio.porFilial; track item.escopoId) {
+                <div class="table-wrap">
+                  <table class="ind-table">
+                    <thead>
                       <tr>
-                        <td><strong>{{ item.escopoNome }}</strong></td>
-                        <td class="text-right">{{ formatCurrency(item.receitaLiquidaAtual) }}</td>
-                        <td class="text-right">{{ formatCurrencyOrNA(item.pontoEquilibrioContabilReceita) }}</td>
-                        <td class="text-right">{{ formatCurrencyOrNA(item.pontoEquilibrioFinanceiroReceita) }}</td>
-                        <td class="text-right">{{ formatCurrencyOrNA(item.pontoEquilibrioEconomicoReceita) }}</td>
-                        <td>{{ item.situacaoEquilibrio }}</td>
+                        <th>Filial</th>
+                        <th class="text-right">Receita Atual</th>
+                        <th class="text-right">PEC (R$)</th>
+                        <th class="text-right">PEF (R$)</th>
+                        <th class="text-right">PEE (R$)</th>
+                        <th>Situação</th>
                       </tr>
-                    }
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      @for (item of p.pontoEquilibrio.porFilial; track item.escopoId) {
+                        <tr>
+                          <td><strong>{{ item.escopoNome }}</strong></td>
+                          <td class="text-right">{{ formatCurrency(item.receitaLiquidaAtual) }}</td>
+                          <td class="text-right">{{ formatCurrencyOrNA(item.pontoEquilibrioContabilReceita) }}</td>
+                          <td class="text-right">{{ formatCurrencyOrNA(item.pontoEquilibrioFinanceiroReceita) }}</td>
+                          <td class="text-right">{{ formatCurrencyOrNA(item.pontoEquilibrioEconomicoReceita) }}</td>
+                          <td>{{ item.situacaoEquilibrio }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               <div class="card">
                 <h3>Ponto de Equilíbrio por Categoria (Mix Rateado)</h3>
-                <table class="ind-table">
-                  <thead>
-                    <tr>
-                      <th>Categoria</th>
-                      <th class="text-right">Receita Atual</th>
-                      <th class="text-right">PEC (R$)</th>
-                      <th class="text-right">Margem Seg.</th>
-                      <th>Situação</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (item of p.pontoEquilibrio.porCategoria; track item.escopoId) {
+                <div class="table-wrap">
+                  <table class="ind-table">
+                    <thead>
                       <tr>
-                        <td><strong>{{ item.escopoNome }}</strong></td>
-                        <td class="text-right">{{ formatCurrency(item.receitaLiquidaAtual) }}</td>
-                        <td class="text-right">{{ formatCurrencyOrNA(item.pontoEquilibrioContabilReceita) }}</td>
-                        <td class="text-right">{{ formatPercentOrNA(item.margemSegurancaPercentual) }}</td>
-                        <td>{{ item.situacaoEquilibrio }}</td>
+                        <th>Categoria</th>
+                        <th class="text-right">Receita Atual</th>
+                        <th class="text-right">PEC (R$)</th>
+                        <th class="text-right">Margem Seg.</th>
+                        <th>Situação</th>
                       </tr>
-                    }
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      @for (item of p.pontoEquilibrio.porCategoria; track item.escopoId) {
+                        <tr>
+                          <td><strong>{{ item.escopoNome }}</strong></td>
+                          <td class="text-right">{{ formatCurrency(item.receitaLiquidaAtual) }}</td>
+                          <td class="text-right">{{ formatCurrencyOrNA(item.pontoEquilibrioContabilReceita) }}</td>
+                          <td class="text-right">{{ formatPercentOrNA(item.margemSegurancaPercentual) }}</td>
+                          <td>{{ item.situacaoEquilibrio }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </section>
@@ -724,30 +730,32 @@ type IndicatorsTab =
                 </div>
 
                 <h4 style="margin-top: 1rem;">Evolução Mensal dos Prazos (Últimos 3 Meses)</h4>
-                <table class="ind-table">
-                  <thead>
-                    <tr>
-                      <th>Competência</th>
-                      <th class="text-right">PME</th>
-                      <th class="text-right">PMR</th>
-                      <th class="text-right">PMP</th>
-                      <th class="text-right">Ciclo Op.</th>
-                      <th class="text-right">Ciclo Fin.</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (ev of p.prazosCiclos.evolucaoMensal; track ev.competencia) {
+                <div class="table-wrap">
+                  <table class="ind-table">
+                    <thead>
                       <tr>
-                        <td>{{ ev.competencia }}</td>
-                        <td class="text-right">{{ formatDaysOrNA(ev.pmeDias) }}</td>
-                        <td class="text-right">{{ formatDaysOrNA(ev.pmrDias) }}</td>
-                        <td class="text-right">{{ formatDaysOrNA(ev.pmpDias) }}</td>
-                        <td class="text-right">{{ formatDaysOrNA(ev.cicloOperacionalDias) }}</td>
-                        <td class="text-right"><strong>{{ formatDaysOrNA(ev.cicloFinanceiroDias) }}</strong></td>
+                        <th>Competência</th>
+                        <th class="text-right">PME</th>
+                        <th class="text-right">PMR</th>
+                        <th class="text-right">PMP</th>
+                        <th class="text-right">Ciclo Op.</th>
+                        <th class="text-right">Ciclo Fin.</th>
                       </tr>
-                    }
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      @for (ev of p.prazosCiclos.evolucaoMensal; track ev.competencia) {
+                        <tr>
+                          <td>{{ ev.competencia }}</td>
+                          <td class="text-right">{{ formatDaysOrNA(ev.pmeDias) }}</td>
+                          <td class="text-right">{{ formatDaysOrNA(ev.pmrDias) }}</td>
+                          <td class="text-right">{{ formatDaysOrNA(ev.pmpDias) }}</td>
+                          <td class="text-right">{{ formatDaysOrNA(ev.cicloOperacionalDias) }}</td>
+                          <td class="text-right"><strong>{{ formatDaysOrNA(ev.cicloFinanceiroDias) }}</strong></td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </section>
@@ -1120,6 +1128,7 @@ type IndicatorsTab =
         }
       }
     </div>
+    </ion-content>
   `,
   styles: [
     `
@@ -1137,8 +1146,8 @@ type IndicatorsTab =
         align-items: flex-start;
         gap: 1rem;
         flex-wrap: wrap;
-        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-        color: #f8fafc;
+        background: var(--apex-bg-sidebar);
+        color: var(--apex-sidebar-text);
         padding: 1.5rem;
         border-radius: 1rem;
       }
@@ -1148,13 +1157,17 @@ type IndicatorsTab =
         flex-wrap: wrap;
         margin-bottom: 0.5rem;
       }
+      .ind-hero .badge--outline {
+        border-color: var(--apex-sidebar-border);
+        color: var(--apex-sidebar-text);
+      }
       .ind-hero h1 {
         margin: 0 0 0.4rem;
         font-size: 1.45rem;
       }
       .ind-hero__subtitle {
         margin: 0;
-        color: #cbd5e1;
+        color: var(--apex-sidebar-muted);
         max-width: 780px;
         font-size: 0.92rem;
       }
@@ -1164,15 +1177,16 @@ type IndicatorsTab =
         flex-wrap: wrap;
       }
       .card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
+        background: var(--apex-bg-surface);
+        border: 1px solid var(--apex-border-default);
         border-radius: 0.85rem;
         padding: 1.15rem;
-        color: #0f172a;
+        color: var(--apex-text-primary);
+        min-width: 0;
       }
       .card--warning {
-        border-color: #f59e0b;
-        background: #fffbeb;
+        border-color: var(--apex-status-warning-border);
+        background: var(--apex-status-warning-bg);
       }
       .card__header-row {
         display: flex;
@@ -1194,14 +1208,16 @@ type IndicatorsTab =
         gap: 0.3rem;
         font-size: 0.82rem;
         font-weight: 600;
-        color: #334155;
+        color: var(--apex-text-secondary);
       }
       .field input,
       .field select {
         padding: 0.5rem 0.65rem;
-        border: 1px solid #cbd5e1;
+        border: 1px solid var(--apex-border-default);
         border-radius: 0.5rem;
         font-size: 0.88rem;
+        background: var(--apex-bg-input);
+        color: var(--apex-text-primary);
       }
       .field--checkbox {
         flex-direction: row;
@@ -1214,36 +1230,38 @@ type IndicatorsTab =
         gap: 0.85rem;
       }
       .kpi-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
+        background: var(--apex-bg-surface);
+        border: 1px solid var(--apex-border-default);
         border-radius: 0.85rem;
         padding: 1rem;
         display: flex;
         flex-direction: column;
         gap: 0.3rem;
+        min-width: 0;
       }
       .kpi-card--highlight {
-        border-color: #0ea5e9;
-        background: #f0f9ff;
+        border-color: var(--apex-status-info-border);
+        background: var(--apex-status-info-bg);
       }
       .kpi-card__label {
         font-size: 0.76rem;
-        color: #64748b;
+        color: var(--apex-text-muted);
         text-transform: uppercase;
       }
       .kpi-card__value {
         font-size: 1.25rem;
-        color: #0f172a;
+        color: var(--apex-text-primary);
+        font-variant-numeric: tabular-nums;
       }
       .kpi-card__meta {
         font-size: 0.78rem;
-        color: #64748b;
+        color: var(--apex-text-muted);
       }
       .ind-tabs {
         display: flex;
         gap: 0.5rem;
         flex-wrap: wrap;
-        border-bottom: 1px solid #cbd5e1;
+        border-bottom: 1px solid var(--apex-border-default);
         padding-bottom: 0.5rem;
       }
       .ind-tabs button {
@@ -1254,11 +1272,15 @@ type IndicatorsTab =
         cursor: pointer;
         font-weight: 600;
         font-size: 0.84rem;
-        color: #475569;
+        color: var(--apex-text-secondary);
+      }
+      .ind-tabs button:hover {
+        background: var(--apex-bg-surface-subtle);
+        color: var(--apex-text-primary);
       }
       .ind-tabs button.active {
-        background: #0f172a;
-        color: #ffffff;
+        background: var(--apex-fill-primary);
+        color: var(--apex-fill-primary-contrast);
       }
       .tab-panel {
         display: flex;
@@ -1267,22 +1289,26 @@ type IndicatorsTab =
       }
       .grid-2 {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
         gap: 1rem;
+      }
+      .grid-2 > * {
+        min-width: 0;
       }
       .catalog-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
         gap: 0.85rem;
       }
       .indicator-card {
-        border: 1px solid #e2e8f0;
+        border: 1px solid var(--apex-border-default);
         border-radius: 0.75rem;
         padding: 0.9rem;
-        background: #f8fafc;
+        background: var(--apex-bg-surface-muted);
         display: flex;
         flex-direction: column;
         gap: 0.45rem;
+        min-width: 0;
       }
       .indicator-card__top {
         display: flex;
@@ -1291,14 +1317,16 @@ type IndicatorsTab =
       }
       .indicator-card__result strong {
         font-size: 1.35rem;
-        color: #0f172a;
+        color: var(--apex-text-primary);
+        font-variant-numeric: tabular-nums;
       }
       .indicator-card__formula {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
+        background: var(--apex-bg-surface);
+        border: 1px solid var(--apex-border-default);
         border-radius: 0.45rem;
         padding: 0.4rem 0.55rem;
         font-size: 0.78rem;
+        color: var(--apex-text-secondary);
       }
       .pe-cards-3 {
         display: grid;
@@ -1307,8 +1335,8 @@ type IndicatorsTab =
         margin-top: 0.75rem;
       }
       .pe-box {
-        border: 1px solid #e2e8f0;
-        background: #f8fafc;
+        border: 1px solid var(--apex-border-default);
+        background: var(--apex-bg-surface-muted);
         border-radius: 0.65rem;
         padding: 0.85rem;
         display: flex;
@@ -1322,8 +1350,8 @@ type IndicatorsTab =
         margin-top: 0.65rem;
       }
       .summary-strip div {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background: var(--apex-bg-surface-muted);
+        border: 1px solid var(--apex-border-default);
         border-radius: 0.55rem;
         padding: 0.6rem 0.75rem;
         display: flex;
@@ -1331,26 +1359,34 @@ type IndicatorsTab =
         gap: 0.2rem;
       }
       .summary-strip__highlight {
-        background: #f0f9ff !important;
-        border-color: #0ea5e9 !important;
+        background: var(--apex-status-info-bg) !important;
+        border-color: var(--apex-status-info-border) !important;
       }
       .ind-table {
         width: 100%;
         border-collapse: collapse;
         font-size: 0.84rem;
+        font-variant-numeric: tabular-nums;
       }
       .ind-table th,
       .ind-table td {
         padding: 0.55rem 0.6rem;
-        border-bottom: 1px solid #e2e8f0;
+        border-bottom: 1px solid var(--apex-border-default);
         text-align: left;
+        color: var(--apex-text-primary);
+      }
+      .ind-table th {
+        background: var(--apex-bg-surface-muted);
+        color: var(--apex-text-secondary);
       }
       .ind-table th.text-right,
       .ind-table td.text-right {
         text-align: right;
       }
       .table-wrap {
+        width: 100%;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
       }
       .form-row {
         display: grid;
@@ -1361,7 +1397,7 @@ type IndicatorsTab =
       .ind-inline-form {
         margin-top: 1rem;
         padding-top: 0.85rem;
-        border-top: 1px solid #e2e8f0;
+        border-top: 1px solid var(--apex-border-default);
       }
       .btn {
         padding: 0.5rem 0.9rem;
@@ -1375,13 +1411,13 @@ type IndicatorsTab =
         align-items: center;
       }
       .btn--primary {
-        background: #0284c7;
-        color: #ffffff;
+        background: var(--apex-fill-primary);
+        color: var(--apex-fill-primary-contrast);
       }
       .btn--outline {
-        border-color: #cbd5e1;
-        background: #ffffff;
-        color: #0f172a;
+        border-color: var(--apex-border-default);
+        background: var(--apex-bg-surface);
+        color: var(--apex-text-primary);
       }
       .btn--ghost {
         background: rgba(255, 255, 255, 0.12);
@@ -1395,16 +1431,20 @@ type IndicatorsTab =
         font-size: 0.72rem;
         font-weight: 600;
       }
-      .badge--accent { background: #0284c7; color: #ffffff; }
-      .badge--simulado { background: #7c3aed; color: #ffffff; }
-      .badge--outline { border: 1px solid #cbd5e1; color: #475569; }
-      .badge--success { background: #dcfce7; color: #166534; }
-      .badge--danger { background: #fee2e2; color: #991b1b; }
-      .badge--warning { background: #fef3c7; color: #92400e; }
-      .clean-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.35rem; }
-      .text-success { color: #15803d; }
-      .text-danger { color: #b91c1c; }
-      .text-muted { color: #64748b; }
+      .badge--accent { background: var(--apex-fill-primary); color: var(--apex-fill-primary-contrast); }
+      .badge--simulado {
+        background: var(--apex-indigo-soft);
+        color: var(--apex-brand-secondary);
+        border: 1px solid color-mix(in srgb, var(--apex-brand-secondary) 30%, transparent);
+      }
+      .badge--outline { border: 1px solid var(--apex-border-default); color: var(--apex-text-secondary); }
+      .badge--success { background: var(--apex-status-success-bg); color: var(--apex-status-success); border: 1px solid var(--apex-status-success-border); }
+      .badge--danger { background: var(--apex-status-danger-bg); color: var(--apex-status-danger); border: 1px solid var(--apex-status-danger-border); }
+      .badge--warning { background: var(--apex-status-warning-bg); color: var(--apex-status-warning); border: 1px solid var(--apex-status-warning-border); }
+      .clean-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.35rem; color: var(--apex-text-secondary); }
+      .text-success { color: var(--apex-status-success); }
+      .text-danger { color: var(--apex-status-danger); }
+      .text-muted { color: var(--apex-text-muted); }
       .d-block { display: block; }
       .alert {
         display: flex;
@@ -1413,9 +1453,21 @@ type IndicatorsTab =
         padding: 0.75rem 1rem;
         border-radius: 0.65rem;
       }
-      .alert--success { background: #dcfce7; color: #166534; }
-      .alert--error { background: #fee2e2; color: #991b1b; }
-      .alert__close { background: none; border: none; font-size: 1.1rem; cursor: pointer; }
+      .alert--success { background: var(--apex-status-success-bg); color: var(--apex-status-success); border: 1px solid var(--apex-status-success-border); }
+      .alert--error { background: var(--apex-status-danger-bg); color: var(--apex-status-danger); border: 1px solid var(--apex-status-danger-border); }
+      .alert__close {
+        background: none;
+        border: none;
+        font-size: 1.1rem;
+        cursor: pointer;
+        min-width: 28px;
+        min-height: 28px;
+        color: inherit;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 0.35rem;
+      }
     `
   ]
 })

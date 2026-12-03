@@ -100,7 +100,37 @@ public class FormaPagamentoController {
         formaPagamento.setDescricao(body.descricao());
         formaPagamento.setTipoPagamento(body.tipoPagamento());
         formaPagamento.setStatus(body.status() == null ? fallbackStatus : body.status());
+        String modalidade = body.modalidadePadrao() != null && !body.modalidadePadrao().isBlank()
+                ? body.modalidadePadrao().trim().toUpperCase(java.util.Locale.ROOT)
+                : inferirModalidade(body.nome(), body.tipoPagamento());
+        formaPagamento.setModalidadePadrao(modalidade);
+        formaPagamento.setAceitaTroco(body.aceitaTroco() != null ? body.aceitaTroco() : "DINHEIRO".equals(modalidade));
+        formaPagamento.setGeraRecebivel(body.geraRecebivel() != null ? body.geraRecebivel()
+                : java.util.Set.of("CARTAO_CREDITO", "CARTAO_DEBITO", "CREDIARIO", "BOLETO").contains(modalidade));
+        formaPagamento.setBaixaAutomatica(body.baixaAutomatica() != null ? body.baixaAutomatica()
+                : !formaPagamento.isGeraRecebivel());
+        formaPagamento.setPermiteParcelamento(body.permiteParcelamento() != null ? body.permiteParcelamento()
+                : java.util.Set.of("CARTAO_CREDITO", "CREDIARIO").contains(modalidade));
+        formaPagamento.setMaxParcelas(body.maxParcelas() != null ? body.maxParcelas()
+                : (formaPagamento.isPermiteParcelamento() ? 12 : 1));
+        formaPagamento.setPrazoRepasseDias(body.prazoRepasseDias() != null ? body.prazoRepasseDias()
+                : ("CARTAO_DEBITO".equals(modalidade) ? 1
+                        : (java.util.Set.of("CARTAO_CREDITO", "CREDIARIO").contains(modalidade) ? 30 : 0)));
+        formaPagamento.setTaxaPercentualPadrao(body.taxaPercentualPadrao() != null
+                ? body.taxaPercentualPadrao()
+                : java.math.BigDecimal.ZERO);
         return formaPagamento;
+    }
+
+    private String inferirModalidade(String nome, Integer tipoPagamento) {
+        String upper = nome == null ? "" : nome.toUpperCase(java.util.Locale.ROOT);
+        if (upper.contains("DINHEIRO") || Integer.valueOf(1).equals(tipoPagamento)) return "DINHEIRO";
+        if (upper.contains("PIX") || Integer.valueOf(2).equals(tipoPagamento)) return "PIX";
+        if (upper.contains("DEBITO") || upper.contains("DÉBITO")) return "CARTAO_DEBITO";
+        if (upper.contains("VALE") || Integer.valueOf(4).equals(tipoPagamento)) return "CREDITO_VALE";
+        if (upper.contains("CREDIARIO") || upper.contains("PRAZO") || upper.contains("BOLETO")) return "CREDIARIO";
+        if (upper.contains("CART") || Integer.valueOf(3).equals(tipoPagamento)) return "CARTAO_CREDITO";
+        return "DIRETO";
     }
 
     private FormaPagamentoResponseDTO toResponse(FormaPagamento formaPagamento) {
@@ -111,7 +141,15 @@ public class FormaPagamentoController {
                 formaPagamento.getTipoPagamento(),
                 formaPagamento.getStatus(),
                 formaPagamento.getEmpresaId(),
-                formaPagamento.getFilialId());
+                formaPagamento.getFilialId(),
+                formaPagamento.isGeraRecebivel(),
+                formaPagamento.isBaixaAutomatica(),
+                formaPagamento.isPermiteParcelamento(),
+                formaPagamento.getMaxParcelas(),
+                formaPagamento.getPrazoRepasseDias(),
+                formaPagamento.getTaxaPercentualPadrao(),
+                formaPagamento.isAceitaTroco(),
+                formaPagamento.getModalidadePadrao());
     }
 
     private Long empresaId(HttpServletRequest request) {

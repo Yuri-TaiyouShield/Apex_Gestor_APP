@@ -197,7 +197,9 @@ public class ClienteController {
         cliente.setNomeFantasia(request.nomeFantasia());
         cliente.setRgIe(request.rgIe());
         cliente.setSituacaoFiscal(request.situacaoFiscal());
-        cliente.setObservacoes(request.observacoes());
+        if (request.observacoes() != null || existente == null) {
+            cliente.setObservacoes(request.observacoes());
+        }
         if (request.status() != null) {
             cliente.setStatus(request.status());
         }

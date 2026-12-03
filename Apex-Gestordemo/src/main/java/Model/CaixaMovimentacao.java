@@ -34,6 +34,18 @@ public class CaixaMovimentacao {
     @Column(name = "referencia_id")
     private Long referenciaId;
 
+    @Column(name = "empresa_id")
+    private Long empresaId;
+
+    @Column(name = "filial_id")
+    private Long filialId;
+
+    @Column(name = "forma_pagamento_id")
+    private Long formaPagamentoId;
+
+    @Column(name = "operador_login", length = 80)
+    private String operadorLogin;
+
     @Column(name = "criado_em", nullable = false)
     private LocalDateTime criadoEm;
 }

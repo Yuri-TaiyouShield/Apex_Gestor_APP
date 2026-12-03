@@ -9,6 +9,7 @@ import { AuthService } from '../core/auth.service';
 import { DEMO_MODE, DEMO_PASSWORD } from '../core/app-variant';
 import { LicenseService } from '../core/license.service';
 import { SessionService } from '../core/session.service';
+import { ApexLogoComponent } from '../shared/ui/apex-logo/apex-logo.component';
 
 interface LoginPreset {
   label: string;
@@ -21,7 +22,7 @@ const CLIENT_ROLES = new Set(['ROLE_CLIENTE_B2C', 'ROLE_CLIENTE']);
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ApexLogoComponent],
   templateUrl: './login.page.html',
   styleUrl: './login.page.css'
 })

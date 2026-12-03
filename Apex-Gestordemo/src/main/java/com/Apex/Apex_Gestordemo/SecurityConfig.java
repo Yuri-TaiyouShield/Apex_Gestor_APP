@@ -41,11 +41,14 @@ public class SecurityConfig {
             "VENDEDOR", "CAIXA", "SUPERVISOR", "GESTOR", "GERENTE", "ADMIN", "ADMINISTRACAO", "ADMIN_MASTER",
             "DONO", "DONO_GERENTE", "SYSADMIN"
     };
+    private static final String[] CASHIER_ADMIN_ROLES = {
+            "GESTOR", "GERENTE", "ADMIN", "ADMINISTRACAO", "DONO", "DONO_GERENTE", "SYSADMIN"
+    };
     private static final String[] CASHIER_ROLES = {
-            "CAIXA", "GESTOR", "GERENTE", "ADMIN", "ADMINISTRACAO", "ADMIN_MASTER", "DONO", "DONO_GERENTE", "SYSADMIN"
+            "CAIXA", "SUPERVISOR", "GESTOR", "GERENTE", "ADMIN", "ADMINISTRACAO", "ADMIN_MASTER", "DONO", "DONO_GERENTE", "SYSADMIN"
     };
     private static final String[] CASHIER_VIEW_ROLES = {
-            "CAIXA", "FINANCEIRO", "FINANCAS", "AUDITOR", "CONTADOR",
+            "CAIXA", "SUPERVISOR", "FINANCEIRO", "FINANCAS", "AUDITOR", "CONTADOR",
             "GESTOR", "GERENTE", "ADMIN", "ADMINISTRACAO", "ADMIN_MASTER", "DONO", "DONO_GERENTE", "SYSADMIN"
     };
     private static final String[] STOCK_ROLES = {
@@ -145,10 +148,19 @@ public class SecurityConfig {
                         .requestMatchers("/api/despesas/**", "/api/relatorios/**", "/api/admcalc/**",
                                 "/api/condicoes-pagamento/**")
                         .hasAnyRole(FINANCE_ROLES)
-                        .requestMatchers(HttpMethod.GET, "/api/caixa/atual", "/api/caixa/historico")
+                        .requestMatchers(HttpMethod.GET, "/api/caixa/atual", "/api/caixa/historico",
+                                "/api/caixa/operacao/atual", "/api/caixa/operacao/*/conferencia",
+                                "/api/caixa/terminais", "/api/caixa/sessoes-abertas")
                         .hasAnyRole(CASHIER_VIEW_ROLES)
+                        .requestMatchers(HttpMethod.POST, "/api/caixa/operacao/**", "/api/caixa/terminais/**",
+                                "/api/caixa/abrir", "/api/caixa/*/fechar")
+                        .hasAnyRole(CASHIER_ADMIN_ROLES)
                         .requestMatchers("/api/caixa/**")
                         .hasAnyRole(CASHIER_ROLES)
+                        .requestMatchers(HttpMethod.GET, "/api/filiais/minhas")
+                        .hasAnyRole(STAFF_READ_ROLES)
+                        .requestMatchers("/api/filiais/**")
+                        .hasAnyRole(PRIVACY_OWNER_ROLES)
                         .requestMatchers("/api/grupos-produtos/**", "/api/categorias/**", "/api/formaspagamento/**")
                         .hasAnyRole(ADMIN_ROLES)
                         .requestMatchers("/api/usuarios/**", "/api/perfis/**", "/api/menus/**")

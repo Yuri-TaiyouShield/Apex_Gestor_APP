@@ -68,6 +68,8 @@ public class ContaPagar {
     private String periodicidade;
     @Column(name = "conta_financeira_id")
     private Long contaFinanceiraId;
+    @Column(name = "nf_entrada_id")
+    private Long nfEntradaId;
     @Version
     @Column(nullable = false)
     private Long version;

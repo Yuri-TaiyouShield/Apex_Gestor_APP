@@ -106,6 +106,10 @@ describe('LoginPage', () => {
     const demoButtons = Array.from(host.querySelectorAll('.demo-details .segmented-control button')).map((b) => b.textContent?.trim());
     expect(demoButtons).toEqual(['Caixa', 'Vendedor', 'Gerente', 'Admin']);
     expect(demoButtons).not.toContain('Cliente');
+
+    const loginLogoSvg = host.querySelector('.brand-mark app-apex-logo svg.apex-logo-svg');
+    expect(loginLogoSvg).not.toBeNull();
+    expect(host.querySelectorAll('.brand-mark app-apex-logo circle.apex-logo-orb').length).toBe(5);
   });
 
   it('inicializa demoPersona a partir da sessão quando válida ou cai em gerente para cliente', () => {

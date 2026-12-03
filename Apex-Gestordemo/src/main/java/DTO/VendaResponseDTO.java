@@ -1,6 +1,7 @@
 package DTO;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -29,13 +30,87 @@ public record VendaResponseDTO(
         LocalDateTime finalizadoEm,
         String motivoRecusa,
         List<ItemDTO> itens,
-        List<PagamentoDTO> pagamentos) {
+        List<PagamentoDTO> pagamentos,
+        BigDecimal valorBruto,
+        String descontoTipo,
+        BigDecimal descontoPercentual,
+        String motivoDesconto,
+        String observacaoEntrega,
+        String observacaoFinanceira,
+        BigDecimal valorPagoParcial,
+        BigDecimal valorSaldoPendente) {
 
-    public record ItemDTO(Long produtoId, String descricao, Integer quantidade, BigDecimal precoUnitario,
-            BigDecimal precoTotal) {
+    public VendaResponseDTO(
+            Long idVenda,
+            Long clienteId,
+            String clienteNome,
+            Long usuarioId,
+            String usuarioNome,
+            String numeroVenda,
+            String status,
+            BigDecimal valorTotal,
+            BigDecimal desconto,
+            String observacao,
+            Long empresaId,
+            Long filialId,
+            Long caixaSessaoId,
+            Long condicaoPagamentoId,
+            Long formaPagamentoRealId,
+            BigDecimal valorRecebido,
+            BigDecimal troco,
+            BigDecimal diferenca,
+            LocalDateTime dataVenda,
+            LocalDateTime enviadoCaixaEm,
+            LocalDateTime recebidoCaixaEm,
+            LocalDateTime finalizadoEm,
+            String motivoRecusa,
+            List<ItemDTO> itens,
+            List<PagamentoDTO> pagamentos) {
+        this(idVenda, clienteId, clienteNome, usuarioId, usuarioNome, numeroVenda, status,
+                valorTotal, desconto, observacao, empresaId, filialId, caixaSessaoId,
+                condicaoPagamentoId, formaPagamentoRealId, valorRecebido, troco, diferenca,
+                dataVenda, enviadoCaixaEm, recebidoCaixaEm, finalizadoEm, motivoRecusa,
+                itens, pagamentos, valorTotal, "VALOR", BigDecimal.ZERO, null, null, null, null, null);
     }
 
-    public record PagamentoDTO(Long formaPagamentoId, String nome, BigDecimal valorPago, Integer numeroParcelas,
-            Long creditoId) {
+    public record ItemDTO(
+            Long produtoId,
+            String descricao,
+            Integer quantidade,
+            BigDecimal precoUnitario,
+            BigDecimal precoTotal,
+            BigDecimal valorBruto,
+            String descontoTipo,
+            BigDecimal descontoPercentual,
+            BigDecimal descontoValor) {
+
+        public ItemDTO(Long produtoId, String descricao, Integer quantidade, BigDecimal precoUnitario,
+                BigDecimal precoTotal) {
+            this(produtoId, descricao, quantidade, precoUnitario, precoTotal, precoTotal, "VALOR", BigDecimal.ZERO,
+                    BigDecimal.ZERO);
+        }
+    }
+
+    public record PagamentoDTO(
+            Long idVendaPagamento,
+            Long formaPagamentoId,
+            String nome,
+            BigDecimal valorPago,
+            Integer numeroParcelas,
+            Long creditoId,
+            String statusPagamento,
+            BigDecimal taxaPercentual,
+            BigDecimal valorTaxa,
+            BigDecimal valorLiquido,
+            String bandeira,
+            String codigoAutorizacao,
+            String nsu,
+            LocalDate dataVencimento) {
+
+        public PagamentoDTO(Long formaPagamentoId, String nome, BigDecimal valorPago, Integer numeroParcelas,
+                Long creditoId) {
+            this(null, formaPagamentoId, nome, valorPago, numeroParcelas, creditoId, "RECEBIDO",
+                    BigDecimal.ZERO, BigDecimal.ZERO, valorPago, null, null, null, null);
+        }
     }
 }

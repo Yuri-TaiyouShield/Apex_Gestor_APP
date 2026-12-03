@@ -51,6 +51,8 @@ public class FluxoCaixaController {
 
     @Autowired(required = false)
     private TenantFeatureGuardService tenantFeatureGuardService;
+    @Autowired(required = false)
+    private Service.FilialAccessGuardService filialAccessGuardService;
 
     public FluxoCaixaController(
             FluxoCaixaService fluxoCaixaService,
@@ -71,6 +73,9 @@ public class FluxoCaixaController {
             @RequestParam(required = false) Boolean consolidarFiliais,
             HttpServletRequest request) {
         requireReadPermission(request);
+        Long empresaId = tenantScopeService.empresaId(request);
+        Long filialId = tenantScopeService.filialId(request);
+        validarEscopoFilial(request, filialFiltroId, consolidarFiliais, empresaId, filialId);
         return ResponseEntity.ok(fluxoCaixaService.consultarPainelFluxoCaixa(
                 dataInicio,
                 dataFim,
@@ -78,8 +83,8 @@ public class FluxoCaixaController {
                 centroCustoId,
                 filialFiltroId,
                 consolidarFiliais,
-                tenantScopeService.empresaId(request),
-                tenantScopeService.filialId(request)));
+                empresaId,
+                filialId));
     }
 
     @PostMapping("/simular")
@@ -91,14 +96,17 @@ public class FluxoCaixaController {
             @RequestParam(required = false) Boolean consolidarFiliais,
             HttpServletRequest request) {
         requireReadPermission(request);
+        Long empresaId = tenantScopeService.empresaId(request);
+        Long filialId = tenantScopeService.filialId(request);
+        validarEscopoFilial(request, filialFiltroId, consolidarFiliais, empresaId, filialId);
         return ResponseEntity.ok(fluxoCaixaService.simularProjecao(
                 body,
                 contaFinanceiraId,
                 centroCustoId,
                 filialFiltroId,
                 consolidarFiliais,
-                tenantScopeService.empresaId(request),
-                tenantScopeService.filialId(request)));
+                empresaId,
+                filialId));
     }
 
     @GetMapping("/contas")
@@ -107,11 +115,14 @@ public class FluxoCaixaController {
             @RequestParam(required = false) Boolean consolidarFiliais,
             HttpServletRequest request) {
         requireReadPermission(request);
+        Long empresaId = tenantScopeService.empresaId(request);
+        Long filialId = tenantScopeService.filialId(request);
+        validarEscopoFilial(request, null, consolidarFiliais, empresaId, filialId);
         return ResponseEntity.ok(fluxoCaixaService.listarContas(
                 somenteAtivas,
                 consolidarFiliais,
-                tenantScopeService.empresaId(request),
-                tenantScopeService.filialId(request)));
+                empresaId,
+                filialId));
     }
 
     @PostMapping({"/contas/inicializar-padrao", "/contas/bootstrap"})
@@ -287,6 +298,13 @@ public class FluxoCaixaController {
             tenantFeatureGuardService.requireFeature(request, ApexFeature.FINANCIAL_CORE, "Financeiro", acao);
         }
         authorizationService.require(request, ApexPermission.FINANCE_MANAGE, "Financeiro", acao);
+    }
+
+    private void validarEscopoFilial(HttpServletRequest request, Long filialFiltroId, Boolean consolidarFiliais,
+            Long empresaId, Long currentFilialId) {
+        if (filialAccessGuardService != null) {
+            filialAccessGuardService.resolverFiliaisEscopo(request, filialFiltroId, consolidarFiliais, empresaId, currentFilialId);
+        }
     }
 
     private BaixaTituloFinanceiroRequestDTO mergeIdempotencyKey(BaixaTituloFinanceiroRequestDTO body, String headerKey) {

@@ -5,17 +5,25 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, filter, map, of, startWith } from 'rxjs';
 import { IonApp, IonSplitPane, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonList, IonItem, IonIcon, IonLabel, IonMenuToggle, IonButtons, IonButton, IonRouterOutlet, MenuController } from '@ionic/angular/standalone';
 
+import { ApexApiService } from './core/apex-api.service';
 import { DEFAULT_HOME_ROUTE } from './core/app-variant';
 import { AuthService } from './core/auth.service';
 import { APEX_NAV_ITEMS, ApexNavItem } from './core/feature-menu.config';
 import { LicenseService } from './core/license.service';
+import { FilialInfo } from './core/models';
+import { PdvDraftStateService } from './core/pdv-draft-state.service';
 import { SessionService } from './core/session.service';
 import { SessionTimeoutService } from './core/session-timeout.service';
 import { TenantFeatureService } from './core/tenant-feature.service';
+import { DialogService } from './core/ui/dialog.service';
 import { SidebarStateService } from './core/ui/sidebar-state.service';
 import { ThemeService } from './core/ui/theme.service';
+import { ToastService } from './core/ui/toast.service';
+import { WorkspaceTabsService } from './core/workspace-tabs.service';
+import { ApexLogoComponent } from './shared/ui/apex-logo/apex-logo.component';
 import { ApexDialogHostComponent } from './shared/ui/dialog-host/apex-dialog-host.component';
 import { ApexToastHostComponent } from './shared/ui/toast-host/apex-toast-host.component';
+import { WorkspaceTabBarComponent } from './shared/ui/workspace-tab-bar/workspace-tab-bar.component';
 
 export interface SidebarTooltipState {
   label: string;
@@ -27,7 +35,7 @@ export interface SidebarTooltipState {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, IonApp, IonSplitPane, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonList, IonItem, IonIcon, IonLabel, IonMenuToggle, IonButtons, IonButton, IonRouterOutlet, RouterLink, RouterLinkActive, ApexDialogHostComponent, ApexToastHostComponent],
+  imports: [CommonModule, IonApp, IonSplitPane, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonList, IonItem, IonIcon, IonLabel, IonMenuToggle, IonButtons, IonButton, IonRouterOutlet, RouterLink, RouterLinkActive, ApexLogoComponent, ApexDialogHostComponent, ApexToastHostComponent, WorkspaceTabBarComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css'
 })
@@ -40,7 +48,12 @@ export class AppComponent implements OnInit {
   private readonly elementRef = inject(ElementRef<HTMLElement>);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly auth = inject(AuthService, { optional: true });
+  private readonly api = inject(ApexApiService, { optional: true });
   private readonly licenseService = inject(LicenseService, { optional: true });
+  private readonly dialog = inject(DialogService, { optional: true });
+  private readonly toast = inject(ToastService, { optional: true });
+  private readonly pdvDraft = inject(PdvDraftStateService);
+  readonly workspaceTabs = inject(WorkspaceTabsService);
   readonly session = inject(SessionService);
   readonly tenantFeatures = inject(TenantFeatureService);
   readonly theme = inject(ThemeService);
@@ -48,6 +61,18 @@ export class AppComponent implements OnInit {
 
   private readonly collapsedGroups = signal<ReadonlySet<string>>(new Set());
   readonly activeTooltip = signal<SidebarTooltipState | null>(null);
+  readonly filiais = signal<FilialInfo[]>([]);
+  readonly switchingFilial = signal(false);
+  readonly activeFilialLabel = computed(() => {
+    const id = this.session.activeFilialId?.();
+    const nome = this.session.activeFilialNome?.();
+    const cnpj = this.session.activeFilialCnpj?.();
+    if (!id && !nome) {
+      return null;
+    }
+    const base = nome || `Filial #${id}`;
+    return cnpj ? `${base} (${this.formatCnpj(cnpj)})` : base;
+  });
   private tooltipTimer: number | undefined;
   private menuClosedByNavigation = false;
 
@@ -135,8 +160,14 @@ export class AppComponent implements OnInit {
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe(() => {
+      .subscribe((event) => {
         this.clearTooltip();
+        if (!this.isCommerce()) {
+          this.workspaceTabs.syncFromNavigation(event.urlAfterRedirects);
+        }
+        if (this.auth?.isAuthenticated?.() && this.filiais().length === 0) {
+          this.loadFiliais();
+        }
         if (this.sidebar.isDrawerMode() && typeof this.menu.close === 'function') {
           this.menuClosedByNavigation = true;
           void this.closeMenu();
@@ -147,12 +178,86 @@ export class AppComponent implements OnInit {
   ngOnInit(): void {
     this.tenantFeatures.refreshFromCache();
     this.sessionTimeout.start();
-    if (this.auth?.isAuthenticated() && this.licenseService) {
+    if (this.auth?.isAuthenticated?.() && this.licenseService) {
       this.licenseService.loadEntitlement().pipe(catchError(() => of(null))).subscribe();
+    }
+    if (this.auth?.isAuthenticated?.()) {
+      this.loadFiliais();
+    }
+    if (this.router.url && !this.isCommerce()) {
+      this.workspaceTabs.syncFromNavigation(this.router.url);
     }
     if (DEFAULT_HOME_ROUTE !== '/' && this.router.url === '/') {
       this.router.navigateByUrl(DEFAULT_HOME_ROUTE, { replaceUrl: true });
     }
+  }
+
+  loadFiliais(): void {
+    if (!this.api) {
+      return;
+    }
+    this.api.minhasFiliais()
+      .pipe(catchError(() => of([] as FilialInfo[])))
+      .subscribe((rows) => this.filiais.set(rows));
+  }
+
+  async onBranchSelected(event: Event): Promise<void> {
+    const select = event.target as HTMLSelectElement | null;
+    const nextFilialId = Number(select?.value ?? 0);
+    const currentFilialId = this.session.activeFilialId?.();
+    if (!nextFilialId || nextFilialId === currentFilialId || !this.auth || this.switchingFilial()) {
+      return;
+    }
+
+    if (this.workspaceTabs.dirtyTabsCount() > 0 || this.pdvDraft.hasDirtyDraft()) {
+      const ok = this.dialog
+        ? await this.dialog.confirm({
+            title: 'Trocar de filial?',
+            message: 'Você possui abas com operações ou rascunho de PDV pendentes. Ao trocar de filial, os dados exibidos serão recarregados no contexto da nova filial e seu CNPJ.',
+            confirmLabel: 'Trocar filial',
+            cancelLabel: 'Manter filial atual',
+            tone: 'warning'
+          })
+        : true;
+      if (!ok) {
+        if (select && currentFilialId) {
+          select.value = String(currentFilialId);
+        }
+        return;
+      }
+    }
+
+    this.switchingFilial.set(true);
+    this.auth.trocarFilial(nextFilialId)
+      .pipe(catchError((err) => {
+        this.toast?.danger(err?.error?.detail || 'Não foi possível trocar a filial ativa.');
+        if (select && currentFilialId) {
+          select.value = String(currentFilialId);
+        }
+        return of(null);
+      }))
+      .subscribe((res) => {
+        this.switchingFilial.set(false);
+        if (!res) {
+          return;
+        }
+        this.toast?.success(`Contexto alterado para ${res.filialNome || 'Filial #' + nextFilialId}.`);
+        const currentUrl = this.router.url || DEFAULT_HOME_ROUTE || '/';
+        this.workspaceTabs.syncFromNavigation(currentUrl);
+        if (currentUrl !== '/') {
+          void this.router.navigateByUrl('/', { skipLocationChange: true }).then(() => {
+            void this.router.navigateByUrl(currentUrl);
+          });
+        }
+      });
+  }
+
+  formatCnpj(cnpj: string | undefined | null): string {
+    const digits = String(cnpj ?? '').replace(/\D/g, '');
+    if (digits.length !== 14) {
+      return cnpj ?? '';
+    }
+    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`;
   }
 
   @HostListener('window:keydown', ['$event'])

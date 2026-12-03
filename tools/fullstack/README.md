@@ -1,52 +1,48 @@
-# Apex Gestor - pacote integrado de testes
+# Apex Gestor - Pacote Integrado Full-Stack
 
-Este pacote conecta os canais da versão ao mesmo backend e ao mesmo banco:
+Este diretório atua como wrapper operacional sobre a definição unificada da raiz do repositório ([compose.yaml](../../compose.yaml) + [compose.dev.yaml](../../compose.dev.yaml) com `--profile full`).
 
 ```text
 Web / Desktop / Android
           | HTTP/HTTPS + REST/JSON
           v
-Spring Boot API :8080
-          | JDBC + Flyway/JPA
-          v
-MySQL 8.4 :2705
+Nginx Web (:4200 / :4201) -> Spring Boot API (:8080)
+                                    | JDBC + Flyway/JPA
+                                    v
+                              MySQL 8.4 (:2705)
 ```
 
 ## Subir o ambiente local
 
-Requisitos: Docker Desktop e Java não são necessários no host; a API usa a imagem Java 25 do Docker, alinhada ao `pom.xml`.
+Pré-requisitos:
+- Docker Engine/Desktop ativo (no Windows, inicie o Docker Desktop antes de rodar este script).
+- Arquivo `.env` na raiz do repositório preenchido a partir de `.env.example` (com `DB_PASSWORD` e `APEX_JWT_SECRET` definidos, sem segredos commitados).
 
-Este Compose é exclusivamente local. Ele mantém `APEX_SECURITY_REQUIRE_AUTH=false` por padrão para facilitar o pacote de testes, mas não deve ser usado como configuração de homologação ou produção. O padrão `JPA_DDL_AUTO=validate` faz o ambiente falhar quando o banco não corresponde às migrations, em vez de alterar o schema silenciosamente.
+A API sobe com `APEX_SECURITY_REQUIRE_AUTH=true` e `JPA_DDL_AUTO=validate` por padrão (fail-closed). As imagens web são servidas pelo Nginx usando mesma origem (`/api` e `/actuator/health`) compatível com `connect-src 'self'`.
 
 ```powershell
 .\start-stack.ps1
-Invoke-RestMethod http://localhost:8080/actuator/health
+Invoke-RestMethod http://127.0.0.1:8080/actuator/health
 ```
 
-Endereços:
-
-- Web Staff: `http://localhost:4200`
-- Web Client: `http://localhost:4201`
-- API/health: `http://localhost:8080/actuator/health`
-- MySQL para ferramentas locais: `localhost:2705`, banco `apex_db`, usuário `root`, senha `apex_dev_2026`
-
-O frontend não acessa o MySQL diretamente. Toda leitura e gravação passa pela API HTTP; a API acessa o MySQL por JDBC.
-
-## Android Emulator
-
-O APK detecta o emulador Android e usa `http://10.0.2.2:8080`. Com a API em execução:
+Para parar preservando o volume `apex_mysql_dev_data`:
 
 ```powershell
-adb install -r ..\mobile\*Mobile-Staff-debug.apk
-adb install -r ..\mobile\*Mobile-Client-debug.apk
+.\stop-stack.ps1
 ```
 
-Se for um aparelho físico, configure na tela de configurações a URL `http://IP-DO-PC:8080` e permita a porta 8080 no firewall da rede local.
+Endereços padrão (`dev`):
 
-## Desktop
+- Web Staff: `http://127.0.0.1:4200`
+- Web Client: `http://127.0.0.1:4201`
+- API/health: `http://127.0.0.1:8080/actuator/health`
+- MySQL para ferramentas locais: `127.0.0.1:2705`, banco conforme `.env` (`DB_NAME=apex_db`, usuário app containerizado não-root `apex_app`).
 
-Abra `..\desktop\...\Apex Gestor.exe`. O desktop usa `http://localhost:8080` por padrão e também aceita `--api-url https://seu-dominio`.
+## Android Emulator & Desktop
+
+- Emulador Android detecta automaticamente `http://10.0.2.2:8080`.
+- Desktop Electron usa `http://127.0.0.1:8080` por padrão e aceita `--api-url https://seu-dominio`.
 
 ## HTTPS e produção
 
-O pacote local usa HTTP para permitir o teste no emulador. Em produção, coloque TLS em um proxy reverso (Nginx, Caddy, gateway cloud ou Load Balancer), use `https://` na URL da API, defina CORS apenas para os domínios oficiais, troque as senhas e mantenha o banco sem exposição pública.
+Use [compose.yaml](../../compose.yaml) combinado com [compose.prod.yaml](../../compose.prod.yaml), colocando terminação TLS (HSTS) na camada externa (Nginx/Caddy/gateway). Caso o terminador TLS externo filtre `X-Forwarded-Proto` e o repasse com segurança, defina `APEX_TRUST_X_FORWARDED_PROTO=true`. Defina `APEX_CORS_ALLOWED_ORIGINS` explícito para os domínios HTTPS oficiais (sem wildcard `*` ou `http://localhost*`) e mantenha o banco isolado na rede interna `apex_internal`.

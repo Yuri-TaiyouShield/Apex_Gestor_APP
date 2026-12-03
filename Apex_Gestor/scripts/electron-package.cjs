@@ -60,13 +60,16 @@ const packageJson = {
     ],
     win: {
       target: 'nsis',
+      icon: 'dist/apex-gestor/browser/favicon.ico',
       signAndEditExecutable: false
     },
     mac: {
-      target: 'dmg'
+      target: 'dmg',
+      icon: 'dist/apex-gestor/browser/apex-logo-512.png'
     },
     linux: {
-      target: 'AppImage'
+      target: 'AppImage',
+      icon: 'dist/apex-gestor/browser/apex-logo-512.png'
     }
   }
 };

@@ -108,11 +108,14 @@ export function buildClientePayload(
     telefone: cleanOptionalText(model['telefone']),
     celular: cleanOptionalText(model['celular']),
     email: cleanOptionalText(model['email']),
-    observacoes: cleanOptionalText(model['observacoes']),
     status: resolveStatusValue(model['status'], 1),
     dataCadastro: cleanOptionalText(model['dataCadastro']) ?? new Date().toISOString(),
     enderecos
   };
+
+  if (model['observacoes'] !== undefined && model['observacoes'] !== null) {
+    payload['observacoes'] = cleanOptionalText(model['observacoes']);
+  }
 
   if (options.isEdit) {
     const idCliente = toOptionalPositiveInt(model['idCliente']);

@@ -49,6 +49,7 @@ import Repository.PoliticaSegregacaoAprovacaoRepository;
 import Repository.TipoDespesaRepository;
 import Repository.UsuarioRepository;
 import Repository.VendaRepository;
+import Service.FilialAccessGuardService;
 import Service.JwtTokenService;
 import Service.PlanoContasService;
 import Service.SegregacaoFuncoesService;
@@ -106,6 +107,7 @@ class OrcamentoEmpresarialTests {
     @Autowired private BalancoPatrimonialGerencialRepository balancoRepository;
     @Autowired private OrcamentoEmpresarialRepository orcamentoRepository;
     @Autowired private OrcamentoAprovacaoRepository orcamentoAprovacaoRepository;
+    @Autowired private FilialAccessGuardService filialAccessGuardService;
     @Autowired private FinancialAuditEventRepository financialAuditEventRepository;
     @Autowired private AuditLogRepository auditLogRepository;
 
@@ -858,6 +860,7 @@ class OrcamentoEmpresarialTests {
         Usuario donoF1 = criarUsuario(t.empresaId, t.filialId, "dono_reg1_" + t.empresaId, "DONO");
         Usuario finF1 = criarUsuario(t.empresaId, t.filialId, "fin_reg1_" + t.empresaId, "FINANCEIRO");
         Usuario gerF1 = criarUsuario(t.empresaId, t.filialId, "ger_reg1_" + t.empresaId, "GERENTE");
+        filialAccessGuardService.concederAcessoFilial(gerF1.getIdUsuario(), t.empresaId, filial2.getIdFilial());
         Usuario donoF2 = criarUsuario(t.empresaId, filial2.getIdFilial(), "dono_reg2_" + t.empresaId, "DONO");
 
         String donoF1Tok = token(donoF1, "ROLE_DONO");
@@ -1006,6 +1009,51 @@ class OrcamentoEmpresarialTests {
                                 "acao", "SUBMETIDO",
                                 "parecer", "Submissao ciclo 1."))))
                 .andExpect(status().isConflict());
+
+        // 2b. Gerente delegado na Filial 2 consegue aprovar (200 OK) orcamento multi-filial dentro da alcada (R$ 400 <= R$ 500)
+        MvcResult orcMultiDelegOkRes = mvc.perform(post("/api/financeiro/orcamentos")
+                        .header("Authorization", donoF2Tok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "codigo", "ORC-F2-DELEG-OK-" + t.empresaId,
+                                "nome", "Orcamento Multi Delegado Na Alcada",
+                                "periodicidade", "MENSAL",
+                                "anoReferencia", ymAtual.getYear(),
+                                "periodoReferencia", ymAtual.getMonthValue(),
+                                "escopoMultifilial", true,
+                                "itens", List.of(Map.of(
+                                        "planoContaId", conta701F2.getIdPlanoConta(),
+                                        "filialAlocacaoId", filial2.getIdFilial(),
+                                        "competenciaAnoMes", ymAtual.toString(),
+                                        "valorOrcado", new BigDecimal("400.00")))))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode orcDelegJson = json.readTree(orcMultiDelegOkRes.getResponse().getContentAsString());
+        long orcDelegId = orcDelegJson.get("orcamento").get("idOrcamento").asLong();
+        long verDelegId = orcDelegJson.get("versaoSelecionada").get("idOrcamentoVersao").asLong();
+        long verDelegVersion = orcDelegJson.get("versaoSelecionada").get("version").asLong();
+
+        MvcResult subDelegRes = mvc.perform(post("/api/financeiro/orcamentos/" + orcDelegId + "/versoes/" + verDelegId + "/transicao")
+                        .header("Authorization", donoF2Tok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "version", verDelegVersion,
+                                "acao", "SUBMETIDO",
+                                "parecer", "Submissao para aprovacao dentro da alcada delegada."))))
+                .andExpect(status().isOk())
+                .andReturn();
+        long verDelegSubVersion = json.readTree(subDelegRes.getResponse().getContentAsString())
+                .get("versaoSelecionada").get("version").asLong();
+
+        mvc.perform(post("/api/financeiro/orcamentos/" + orcDelegId + "/versoes/" + verDelegId + "/transicao")
+                        .header("Authorization", gerF1Tok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "version", verDelegSubVersion,
+                                "acao", "APROVADO",
+                                "parecer", "Aprovacao delegada dentro da alcada da Filial 2."))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.versaoSelecionada.status").value("APROVADO"));
 
         // 3. Versao inicialmente vazia NAO permite gravar item em competencia fechada + ajuste < -95% -> 400
         int proximoAno = ymAtual.getYear() + 1;

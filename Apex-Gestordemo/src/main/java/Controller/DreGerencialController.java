@@ -38,6 +38,8 @@ public class DreGerencialController {
 
     @Autowired(required = false)
     private TenantFeatureGuardService tenantFeatureGuardService;
+    @Autowired(required = false)
+    private Service.FilialAccessGuardService filialAccessGuardService;
 
     public DreGerencialController(
             DreGerencialService dreGerencialService,
@@ -67,6 +69,9 @@ public class DreGerencialController {
             Authentication authentication,
             HttpServletRequest request) {
         requireDreRead(request);
+        Long empresaId = tenantScopeService.empresaId(request);
+        Long filialId = tenantScopeService.filialId(request);
+        validarEscopoFilial(request, filialFiltroId, consolidarFiliais, empresaId, filialId);
         FiltroDreRequest filtro = new FiltroDreRequest(
                 tipoPeriodo,
                 competencia,
@@ -107,6 +112,9 @@ public class DreGerencialController {
             Authentication authentication,
             HttpServletRequest request) {
         requireDreRead(request);
+        Long empresaId = tenantScopeService.empresaId(request);
+        Long filialId = tenantScopeService.filialId(request);
+        validarEscopoFilial(request, filialFiltroId, consolidarFiliais, empresaId, filialId);
         GrupoDreGerencial grupoEnum = parseGrupoDre(grupoDre);
         FiltroDreRequest filtro = new FiltroDreRequest(
                 tipoPeriodo,
@@ -144,6 +152,9 @@ public class DreGerencialController {
             Authentication authentication,
             HttpServletRequest request) {
         requireDreRead(request);
+        Long empresaId = tenantScopeService.empresaId(request);
+        Long filialId = tenantScopeService.filialId(request);
+        validarEscopoFilial(request, filialFiltroId, consolidarFiliais, empresaId, filialId);
         return ResponseEntity.ok(dreGerencialService.evoluirDre(
                 competenciaInicio,
                 competenciaFim,
@@ -168,6 +179,9 @@ public class DreGerencialController {
             Authentication authentication,
             HttpServletRequest request) {
         requireDreRead(request);
+        Long empresaId = tenantScopeService.empresaId(request);
+        Long filialId = tenantScopeService.filialId(request);
+        validarEscopoFilial(request, null, true, empresaId, filialId);
         FiltroDreRequest filtro = new FiltroDreRequest(
                 tipoPeriodo,
                 competencia,
@@ -219,6 +233,7 @@ public class DreGerencialController {
         }
         Long empresaId = tenantScopeService.empresaId(request);
         Long filialId = tenantScopeService.filialId(request);
+        validarEscopoFilial(request, filialFiltroId, consolidarFiliais, empresaId, filialId);
         FiltroDreRequest filtro = new FiltroDreRequest(
                 tipoPeriodo,
                 competencia,
@@ -270,6 +285,13 @@ public class DreGerencialController {
         }
         authorizationService.require(request, ApexPermission.FINANCE_DRE_VIEW,
                 "Financeiro", "consultar DRE gerencial");
+    }
+
+    private void validarEscopoFilial(HttpServletRequest request, Long filialFiltroId, Boolean consolidarFiliais,
+            Long empresaId, Long currentFilialId) {
+        if (filialAccessGuardService != null) {
+            filialAccessGuardService.resolverFiliaisEscopo(request, filialFiltroId, consolidarFiliais, empresaId, currentFilialId);
+        }
     }
 
     private GrupoDreGerencial parseGrupoDre(String raw) {

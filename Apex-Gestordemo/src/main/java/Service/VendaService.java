@@ -2,25 +2,28 @@ package Service;
 
 import DTO.RecebimentoVendaRequestDTO;
 import DTO.VendaDevolucaoRequestDTO;
+import DTO.VendaObservacoesRequestDTO;
 import Model.*;
 import Repository.*;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
-import java.time.LocalDate;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.text.Normalizer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -126,7 +129,7 @@ public class VendaService {
                 venda.getUsuario().getIdUsuario(), empresaId, filialId)
                 .orElseThrow(() -> new IllegalArgumentException("Vendedor nao encontrado no escopo da empresa/filial."));
         if (venda.getCondicaoPagamentoId() != null) {
-            CondicaoPagamento condicao = condicaoPagamentoRepository
+            condicaoPagamentoRepository
                     .findByIdCondicaoPagamentoAndEmpresaIdAndFilialId(venda.getCondicaoPagamentoId(), empresaId, filialId)
                     .orElseThrow(() -> new IllegalArgumentException("Condicao de pagamento nao encontrada."));
         }
@@ -148,12 +151,19 @@ public class VendaService {
         venda.setEstoqueMovimentado(false);
         venda.setIdempotencyKey(normalizedIdempotencyKey);
         venda.setIdempotencyPayloadHash(normalizedIdempotencyKey == null ? null : payloadHash);
-        venda.setDesconto(nvl(venda.getDesconto()));
+
+        String tipoDescontoVendaSolicitado = venda.getDescontoTipo();
+        BigDecimal descontoVendaValorSolicitado = nvl(venda.getDesconto());
+        BigDecimal descontoVendaPctSolicitado = venda.getDescontoPercentual();
+
         // A venda precisa existir para compor as chaves dos itens, mas valor_total e obrigatorio no schema.
         venda.setValorTotal(BigDecimal.ZERO);
+        venda.setDesconto(BigDecimal.ZERO);
         Venda salva = vendaRepository.save(venda);
 
-        BigDecimal subtotal = BigDecimal.ZERO;
+        BigDecimal subtotalBrutoItens = BigDecimal.ZERO;
+        BigDecimal subtotalLiquidoItens = BigDecimal.ZERO;
+        BigDecimal totalDescontoItens = BigDecimal.ZERO;
         for (ProdutoVenda recebido : itensRecebidos) {
             if (recebido.getProduto() == null || recebido.getProduto().getIdProduto() == null
                     || recebido.getQuantidade() <= 0) {
@@ -163,6 +173,16 @@ public class VendaService {
                     recebido.getProduto().getIdProduto(), empresaId, filialId)
                     .orElseThrow(() -> new IllegalArgumentException("Produto nao encontrado no escopo da empresa/filial."));
             validarProdutoParaVenda(produto, recebido.getQuantidade());
+
+            BigDecimal brutoItem = produto.getValorVenda()
+                    .multiply(BigDecimal.valueOf(recebido.getQuantidade()))
+                    .setScale(2, RoundingMode.HALF_UP);
+            DescontoCalculoHelper.ResultadoDesconto descItem = DescontoCalculoHelper.calcular(
+                    brutoItem,
+                    recebido.getDescontoTipo(),
+                    recebido.getDescontoValor(),
+                    recebido.getDescontoPercentual());
+
             ProdutoVenda item = new ProdutoVenda();
             item.setVenda(salva);
             item.setProduto(produto);
@@ -170,20 +190,65 @@ public class VendaService {
             item.setQuantidade(recebido.getQuantidade());
             item.setCustoUnitario(produto.getCusto() != null ? produto.getCusto() : BigDecimal.ZERO);
             item.setPrecoUnitario(produto.getValorVenda());
-            item.setPrecoTotal(produto.getValorVenda().multiply(BigDecimal.valueOf(recebido.getQuantidade())));
+            item.setValorBruto(descItem.valorBruto());
+            item.setDescontoTipo(descItem.tipo());
+            item.setDescontoPercentual(descItem.descontoPercentual());
+            item.setDescontoValor(descItem.descontoValor());
+            item.setPrecoTotal(descItem.valorFinal());
             salva.getItens().add(item);
-            subtotal = subtotal.add(item.getPrecoTotal());
+
+            subtotalBrutoItens = subtotalBrutoItens.add(descItem.valorBruto());
+            subtotalLiquidoItens = subtotalLiquidoItens.add(descItem.valorFinal());
+            totalDescontoItens = totalDescontoItens.add(descItem.descontoValor());
         }
-        if (venda.getDesconto().compareTo(subtotal) > 0) {
-            throw new IllegalArgumentException("Desconto nao pode superar o subtotal da venda.");
-        }
-        salva.setValorTotal(subtotal.subtract(venda.getDesconto()));
+
+        DescontoCalculoHelper.ResultadoDesconto descVenda = DescontoCalculoHelper.calcular(
+                subtotalLiquidoItens,
+                tipoDescontoVendaSolicitado,
+                descontoVendaValorSolicitado,
+                descontoVendaPctSolicitado);
+
+        BigDecimal descontoTotal = totalDescontoItens.add(descVenda.descontoValor()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal percentualTotalEquivalente = subtotalBrutoItens.signum() == 0
+                ? BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP)
+                : descontoTotal.multiply(new BigDecimal("100.00"))
+                        .divide(subtotalBrutoItens, 4, RoundingMode.HALF_UP);
+
+        salva.setValorBruto(subtotalBrutoItens);
+        salva.setDescontoTipo(descVenda.tipo());
+        salva.setDesconto(descontoTotal);
+        salva.setDescontoPercentual(totalDescontoItens.signum() > 0 ? percentualTotalEquivalente : descVenda.descontoPercentual());
+        salva.setValorTotal(descVenda.valorFinal());
         salva = vendaRepository.save(salva);
         salva.setNumeroVenda("V-" + filialId + "-" + String.format(Locale.ROOT, "%08d", salva.getIdVenda()));
         salva = vendaRepository.save(salva);
         registrarEvento(salva, "ENVIADA_CAIXA", null, VendaStatus.AGUARDANDO_CAIXA, null, request);
         auditTrailService.registrarPrivacidade("VENDA_ENVIADA_CAIXA", "Venda", salva.getIdVenda(), "Vendas",
                 null, resumoVenda(salva), request, "Venda criada pelo vendedor e enviada ao caixa.");
+        return salva;
+    }
+
+    @Transactional
+    public Venda atualizarObservacoes(
+            Long id, VendaObservacoesRequestDTO body, Long empresaId, Long filialId, HttpServletRequest request) {
+        Venda venda = getScoped(id, empresaId, filialId);
+        if (venda.getStatusOperacional() == VendaStatus.CANCELADA) {
+            throw new IllegalArgumentException("Nao e possivel alterar observacoes de venda cancelada.");
+        }
+        String anterior = "obs=" + venda.getObservacao() + ";entrega=" + venda.getObservacaoEntrega()
+                + ";fin=" + venda.getObservacaoFinanceira();
+        if (body != null) {
+            venda.setObservacao(trimToNull(body.observacao()));
+            venda.setObservacaoEntrega(trimToNull(body.observacaoEntrega()));
+            venda.setObservacaoFinanceira(trimToNull(body.observacaoFinanceira()));
+        }
+        Venda salva = vendaRepository.save(venda);
+        registrarEvento(salva, "OBSERVACOES_ATUALIZADAS", salva.getStatusOperacional(), salva.getStatusOperacional(),
+                "Observacoes operacionais atualizadas na venda.", request);
+        auditTrailService.registrarPrivacidade("VENDA_OBSERVACOES_ATUALIZADAS", "Venda", salva.getIdVenda(), "Vendas",
+                anterior, "obs=" + salva.getObservacao() + ";entrega=" + salva.getObservacaoEntrega()
+                        + ";fin=" + salva.getObservacaoFinanceira(),
+                request, "Atualizacao isolada de observacoes da venda.");
         return salva;
     }
 
@@ -238,30 +303,49 @@ public class VendaService {
         }
         CaixaSessao caixa = caixaService.caixaAberto(request)
                 .orElseThrow(() -> new IllegalStateException("Caixa fechado bloqueia recebimento."));
+        if ((caixa.getEmpresaId() != null && !Objects.equals(caixa.getEmpresaId(), empresaId))
+                || (caixa.getFilialId() != null && !Objects.equals(caixa.getFilialId(), filialId))) {
+            throw new AccessDeniedException("Nao e permitido receber venda utilizando caixa de outra empresa/filial.");
+        }
+
         transicionar(venda, VendaStatus.EM_PAGAMENTO, "RECEBIMENTO_INICIADO", null, request);
         venda.setRecebidoCaixaEm(LocalDateTime.now());
         List<RecebimentoVendaRequestDTO.PagamentoDTO> solicitados = pagamentosSolicitados(body);
-        if (solicitados.isEmpty()) {
+        boolean permitirSaldoPendente = Boolean.TRUE.equals(body.permitirSaldoPendente());
+        if (solicitados.isEmpty() && !permitirSaldoPendente) {
             throw new IllegalArgumentException("Informe ao menos uma forma de pagamento.");
         }
-        BigDecimal recebido = solicitados.stream().map(RecebimentoVendaRequestDTO.PagamentoDTO::valor)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal troco = recebido.subtract(venda.getValorTotal());
-        if (troco.signum() < 0) {
-            throw new IllegalArgumentException("Valor recebido menor que o total da venda.");
+
+        BigDecimal recebido = solicitados.stream()
+                .map(RecebimentoVendaRequestDTO.PagamentoDTO::valor)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalVenda = venda.getValorTotal().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal diferenca = recebido.subtract(totalVenda).setScale(2, RoundingMode.HALF_UP);
+
+        BigDecimal troco = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal saldoPendente = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+        if (diferenca.signum() < 0) {
+            if (!permitirSaldoPendente) {
+                throw new IllegalArgumentException(
+                        "Valor recebido menor que o total da venda. Faltam R$ " + diferenca.abs() + ".");
+            }
+            saldoPendente = diferenca.abs();
+        } else if (diferenca.signum() > 0) {
+            troco = diferenca;
         }
-        Set<Long> formasUsadas = new HashSet<>();
+
         List<FormaPagamento> formas = new ArrayList<>();
         BigDecimal dinheiroRecebido = BigDecimal.ZERO;
         for (RecebimentoVendaRequestDTO.PagamentoDTO solicitado : solicitados) {
-            if (!formasUsadas.add(solicitado.formaPagamentoId())) {
-                throw new IllegalArgumentException("Agrupe valores da mesma forma de pagamento em uma unica parcela.");
-            }
             FormaPagamento forma = formaPagamentoRepository.findVisibleById(
                     solicitado.formaPagamentoId(), empresaId, filialId)
                     .orElseThrow(() -> new IllegalArgumentException("Forma de pagamento nao encontrada no tenant."));
             formas.add(forma);
-            if (isDinheiro(forma)) dinheiroRecebido = dinheiroRecebido.add(solicitado.valor());
+            if (isDinheiro(forma)) {
+                dinheiroRecebido = dinheiroRecebido.add(solicitado.valor());
+            }
             if (isCreditoVale(forma)) {
                 if (solicitado.creditoId() == null) {
                     throw new IllegalArgumentException("Pagamento com credito/vale exige o identificador do credito (creditoId).");
@@ -272,37 +356,89 @@ public class VendaService {
         if (troco.signum() > 0 && dinheiroRecebido.compareTo(troco) < 0) {
             throw new IllegalArgumentException("Troco so pode ser gerado sobre a parcela em dinheiro.");
         }
+
         venda.setValorRecebido(recebido);
         venda.setTroco(troco);
         venda.setDiferenca(troco);
-        venda.setFormaPagamentoRealId(formas.size() == 1 ? formas.get(0).getIdFormaPagamento() : null);
+        venda.setValorPagoParcial(saldoPendente.signum() > 0 ? recebido : totalVenda);
+        venda.setValorSaldoPendente(saldoPendente);
+        venda.setFormaPagamentoRealId(
+                formas.size() == 1 && saldoPendente.signum() == 0 ? formas.get(0).getIdFormaPagamento() : null);
         venda.setCaixaSessaoId(caixa.getIdCaixaSessao());
         if (venda.getPagamentos() == null) {
             venda.setPagamentos(new ArrayList<>());
         }
+
         BigDecimal trocoPendente = troco;
+        BigDecimal dinheiroLiquido = BigDecimal.ZERO;
+        BigDecimal pixTotal = BigDecimal.ZERO;
+        BigDecimal cartaoTotal = BigDecimal.ZERO;
+        BigDecimal outrosTotal = BigDecimal.ZERO;
+        String operadorLogin = privacyGuardService.currentUserLogin(request);
+        LocalDateTime registradoEm = LocalDateTime.now();
+
         for (int i = 0; i < solicitados.size(); i++) {
             RecebimentoVendaRequestDTO.PagamentoDTO solicitado = solicitados.get(i);
             FormaPagamento forma = formas.get(i);
-            BigDecimal valorEfetivo = solicitado.valor();
+            BigDecimal valorEfetivo = solicitado.valor().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal trocoLinha = BigDecimal.ZERO;
             if (trocoPendente.signum() > 0 && isDinheiro(forma)) {
                 BigDecimal abatimento = valorEfetivo.min(trocoPendente);
                 valorEfetivo = valorEfetivo.subtract(abatimento);
                 trocoPendente = trocoPendente.subtract(abatimento);
+                trocoLinha = abatimento;
             }
+            String modalidade = resolverModalidade(forma);
+            int parcelas = solicitado.numeroParcelas() == null ? 1 : solicitado.numeroParcelas();
+            if ("DINHEIRO".equals(modalidade) || "PIX".equals(modalidade) || "CREDITO_VALE".equals(modalidade)) {
+                parcelas = 1;
+            }
+            BigDecimal taxaPct = solicitado.taxaPercentual() != null
+                    ? solicitado.taxaPercentual()
+                    : nvl(forma.getTaxaPercentualPadrao());
+            BigDecimal valorTaxa = taxaPct.signum() > 0
+                    ? valorEfetivo.multiply(taxaPct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO;
+            BigDecimal valorLiquidoLinha = valorEfetivo.subtract(valorTaxa).setScale(2, RoundingMode.HALF_UP);
+
             VendaPagamento pagamento = new VendaPagamento();
-            pagamento.setVenda(venda); pagamento.setFormaPagamento(forma);
-            pagamento.setId(new VendaPagamentoId(venda.getIdVenda(), forma.getIdFormaPagamento()));
+            pagamento.setVenda(venda);
+            pagamento.setFormaPagamento(forma);
+            pagamento.setOrdem(i + 1);
             pagamento.setValorPago(valorEfetivo);
-            pagamento.setNumeroParcelas(solicitado.numeroParcelas() == null ? 1 : solicitado.numeroParcelas());
+            pagamento.setNumeroParcelas(parcelas);
             pagamento.setCreditoId(solicitado.creditoId());
+            pagamento.setValorTroco(trocoLinha);
+            pagamento.setTaxaPercentual(taxaPct);
+            pagamento.setValorTaxa(valorTaxa);
+            pagamento.setValorLiquido(valorLiquidoLinha);
+            pagamento.setBandeira(trimToNull(solicitado.bandeira()));
+            pagamento.setCodigoAutorizacao(trimToNull(solicitado.codigoAutorizacao()));
+            pagamento.setNsu(trimToNull(solicitado.nsu()));
+            pagamento.setDataVencimento(solicitado.dataVencimento());
+            pagamento.setRegistradoPor(operadorLogin);
+            pagamento.setRegistradoEm(registradoEm);
+            pagamento.setObservacao(trimToNull(solicitado.observacao()));
+            pagamento.setStatusPagamento(resolverStatusPagamento(modalidade));
             venda.getPagamentos().add(pagamento);
+
+            switch (modalidade) {
+                case "DINHEIRO" -> dinheiroLiquido = dinheiroLiquido.add(valorEfetivo);
+                case "PIX" -> pixTotal = pixTotal.add(valorEfetivo);
+                case "CARTAO_DEBITO", "CARTAO_CREDITO" -> cartaoTotal = cartaoTotal.add(valorEfetivo);
+                default -> outrosTotal = outrosTotal.add(valorEfetivo);
+            }
         }
 
         baixarEstoque(venda);
-        caixaService.registrarVenda(venda.getValorTotal(), venda.getIdVenda(), request);
-        financeiroOperacionalService.registrarVendaFinalizada(venda, request);
-        transicionar(venda, VendaStatus.PAGA, "PAGAMENTO_CONFIRMADO", null, request);
+        if (pixTotal.signum() == 0 && cartaoTotal.signum() == 0 && outrosTotal.signum() == 0
+                && dinheiroLiquido.signum() > 0) {
+            caixaService.registrarVenda(dinheiroLiquido, venda.getIdVenda(), request);
+        } else if (dinheiroLiquido.add(pixTotal).add(cartaoTotal).add(outrosTotal).signum() > 0) {
+            caixaService.registrarVendaPorModalidade(
+                    dinheiroLiquido, pixTotal, cartaoTotal, outrosTotal, venda.getIdVenda(), request);
+        }
+
         LocalDateTime finalizadoAgora = LocalDateTime.now();
         venda.setFinalizadoEm(finalizadoAgora);
         if (venda.getDataEmissao() == null) {
@@ -310,6 +446,16 @@ public class VendaService {
         }
         venda.setDataCompetencia(finalizadoAgora.toLocalDate());
         venda.setEstoqueMovimentado(true);
+        venda = vendaRepository.save(venda);
+
+        if (body.dataVencimentoSaldo() == null && (body.parcelasSaldoPendente() == null || body.parcelasSaldoPendente() <= 1)) {
+            financeiroOperacionalService.registrarVendaFinalizada(venda, request);
+        } else {
+            financeiroOperacionalService.registrarVendaFinalizada(
+                    venda, body.dataVencimentoSaldo(), body.parcelasSaldoPendente(), request);
+        }
+
+        transicionar(venda, VendaStatus.PAGA, "PAGAMENTO_CONFIRMADO", null, request);
         transicionar(venda, VendaStatus.FINALIZADA, "VENDA_FINALIZADA", null, request);
         Venda finalizada = vendaRepository.save(venda);
         auditTrailService.registrarPrivacidade("VENDA_FINALIZADA_CAIXA", "Venda", finalizada.getIdVenda(), "Caixa",
@@ -345,6 +491,22 @@ public class VendaService {
             devolverEstoque(venda, TipoMovimentacaoEstoque.CANCELAMENTO_VENDA, "Cancelamento de venda");
             venda.setEstoqueMovimentado(false);
         }
+        BigDecimal estornoDinheiro = BigDecimal.ZERO;
+        if (venda.getPagamentos() != null) {
+            for (VendaPagamento vp : venda.getPagamentos()) {
+                if (!"CANCELADO".equalsIgnoreCase(vp.getStatusPagamento())) {
+                    if (vp.getFormaPagamento() != null && isDinheiro(vp.getFormaPagamento())) {
+                        estornoDinheiro = estornoDinheiro.add(nvl(vp.getValorPago()));
+                    }
+                    vp.setStatusPagamento("CANCELADO");
+                }
+            }
+        }
+        if (estornoDinheiro.signum() > 0 && venda.getCaixaSessaoId() != null) {
+            caixaService.registrarEstornoVenda(
+                    venda.getCaixaSessaoId(), estornoDinheiro, venda.getIdVenda(), empresaId, filialId, request);
+        }
+        creditoClienteService.estornarUsoPorVenda(venda, request);
         financeiroOperacionalService.cancelarPorVenda(venda);
         venda.setMotivoCancelamento(requireMotivo(motivo));
         venda.setStatus(0);
@@ -375,15 +537,12 @@ public class VendaService {
         validateDevolucaoBody(body);
         String normalizedIdempotencyKey = normalizeIdempotencyKey(idempotencyKey);
         String payloadHash = devolucaoPayloadHash(vendaId, body);
-        // O lock pessimista da venda deve ser adquirido antes do lookup da chave.
-        // Assim, dois replays concorrentes se serializam na mesma venda e o segundo
-        // enxerga o registro persistido pelo primeiro.
         Venda venda = getScoped(vendaId, empresaId, filialId);
         if (normalizedIdempotencyKey != null) {
             Optional<VendaDevolucao> previous = vendaDevolucaoRepository
                     .findByIdempotencyKeyAndEmpresaIdAndFilialId(normalizedIdempotencyKey, empresaId, filialId);
             if (previous.isPresent()) {
-                if (!java.util.Objects.equals(vendaId, previous.get().getVendaOriginalId())
+                if (!Objects.equals(vendaId, previous.get().getVendaOriginalId())
                         || !payloadHash.equals(previous.get().getIdempotencyPayloadHash())) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
                             "Idempotency-Key ja utilizada com outro payload.");
@@ -424,6 +583,13 @@ public class VendaService {
         List<VendaDevolucao> devolucoesExistentes = vendaDevolucaoRepository
                 .findByVendaOriginalIdAndEmpresaIdAndFilialIdOrderByCriadoEmDesc(vendaId, empresaId, filialId);
 
+        BigDecimal somaLiquidaItens = venda.getItens().stream()
+                .map(i -> nvl(i.getPrecoTotal()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal fatorLiquidoVenda = somaLiquidaItens.signum() > 0 && venda.getValorTotal() != null
+                ? venda.getValorTotal().divide(somaLiquidaItens, 6, RoundingMode.HALF_UP)
+                : BigDecimal.ONE;
+
         int totalVendido = venda.getItens().stream().mapToInt(ProdutoVenda::getQuantidade).sum();
         int totalOperado = 0;
         for (VendaDevolucaoRequestDTO.ItemDTO itemBody : body.itens()) {
@@ -452,16 +618,22 @@ public class VendaService {
                 movimentarEstoque(novo, itemBody.quantidade(), false, vendaId,
                         TipoMovimentacaoEstoque.TROCA_SAIDA, "Saida por troca de produto");
             }
+            BigDecimal precoUnitarioEfetivo = itemVenda.getQuantidade() > 0 && itemVenda.getPrecoTotal() != null
+                    ? itemVenda.getPrecoTotal()
+                            .divide(BigDecimal.valueOf(itemVenda.getQuantidade()), 4, RoundingMode.HALF_UP)
+                            .multiply(fatorLiquidoVenda)
+                            .setScale(2, RoundingMode.HALF_UP)
+                    : itemVenda.getPrecoUnitario();
             VendaDevolucaoItem item = new VendaDevolucaoItem();
             item.setDevolucao(devolucao);
             item.setProdutoOriginalId(itemBody.produtoOriginalId());
             item.setProdutoNovoId(itemBody.produtoNovoId());
             item.setQuantidade(itemBody.quantidade());
-            item.setValorUnitario(itemVenda.getPrecoUnitario());
+            item.setValorUnitario(precoUnitarioEfetivo);
             item.setCustoUnitario(itemVenda.getCustoUnitario() != null ? itemVenda.getCustoUnitario() : original.getCusto());
             devolucao.getItens().add(item);
             devolucao.setValorAjuste(devolucao.getValorAjuste().add(
-                    itemVenda.getPrecoUnitario().multiply(BigDecimal.valueOf(itemBody.quantidade()))));
+                    precoUnitarioEfetivo.multiply(BigDecimal.valueOf(itemBody.quantidade()))).setScale(2, RoundingMode.HALF_UP));
             totalOperado += itemBody.quantidade();
         }
         VendaDevolucao salva = vendaDevolucaoRepository.save(devolucao);
@@ -523,8 +695,10 @@ public class VendaService {
         if (produto.getStatus() != 1) {
             throw new IllegalArgumentException("Produto inativo nao pode ser vendido.");
         }
-        if (produto.getCodigoBarras() == null || produto.getCodigoBarras().isBlank()) {
-            throw new IllegalArgumentException("Produto vendavel exige codigo de barras.");
+        boolean temBarras = produto.getCodigoBarras() != null && !produto.getCodigoBarras().isBlank();
+        boolean temInterno = produto.getCodigoInterno() != null && !produto.getCodigoInterno().isBlank();
+        if (!temBarras && !temInterno) {
+            throw new IllegalArgumentException("Produto vendavel exige codigo de barras ou codigo interno.");
         }
         if (produto.getValorVenda() == null || produto.getValorVenda().compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("Produto exige valor de venda valido.");
@@ -586,20 +760,56 @@ public class VendaService {
         return valor == null ? BigDecimal.ZERO : valor;
     }
 
+    private String trimToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     private List<RecebimentoVendaRequestDTO.PagamentoDTO> pagamentosSolicitados(RecebimentoVendaRequestDTO body) {
-        if (body.pagamentos() != null && !body.pagamentos().isEmpty()) return body.pagamentos();
-        if (body.formaPagamentoId() == null || body.valorRecebido() == null) return List.of();
+        if (body.pagamentos() != null && !body.pagamentos().isEmpty()) {
+            return body.pagamentos();
+        }
+        if (body.formaPagamentoId() == null || body.valorRecebido() == null) {
+            return List.of();
+        }
         return List.of(new RecebimentoVendaRequestDTO.PagamentoDTO(
                 body.formaPagamentoId(), body.valorRecebido(), body.numeroParcelas(), null));
     }
 
+    private String resolverModalidade(FormaPagamento forma) {
+        if (forma.getModalidadePadrao() != null && !forma.getModalidadePadrao().isBlank()) {
+            return forma.getModalidadePadrao().trim().toUpperCase(Locale.ROOT);
+        }
+        String nome = normalized(forma.getNome());
+        if (nome.contains("dinheiro") || forma.getTipoPagamento() == 1) return "DINHEIRO";
+        if (nome.contains("pix") || forma.getTipoPagamento() == 2) return "PIX";
+        if (nome.contains("debito")) return "CARTAO_DEBITO";
+        if (nome.contains("vale") || forma.getTipoPagamento() == 4) return "CREDITO_VALE";
+        if (nome.contains("crediario") || nome.contains("prazo") || nome.contains("boleto")) return "CREDIARIO";
+        if (nome.contains("cart") || forma.getTipoPagamento() == 3) return "CARTAO_CREDITO";
+        return "DIRETO";
+    }
+
+    private String resolverStatusPagamento(String modalidade) {
+        return switch (modalidade) {
+            case "CARTAO_DEBITO", "CARTAO_CREDITO" -> "AGUARDANDO_LIQUIDACAO";
+            case "CREDIARIO", "BOLETO" -> "PENDENTE";
+            default -> "RECEBIDO";
+        };
+    }
+
     private boolean isDinheiro(FormaPagamento forma) {
+        if (forma.getModalidadePadrao() != null && !forma.getModalidadePadrao().isBlank()) {
+            return "DINHEIRO".equalsIgnoreCase(forma.getModalidadePadrao());
+        }
         return normalized(forma.getNome()).contains("dinheiro");
     }
 
     private boolean isCreditoVale(FormaPagamento forma) {
+        if (forma.getModalidadePadrao() != null && !forma.getModalidadePadrao().isBlank()) {
+            return "CREDITO_VALE".equalsIgnoreCase(forma.getModalidadePadrao());
+        }
         String nome = normalized(forma.getNome());
-        return nome.contains("credito") || nome.contains("vale");
+        return nome.contains("vale") || (nome.contains("credito") && !nome.contains("cartao"));
     }
 
     private String normalized(String value) {
@@ -635,12 +845,19 @@ public class VendaService {
         StringBuilder payload = new StringBuilder()
                 .append(venda.getCliente() == null ? null : venda.getCliente().getIdCliente()).append('|')
                 .append(venda.getUsuario() == null ? null : venda.getUsuario().getIdUsuario()).append('|')
-                .append(venda.getDesconto()).append('|').append(venda.getObservacao()).append('|')
+                .append(venda.getDesconto()).append('|').append(venda.getDescontoTipo()).append('|')
+                .append(venda.getDescontoPercentual()).append('|')
+                .append(venda.getObservacao()).append('|')
+                .append(venda.getObservacaoEntrega()).append('|')
+                .append(venda.getObservacaoFinanceira()).append('|')
                 .append(venda.getCaixaSessaoId()).append('|').append(venda.getCondicaoPagamentoId());
         if (venda.getItens() != null) {
             venda.getItens().forEach(item -> payload.append('|')
                     .append(item.getProduto() == null ? null : item.getProduto().getIdProduto())
-                    .append(':').append(item.getQuantidade()));
+                    .append(':').append(item.getQuantidade())
+                    .append(':').append(item.getDescontoTipo())
+                    .append(':').append(item.getDescontoValor())
+                    .append(':').append(item.getDescontoPercentual()));
         }
         if (venda.getPagamentos() != null) {
             venda.getPagamentos().forEach(item -> payload.append('|')
@@ -651,9 +868,13 @@ public class VendaService {
     }
 
     private String paymentPayloadHash(RecebimentoVendaRequestDTO body) {
-        StringBuilder payload = new StringBuilder();
+        StringBuilder payload = new StringBuilder()
+                .append(Boolean.TRUE.equals(body.permitirSaldoPendente())).append('|')
+                .append(body.dataVencimentoSaldo()).append('|')
+                .append(body.parcelasSaldoPendente()).append('|');
         pagamentosSolicitados(body).forEach(item -> payload.append(item.formaPagamentoId()).append(':')
-                .append(item.valor()).append(':').append(item.numeroParcelas()).append(':').append(item.creditoId()).append('|'));
+                .append(item.valor()).append(':').append(item.numeroParcelas()).append(':')
+                .append(item.creditoId()).append(':').append(item.nsu()).append('|'));
         return sha256(payload.toString());
     }
 

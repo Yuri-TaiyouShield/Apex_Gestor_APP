@@ -73,6 +73,45 @@ public class CreditoClienteService {
         return salvo;
     }
 
+    @Transactional
+    public void estornarUsoPorVenda(Venda venda, HttpServletRequest request) {
+        if (venda == null || venda.getIdVenda() == null) {
+            return;
+        }
+        List<CreditoMovimentacao> usos = movimentacaoRepository.findByVendaIdAndEmpresaIdAndFilialIdAndTipo(
+                venda.getIdVenda(), venda.getEmpresaId(), venda.getFilialId(), CreditoMovimentoTipo.USO);
+        if (usos.isEmpty()) {
+            return;
+        }
+        List<CreditoMovimentacao> estornosExistentes = movimentacaoRepository.findByVendaIdAndEmpresaIdAndFilialIdAndTipo(
+                venda.getIdVenda(), venda.getEmpresaId(), venda.getFilialId(), CreditoMovimentoTipo.ESTORNO);
+        if (!estornosExistentes.isEmpty()) {
+            return;
+        }
+        for (CreditoMovimentacao uso : usos) {
+            creditoRepository.lockForUse(
+                    uso.getCreditoId(),
+                    venda.getCliente().getIdCliente(),
+                    venda.getEmpresaId(),
+                    venda.getFilialId()).ifPresent(credito -> {
+                BigDecimal novoSaldo = credito.getSaldo().add(uso.getValor());
+                if (credito.getValorOriginal() != null && novoSaldo.compareTo(credito.getValorOriginal()) > 0) {
+                    novoSaldo = credito.getValorOriginal();
+                }
+                credito.setSaldo(novoSaldo);
+                credito.setStatus(novoSaldo.compareTo(credito.getValorOriginal()) == 0
+                        ? CreditoStatus.DISPONIVEL
+                        : CreditoStatus.PARCIAL);
+                creditoRepository.save(credito);
+                registrarMovimento(credito, venda.getIdVenda(), CreditoMovimentoTipo.ESTORNO, uso.getValor(), request);
+                auditTrailService.registrarPrivacidade("CREDITO_ESTORNADO_CANCELAMENTO", "CreditoCliente",
+                        credito.getIdCredito(), "Financeiro", null,
+                        "venda=" + venda.getIdVenda() + ";valor=" + uso.getValor() + ";saldo=" + novoSaldo,
+                        request, "Credito restaurado apos cancelamento da venda.");
+            });
+        }
+    }
+
     private void registrarMovimento(CreditoCliente credito, Long vendaId, CreditoMovimentoTipo tipo,
             BigDecimal valor, HttpServletRequest request) {
         CreditoMovimentacao movimento = new CreditoMovimentacao();

@@ -1,0 +1,310 @@
+{
+  "project": "ApexInfrastructureManager",
+  "repository": "F:\\Apex_Gestor_APP",
+  "branch": "feat/fullstack-cadastros-clientes-sidebar-crud-unificado",
+  "status": "COMPLETED",
+  "currentPhase": 9,
+  "completedPhases": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "baselineDiagnostics": {
+    "capturedAt": "2026-11-22T02:42:35-03:00",
+    "os": "Microsoft Windows 11 Pro (Build 26300)",
+    "powershell": "5.1.26100.9818",
+    "pwshAvailable": false,
+    "dockerCli": "29.5.3",
+    "dockerCompose": "v5.1.4",
+    "dockerService": "com.docker.service (Stopped, Manual)",
+    "dockerDesktopAutoStart": false,
+    "wsl2": "3.0.5.0 (kernel 6.18.58.1-1, distros Stopped: docker-desktop v2, Ubuntu v2)",
+    "nativeMysql": "MySQL84 Running (PID 5684) com porta 3306 TCP acessivel em 127.0.0.1:3306",
+    "envDbPort": 3306,
+    "java": "Temurin OpenJDK 25.0.4.1+1",
+    "maven": "Apache Maven 3.9.16",
+    "node": "v24.16.0",
+    "diskFreeGB": {
+      "C": 26.89,
+      "F": 242.07
+    },
+    "preexistingUncommittedScope": "Sublote 5.2 (14 modificados + arquivos Forecast/V19 + docs/governance + .agents/.ua)"
+  },
+  "phases": {
+    "1": {
+      "name": "Saneamento Base e Preservacao do Repositorio",
+      "status": "APPROVED",
+      "startedAt": "2026-11-22T02:47:00-03:00",
+      "completedAt": "2026-11-22T03:17:44-03:00",
+      "changes": [
+        "Saneamento backup-mysql.ps1, restore-mysql.ps1, run-maven.cjs, audit-no-secrets.cjs, bootstrap-env.ps1, .env.example, .gitattributes, railway.toml, application*.properties, .dockerignore, Compose placeholders e docs; remocao de legacy-webserver01.sh"
+      ],
+      "problems": [],
+      "rootCauses": [],
+      "corrections": [],
+      "tests": [
+        "test_fase1_backup_restore.ps1 (7/7), test_fase1_audit_and_maven.mjs (17/17), audit-no-secrets.cjs, audit-spring-data-jpa.cjs, apex-enterprise-audit.ps1, npm run lint, docker compose config --quiet, run-maven.cjs test (136/137)"
+      ],
+      "evidence": [
+        "Parecer code-reviewer 5a7469bc-41c8-4389-9de9-b260cc9ec362 (Rodada 3): APPROVED"
+      ],
+      "review": "APPROVED (Rodada 3 - 5a7469bc-41c8-4389-9de9-b260cc9ec362)",
+      "approval": "Tecnicamente aprovada - Gate Fase 1 integralmente cumprido"
+    },
+    "2": {
+      "name": "Docker Runtime e Compatibilidade Multiplataforma",
+      "status": "APPROVED",
+      "startedAt": "2026-11-22T03:18:00-03:00",
+      "completedAt": "2026-11-22T03:30:37-03:00",
+      "changes": [
+        "Criados scripts/infra/logger.mjs, scripts/infra/process-runner.mjs, scripts/infra/lock-manager.mjs, scripts/infra/execution-state.mjs, scripts/infra/docker-fsm.mjs e scripts/infra/apex-infra.test.mjs",
+        "Ancorado escopo de teste scripts/infra/*.test.mjs em scripts/audit-no-secrets.cjs:210"
+      ],
+      "problems": [
+        "Rodada 1: corrida TOCTOU e loop em tryBreakStaleLock (lock-manager.mjs); write EOF nao tratado em child.stdin (process-runner.mjs); classificacao de AbortSignal e orcamento de timeout em docker-fsm.mjs"
+      ],
+      "rootCauses": [
+        "unlinkSync concorrente sem rename atomico nem token UUID por lock; ausencia de listener error em stdin/taskkill; signal checado apos deteccao de CLI"
+      ],
+      "corrections": [
+        "Lock atomico via renameSync + token UUID + sem suprimir SIGINT; stdin/taskkill error handlers + escalonamento SIGTERM->SIGKILL; guarda AbortSignal em toda FSM, pollStartedAt isolado, tratamento PT-BR WSL2 e Hyper-V"
+      ],
+      "tests": [
+        "node --test scripts/infra/apex-infra.test.mjs (9/9 PASS, 1037ms)",
+        "node scripts/audit-no-secrets.cjs (exit 0)",
+        "Execucao real Windows 11 (test_fase2_live_probe.mjs): allowStart=false -> DAEMON_UNAVAILABLE; allowStart=true -> Docker Desktop user-space iniciado sem UAC -> HEALTHY (v29.5.3) em 10219ms mantendo com.docker.service Stopped/Manual"
+      ],
+      "evidence": [
+        "Parecer code-reviewer 707556bc-42bd-44d3-8b19-d9479c3ac7e5 (Rodada 2): APPROVED"
+      ],
+      "review": "APPROVED (Rodada 2 - 707556bc-42bd-44d3-8b19-d9479c3ac7e5)",
+      "approval": "Tecnicamente aprovada - Gate Fase 2 integralmente cumprido"
+    },
+    "3": {
+      "name": "Docker Compose, Dockerfiles e Nginx",
+      "status": "APPROVED",
+      "startedAt": "2026-11-22T03:31:00-03:00",
+      "completedAt": "2026-11-25T15:55:08-03:00",
+      "changes": [
+        "Consolidados compose.yaml, compose.dev.yaml, compose.test.yaml e compose.prod.yaml com digests SHA-256 fixados e isolamento apex_internal/apex_edge em prod",
+        "Endurecidos Apex-Gestordemo/Dockerfile (USER 10001:10001, HealthProbe Java puro sem curl/apt-get), Apex_Gestor/Dockerfile (USER 101:101, meta same-origin + integrity-manifest) e criado Apex_Gestor/Dockerfile.e2e (pwuser 1001)",
+        "Criado Apex_Gestor/nginx.conf.template (headers unicos via proxy_hide_header, map X-Forwarded-Proto condicionado a APEX_TRUST_X_FORWARDED_PROTO, /healthz, /actuator/ 404)",
+        "Atualizados ApiConfigService (same-origin atras do Nginx), playwright.config.ts (PLAYWRIGHT_CHANNEL e output dirs configuraveis), application.properties (server.port=${SERVER_PORT:${PORT:8080}}), .env.example e tools/fullstack/{start-stack.ps1,stop-stack.ps1,README.md}",
+        "Corrigido bug MySQL 8.4 READ ONLY em CaixaService.statusAtual/CaixaSessaoRepository (consulta de leitura sem @Lock, preservando PESSIMISTIC_WRITE nas operacoes de escrita) com regressao CaixaServiceReadOnlyRegressionTests",
+        "Removidos docker-compose.yml, Apex_Gestor/nginx.conf, tools/fullstack/docker-compose.yml e tools/fullstack/nginx.conf"
+      ],
+      "problems": [
+        "Rodada 1 (d5057187-d8c3-476b-b421-6b8ebbf1ccf0): 2 BLOCKER (playwright-e2e channel:chrome/node_modules/API URL e ApiConfigService cross-origin sob CSP connect-src 'self'), 2 MAJOR (headers duplicados + X-Forwarded-Proto e wiring RabbitMQ/PORT/CORS prod/metadata root), 1 MINOR (tools/fullstack); na execucao E2E revelou-se tambem bug real de MySQL 8.4 (Error 1792 READ ONLY transaction em GET /api/caixa/atual); Rodada 2 anterior interrompida por RESOURCE_EXHAUSTED 429"
+      ],
+      "rootCauses": [
+        "playwright.config.ts fixava channel:chrome incompatível com imagem Playwright e dependia de node_modules do host; ApiConfigService forcava http://localhost:8080 sob Nginx containerizado; nginx.conf.template sobrescrevia X-Forwarded-Proto e duplicava headers de seguranca; CaixaService.statusAtual (@Transactional readOnly=true) invocava query anotada com @Lock(PESSIMISTIC_WRITE)"
+      ],
+      "corrections": [
+        "Criado Dockerfile.e2e isolado sem root; injetada meta apex-api-mode=same-origin no Dockerfile web com atualizacao do integrity-manifest; proxy_hide_header + map X-Forwarded-Proto em nginx.conf.template; wiring RabbitMQ/PORT/entry-point fail-closed prod e remocao de root em metadata; metodo de leitura sem @Lock em CaixaSessaoRepository + CaixaServiceReadOnlyRegressionTests"
+      ],
+      "tests": [
+        "node scripts/audit-no-secrets.cjs (exit 0) e node scripts/audit-spring-data-jpa.cjs (exit 0)",
+        "Parser AST PowerShell 5.1 em tools/fullstack/start-stack.ps1 e stop-stack.ps1 (ParseErrors=0)",
+        "docker compose config --quiet (dev, test/e2e, prod) e fail-closed .env.example/NUL em prod",
+        "npm --prefix Apex_Gestor run lint (exit 0) e test:coverage (TOTAL: 303 SUCCESS)",
+        "node scripts/run-maven.cjs -Dtest=CaixaServiceReadOnlyRegressionTests,VendaServiceOperationalTests,SecurityConfigTests test (7/7 PASS)",
+        "Execucao ao vivo test_fase3_compose_live.mjs: 14/14 Playwright E2E no container playwright-e2e, headers unicos, prod read_only/cap_drop/apex_internal e validacoes em container pelo revisor"
+      ],
+      "evidence": [
+        "Parecer code-reviewer eb1ea65a-eb95-4d96-9933-0bab01ec71f5 (Rodada 2): APPROVED (0 BLOCKER, 0 MAJOR, 2 MINOR nao bloqueantes, 3 INFO)"
+      ],
+      "review": "APPROVED (Rodada 2 - eb1ea65a-eb95-4d96-9933-0bab01ec71f5)",
+      "approval": "Tecnicamente aprovada - Gate Fase 3 integralmente cumprido"
+    },
+    "4": {
+      "name": "Core do ApexInfrastructureManager",
+      "status": "APPROVED",
+      "startedAt": "2026-11-25T15:56:00-03:00",
+      "completedAt": "2026-11-25T16:07:53-03:00",
+      "changes": [
+        "Criados scripts/infra/env-resolver.mjs, port-probe.mjs, health-probe.mjs e surefire-verifier.mjs",
+        "Expandida suite scripts/infra/apex-infra.test.mjs de 9 para 13 testes com sockets TCP reais, servidor HTTP real e casos adversariais"
+      ],
+      "problems": [
+        "Rodada 1 (f825fc83-21d7-4bdb-bea1-3df74b298f4f): 4 MAJOR (cobertura incompleta do titulo surefireVerifier e bordas, dbMode native aceito em prod, sleep void e falta de propagacao AbortSignal/URL guard no health-probe, XML truncado/tests ausente no parseTestsuiteXml) e 5 MINOR"
+      ],
+      "rootCauses": [
+        "env-resolver nao bloqueava dbMode=native em prod; health-probe tratava !slept em vez de slept === false; parseTestsuiteXml nao checava fechamento </testsuite> nem obrigatoriedade do atributo tests"
+      ],
+      "corrections": [
+        "Bloqueio de dbMode=native e usuario root em prod + sincronia APEX_ENV/DB_MODE; AbortSignal propagado a httpGetProbe/isTcpPortOpen e checagem slept === false; parseTestsuiteXml exigindo fechamento e atributo tests + filtro opcional minMtimeMs; cobertura completa em apex-infra.test.mjs"
+      ],
+      "tests": [
+        "node --test scripts/infra/apex-infra.test.mjs (13/13 PASS, 0 fail, 0 skipped)",
+        "node scripts/audit-no-secrets.cjs (exit 0)",
+        "Testes adversariais de AbortSignal em voo (62ms), URL ftp/invalida, blocos WinNAT e filtro minMtimeMs sobre target/surefire-reports"
+      ],
+      "evidence": [
+        "Parecer code-reviewer f825fc83-21d7-4bdb-bea1-3df74b298f4f (Rodada 2): APPROVED"
+      ],
+      "review": "APPROVED (Rodada 2 - f825fc83-21d7-4bdb-bea1-3df74b298f4f)",
+      "approval": "Tecnicamente aprovada - Gate Fase 4 integralmente cumprido"
+    },
+    "5": {
+      "name": "CLI, Wrappers e Orquestracao Operacional",
+      "status": "APPROVED",
+      "startedAt": "2026-11-25T16:08:00-03:00",
+      "completedAt": "2026-11-25T16:23:45-03:00",
+      "changes": [
+        "Criados scripts/infra/compose-runner.mjs, scripts/infra/doctor.mjs e scripts/infra/apex-cli.mjs",
+        "Criados wrappers apex.ps1 (PS 5.1+) e apex.sh (POSIX eol=lf) na raiz e scripts infra:* em package.json",
+        "Aprimorado scripts/infra/process-runner.mjs (try/catch em spawn + exit codes 130/124 em abort/timeout) e expandida suite scripts/infra/apex-infra.test.mjs (15/15)"
+      ],
+      "problems": [
+        "Rodada 1 (e7fcd45d-8627-491a-b73e-6276f15beba1): 2 BLOCKER (buildTempEnvFile escrevia CommonProgramFiles(x86) e segredos em disco; compose up --db-mode native colidia na 3306 com apex-db), 4 MAJOR e 1 MINOR; Rodada 2: 1 BLOCKER (spawn npm.cmd com shell:false gerava EINVAL no Windows) e 1 MINOR"
+      ],
+      "rootCauses": [
+        "Serializacao de todo process.env em .env temporario; compose.yaml dependente de apex-db com dbMode=native; Node 24 Windows exige cmd.exe /d /c para executar arquivos .cmd sem shell:true"
+      ],
+      "corrections": [
+        "createEmptyIsolationEnvFile vazio em disco mantendo segredos em memoria; bloqueio fail-closed de compose up --db-mode native; db:restore proibido em prod com -Environment e -ContainerName dinamico; lint Windows via cmd.exe /d /c npm.cmd + try/catch em spawn"
+      ],
+      "tests": [
+        "node --test scripts/infra/apex-infra.test.mjs (15/15 PASS)",
+        "node scripts/audit-no-secrets.cjs (exit 0)",
+        "runProcess cmd.exe /d /c npm.cmd --prefix Apex_Gestor run lint (exit 0)",
+        "AST PS 5.1 em apex.ps1 (ParseErrors=0) e verificacao LF/sem BOM em apex.sh",
+        ".\\apex.ps1 doctor --env test --json (exit 0), .\\apex.ps1 status --env test (exit 0), .\\apex.ps1 status --env invalid (exit 2), .\\apex.ps1 --json=true (exit 2)"
+      ],
+      "evidence": [
+        "Parecer code-reviewer e7fcd45d-8627-491a-b73e-6276f15beba1 (Rodada 3): APPROVED (0 BLOCKER, 0 MAJOR, 0 MINOR)"
+      ],
+      "review": "APPROVED (Rodada 3 - e7fcd45d-8627-491a-b73e-6276f15beba1)",
+      "approval": "Tecnicamente aprovada - Gate Fase 5 integralmente cumprido"
+    },
+    "6": {
+      "name": "Testcontainers e Homologacao MySQL 8.4",
+      "status": "APPROVED",
+      "startedAt": "2026-11-25T16:24:00-03:00",
+      "completedAt": "2026-11-25T21:36:14-03:00",
+      "changes": [
+        "Perfis Maven fast (activeByDefault, excludedGroups=mysql-integration,mysql-schema-probe) e mysql-integration (groups=mysql-integration) em Apex-Gestordemo/pom.xml",
+        "Removido @Testcontainers(disabledWithoutDocker=true) de MySqlOperationalFlowTests, substituido por @Tag(\"mysql-integration\") + Singleton MySQL 8.4 com fail-fast DockerClientFactory.instance().isDockerAvailable(), cobertura Flyway V2..V20 (19 migrations), escrita SoD + Envers e escrita/leitura Sublote 5.2 Forecast + Envers",
+        "Removido @EnabledIf(\"isMySqlAvailable\") de MySqlSchemaValidationProbeTests com @Tag(\"mysql-schema-probe\") e @BeforeAll fail-fast + V20",
+        "Atualizado FlywayRuntimeTests para validar V2..V20 (19 migrations) e coluna exigir_aprovador_diferente",
+        "Criada migration V20__fix_politica_sod_column_name.sql (H2 e MySQL 8.4+ idempotente via information_schema) renomeando exigir_aprovador_distinto -> exigir_aprovador_diferente e atualizado @Column em PoliticaSegregacaoAprovacao.java preservando contratos Java/JSON",
+        "Adicionado log estruturado e sanitizado em ApiExceptionHandler.handleDataAccess (mascaramento via DataProtectionService, credenciais JDBC e quebra de linha) + guarda request == null em createProblem + suite ApiExceptionHandlerTests"
+      ],
+      "problems": [
+        "POST /api/financeiro/orcamentos falhava com 503 no MySQL 8.4 (Statement.executeQuery() cannot issue statements that do not produce result sets); Rodada 1 code-reviewer (16f6a646-772e-40d1-9579-a4e2b5e54030): 1 BLOCKER (log bruto/nullability/sem testes em ApiExceptionHandler), 2 MAJOR (skip residual/V20 e escrita _aud/Forecast em MySQL) e 1 MINOR (idempotencia V20 MySQL)"
+      ],
+      "rootCauses": [
+        "Bug no parser QueryInfo.getQueryReturnType() do mysql-connector-j:9.5.0 classificando o sufixo 'into' da coluna exigir_aprovador_distinto como SELECT ... INTO (DOES_NOT_PRODUCE_RESULT_SET)"
+      ],
+      "corrections": [
+        "Migration V20 renomeando coluna para exigir_aprovador_diferente; log estruturado sanitizado + null-safety + ApiExceptionHandlerTests; cobertura escrita SoD/Forecast em MySQL 8.4; remocao de @EnabledIf em MySqlSchemaValidationProbeTests"
+      ],
+      "tests": [
+        ".\\apex.ps1 test (audit-no-secrets, audit-spring-data-jpa, apex-infra.test.mjs, frontend lint, Maven fast 35 suites / 128 tests attr / 139 <testcase> / 0 falhas / 0 ignorados)",
+        ".\\apex.ps1 test:mysql (MySQL 8.4 Testcontainers, Flyway V2..V20, ddl-auto=validate, SoD+Orcamento+Forecast+Envers, 1/1 PASS, 0 falhas, 0 ignorados)"
+      ],
+      "evidence": [
+        "Parecer code-reviewer 16f6a646-772e-40d1-9579-a4e2b5e54030 (Rodada 2): APPROVED (0 BLOCKER, 0 MAJOR)"
+      ],
+      "review": "APPROVED (Rodada 2 - 16f6a646-772e-40d1-9579-a4e2b5e54030)",
+      "approval": "Tecnicamente aprovada - Gate Fase 6 integralmente cumprido"
+    },
+    "7": {
+      "name": "CI/CD e Automacao de Qualidade",
+      "status": "APPROVED",
+      "startedAt": "2026-11-25T21:36:30-03:00",
+      "completedAt": "2026-11-25T21:50:19-03:00",
+      "changes": [
+        "Atualizado .github/workflows/main.yml: permissions: {} + minimo por job, persist-credentials: false em 100% dos checkouts, concurrency protegendo main/tags, remocao de || true em npm audit e Trivy",
+        "Adicionados jobs mysql-integration (Testcontainers MySQL 8.4 + surefire-verifier 0 skips + requiredSuites) e supply-chain-security (CycloneDX backend/frontend SBOM + Trivy 0.61.1 pinado por SHA-256 + upload !cancelled())",
+        "Atualizado orchestration para usar compose.yaml + compose.test.yaml (Nginx + backend + MySQL + playwright-e2e) com credenciais efemeras mascaradas via openssl rand",
+        "Atualizado .github/workflows/backend-ci.yml eliminando shell: pwsh no Linux, usando audit-*.cjs, apex-infra.test.mjs, bash -n apex.sh, fast + mysql-integration com surefire-verifier",
+        "Criado .github/dependabot.yml (github-actions, maven, npm /, npm /Apex_Gestor, docker, docker-compose)",
+        "Implementado suporte real a options.requiredSuites em scripts/infra/surefire-verifier.mjs + testes em apex-infra.test.mjs"
+      ],
+      "problems": [
+        "Rodada 1 code-reviewer (a42b7dd1-0858-400d-8fcb-b6f8913d7359): 1 BLOCKER (docker compose config sem .env em security-static), 3 MAJOR (Trivy sem digest SHA-256 e upload em falha, DB_ROOT_PASSWORD vs MYSQL_ROOT_PASSWORD, contrato requiredSuites morto)"
+      ],
+      "rootCauses": [
+        "docker compose config sem --no-interpolate exigia DB_PASSWORD ausente no runner; Trivy usava tag mutavel; compose.yaml usa MYSQL_ROOT_PASSWORD; verifySurefireReports ignorava options.requiredSuites"
+      ],
+      "corrections": [
+        "--no-interpolate --quiet para dev/test/prod testado com --env-file NUL; Trivy pinado @sha256:91bcccab7cb503127b0d792db7c652c4e556c9ff30eeb0908b6ae1980d7727ad + trivy sbom + !cancelled(); MYSQL_ROOT_PASSWORD; requiredSuites implementado e testado"
+      ],
+      "tests": [
+        "node scripts/audit-no-secrets.cjs (exit 0) e audit-spring-data-jpa.cjs (exit 0)",
+        "node --test scripts/infra/apex-infra.test.mjs (15/15 PASS)",
+        "docker compose --env-file NUL -f compose.yaml -f compose.{dev,test,prod}.yaml config --no-interpolate --quiet (exit 0)",
+        "wsl -d Ubuntu: bash -n apex.sh + python3 yaml.safe_load em main.yml, backend-ci.yml e dependabot.yml (YAML_PARSE_OK)",
+        "Verificacao GHCR HTTP/2 200 do digest Trivy e git ls-remote dos 6 SHAs de Actions pelo revisor"
+      ],
+      "evidence": [
+        "Parecer code-reviewer a42b7dd1-0858-400d-8fcb-b6f8913d7359 (Rodada 2): APPROVED (0 BLOCKER, 0 MAJOR)"
+      ],
+      "review": "APPROVED (Rodada 2 - a42b7dd1-0858-400d-8fcb-b6f8913d7359)",
+      "approval": "Tecnicamente aprovada - Gate Fase 7 integralmente cumprido"
+    },
+    "8": {
+      "name": "Seguranca, Resiliencia, Backup e Recuperacao",
+      "status": "APPROVED",
+      "startedAt": "2026-11-25T21:50:30-03:00",
+      "completedAt": "2026-11-25T22:19:17-03:00",
+      "changes": [
+        "Ajustada precedencia de porta em Apex-Gestordemo/Dockerfile HealthProbe.java (SERVER_PORT -> PORT -> API_PORT -> 8080)"
+      ],
+      "problems": [],
+      "rootCauses": [],
+      "corrections": [],
+      "tests": [
+        "test_fase8_resilience.ps1 (exit 0, FASE_8_RESILIENCE_ALL_PASS): bloqueio prod db:restore (exit 2), backup/restore MySQL 8.4 descartavel com apex_app + UTF-8/emoji (F09F9A80), rejeicao de .sha256 adulterado, e fault injection -p apex_fase8_fault (200 UP -> stop apex-db -> 503 DOWN -> start apex-db -> 200 UP)",
+        "Testes adversariais do revisor: precedencia HealthProbe no container, backup/restore do schema completo ERP (97 tabelas, Flyway V2..V20), rejeicoes negativas (-AllowDataLoss, prod env, NUL bytes, header nao-SQL), 15/15 apex-infra.test.mjs, audit-no-secrets, audit-spring-data-jpa, doctor --env test --json"
+      ],
+      "evidence": [
+        "Parecer code-reviewer 462f7263-dc1e-4720-b994-b03db5ef8af2: APPROVED (0 BLOCKER, 0 MAJOR)"
+      ],
+      "review": "APPROVED (462f7263-dc1e-4720-b994-b03db5ef8af2)",
+      "approval": "Tecnicamente aprovada - Gate Fase 8 integralmente cumprido"
+    },
+    "9": {
+      "name": "Documentacao, Homologacao Multiplataforma e Revisao Final",
+      "status": "APPROVED",
+      "startedAt": "2026-11-25T22:19:30-03:00",
+      "completedAt": "2026-11-25T22:34:38-03:00",
+      "changes": [
+        "Criado docs/infra/ARQUITETURA_INFRAESTRUTURA_APEX.md com arquitetura dos 12 modulos, topologia Compose/Maven e Matriz de 20 Cenarios de Aceitacao",
+        "Atualizados docs/operacao/backup-restore.md, docs/operacao/GUIA_INICIALIZACAO_DEFINITIVA.md e docs/RUNBOOK_ORQUESTRACAO_APEX.md",
+        "Gerados docs/infra/21_Homologacao_Final_Automated_Infrastructure_Apex_Gestor.md e F:\\Relatorios Apex Gestor\\01_Engenharia_e_Sessoes\\21_Homologacao_Final_Automated_Infrastructure_Apex_Gestor.docx"
+      ],
+      "problems": [
+        "Rodada 1 code-reviewer (fc2cac45-9ec4-4c42-8bd2-cf59634e20ab): 2 BLOCKER (exemplos CLI -- -SqlFile/-- -OutputDirectory e ./apex.sh db:backup; -DatabaseName ausente e mvnw flyway:info), 3 MAJOR (contagem 37/130 vs 35/128/139, nota pre-Fase 6 e portas em GUIA_INICIALIZACAO_DEFINITIVA.md, nextPhase e refs efemeras)"
+      ],
+      "rootCauses": [
+        "Divergencia documental com o contrato real de apex-cli.mjs e metricas acumuladas do doctor vs perfil fast"
+      ],
+      "corrections": [
+        "Alinhados todos os exemplos CLI (--file, --confirm-db, --allow-data-loss), restricao Windows de db:backup/db:restore, -DatabaseName, FlywayRuntimeTests, metricas exatas 35/128/139 vs 37/130 e portas 4201/4200"
+      ],
+      "tests": [
+        ".\\apex.ps1 doctor --env test --json (exit 0, ok: true)",
+        ".\\apex.ps1 test (exit 0, 35 suites fast / 128 attr / 139 <testcase>, 15/15 Node, lint, auditorias)",
+        ".\\apex.ps1 test:mysql (exit 0, MySQL 8.4 Testcontainers, 1/1 PASS, 0 skips)",
+        "node scripts/run-maven.cjs -Dtest=FlywayRuntimeTests test (exit 0, 1/1 PASS)",
+        "powershell .\\tools\\audit\\apex-enterprise-audit.ps1 -SkipBuild -Strict (exit 0)",
+        "wsl -d Ubuntu: bash -n/sh -n apex.sh, yaml.safe_load, fail-fast ./apex.sh sem Node Linux"
+      ],
+      "evidence": [
+        "Parecer code-reviewer fc2cac45-9ec4-4c42-8bd2-cf59634e20ab (Rodada 2): APPROVED (0 BLOCKER, 0 MAJOR, 0 MINOR)"
+      ],
+      "review": "APPROVED (Rodada 2 - fc2cac45-9ec4-4c42-8bd2-cf59634e20ab)",
+      "approval": "Tecnicamente aprovada - Gate Fase 9 e entrega integralmente cumpridos"
+    }
+  },
+  "blockers": [],
+  "nextPhase": null
+}
