@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -30,6 +31,7 @@ public class PerfilController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('SYSADMIN', 'ADMIN_MASTER')")
     public ResponseEntity<PerfilResponseDTO> criar(@Valid @RequestBody PerfilRequestDTO b, HttpServletRequest r) {
         require(r, "criar perfil");
         authorizationService.validatePerfilAssignment(r, b.nome());
@@ -41,6 +43,7 @@ public class PerfilController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SYSADMIN', 'ADMIN_MASTER')")
     public PerfilResponseDTO atualizar(@PathVariable Long id, @Valid @RequestBody PerfilRequestDTO b, HttpServletRequest r) {
         require(r, "atualizar perfil");
         Perfil p = service.buscarPorId(id).orElseThrow();
@@ -66,6 +69,7 @@ public class PerfilController {
     }
 
     @PatchMapping("/{id}/desativar")
+    @PreAuthorize("hasAnyRole('SYSADMIN', 'ADMIN_MASTER')")
     public PerfilResponseDTO desativar(@PathVariable Long id, HttpServletRequest r) {
         require(r, "desativar perfil");
         Perfil p = service.buscarPorId(id).orElseThrow();
@@ -74,6 +78,7 @@ public class PerfilController {
     }
 
     @PostMapping("/{perfilId}/menus/{menuId}")
+    @PreAuthorize("hasAnyRole('SYSADMIN', 'ADMIN_MASTER')")
     public PerfilResponseDTO vincular(@PathVariable Long perfilId, @PathVariable Long menuId, HttpServletRequest r) {
         require(r, "vincular menu");
         Perfil p = service.buscarPorId(perfilId).orElseThrow();
@@ -82,6 +87,7 @@ public class PerfilController {
     }
 
     @DeleteMapping("/{perfilId}/menus/{menuId}")
+    @PreAuthorize("hasAnyRole('SYSADMIN', 'ADMIN_MASTER')")
     public PerfilResponseDTO desvincular(@PathVariable Long perfilId, @PathVariable Long menuId, HttpServletRequest r) {
         require(r, "desvincular menu");
         Perfil p = service.buscarPorId(perfilId).orElseThrow();
@@ -91,9 +97,9 @@ public class PerfilController {
 
     private void require(HttpServletRequest r, String a) {
         authorizationService.require(r, ApexPermission.ROLE_MANAGE, "Perfis", a);
-        if (!"GET".equalsIgnoreCase(r.getMethod()) && !authorizationService.isOwnerOrSysadmin(r)) {
+        if (!"GET".equalsIgnoreCase(r.getMethod()) && !authorizationService.isSysadminOrAdminMaster(r)) {
             throw new org.springframework.security.access.AccessDeniedException(
-                    "Alteracao de perfis globais exige perfil proprietario (DONO) ou SYSADMIN.");
+                    "Alteracao de perfis globais exige perfil SYSADMIN ou ADMIN_MASTER.");
         }
     }
 

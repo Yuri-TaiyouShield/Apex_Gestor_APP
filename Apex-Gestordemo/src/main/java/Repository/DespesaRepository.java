@@ -12,8 +12,6 @@ import org.springframework.stereotype.Repository;
 public interface DespesaRepository
         extends JpaRepository<Despesa, Long>, JpaSpecificationExecutor<Despesa> {
 
-    List<Despesa> findByDataVencimentoBetweenAndStatus(LocalDate inicio, LocalDate fim, int status);
-
     List<Despesa> findByEmpresaIdAndFilialIdOrderByDataVencimentoDesc(Long empresaId, Long filialId);
 
     Optional<Despesa> findByIdDespesaAndEmpresaIdAndFilialId(Long idDespesa, Long empresaId, Long filialId);

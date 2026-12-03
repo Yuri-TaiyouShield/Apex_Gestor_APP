@@ -282,6 +282,11 @@ public class AuthorizationService {
         return privacyGuardService.currentRoles(request).contains("ROLE_SYSADMIN");
     }
 
+    public boolean isSysadminOrAdminMaster(HttpServletRequest request) {
+        Set<String> roles = privacyGuardService.currentRoles(request);
+        return roles.contains("ROLE_SYSADMIN") || roles.contains("ROLE_ADMIN_MASTER");
+    }
+
     public boolean isOwnerOrSysadmin(HttpServletRequest request) {
         return privacyGuardService.isPrivacyOwner(request);
     }

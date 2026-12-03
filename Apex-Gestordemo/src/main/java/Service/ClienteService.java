@@ -4,6 +4,7 @@ import Model.Cliente;
 import Model.Endereco;
 import Repository.ClienteRepository;
 import Repository.EnderecoRepository;
+import com.apexgestor.shared.web.TenantContextMissingException;
 import jakarta.persistence.EntityNotFoundException;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -24,24 +25,14 @@ public class ClienteService {
     @Autowired
     private EnderecoRepository enderecoRepository;
 
-    public List<Cliente> listarTodos() {
-        return clienteRepository.findAll();
-    }
-
     public List<Cliente> listarTodos(Long empresaId, Long filialId) {
+        requireTenant(empresaId, filialId);
         return clienteRepository.findByEmpresaIdAndFilialIdAndAnonimizadoEmIsNullOrderByNomeRazaoAsc(empresaId, filialId);
     }
 
-    public Optional<Cliente> buscarPorId(Long id) {
-        return clienteRepository.findById(id);
-    }
-
     public Optional<Cliente> buscarPorId(Long id, Long empresaId, Long filialId) {
+        requireTenant(empresaId, filialId);
         return clienteRepository.findByIdClienteAndEmpresaIdAndFilialId(id, empresaId, filialId);
-    }
-
-    public Cliente salvar(Cliente cliente) {
-        return salvar(cliente, cliente.getEmpresaId(), cliente.getFilialId());
     }
 
     public Cliente salvar(Cliente cliente, Long empresaId, Long filialId) {
@@ -54,8 +45,9 @@ public class ClienteService {
 
     public Cliente salvar(Cliente cliente, Long empresaId, Long filialId, String actorLogin,
             Set<Long> enderecosPermitidosSnapshot) {
-        Long empresaAtual = empresaId == null ? 1L : empresaId;
-        Long filialAtual = filialId == null ? 1L : filialId;
+        requireTenant(empresaId, filialId);
+        Long empresaAtual = empresaId;
+        Long filialAtual = filialId;
         if (cliente.getNomeRazao() == null || cliente.getNomeRazao().isBlank()) {
             throw new IllegalArgumentException("Nome/Razao social do cliente e obrigatorio.");
         }
@@ -140,23 +132,19 @@ public class ClienteService {
         return clienteRepository.save(cliente);
     }
 
-    public Cliente desativar(Long id) {
-        Cliente cliente = clienteRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Cliente nao encontrado"));
-        return aplicarDesativacao(cliente, "sistema");
-    }
-
     public Cliente desativar(Long id, Long empresaId, Long filialId) {
         return desativar(id, empresaId, filialId, "sistema");
     }
 
     public Cliente desativar(Long id, Long empresaId, Long filialId, String actorLogin) {
+        requireTenant(empresaId, filialId);
         Cliente cliente = buscarPorId(id, empresaId, filialId)
                 .orElseThrow(() -> new EntityNotFoundException("Cliente nao encontrado"));
         return aplicarDesativacao(cliente, actorLogin);
     }
 
     public Cliente reativar(Long id, Long empresaId, Long filialId) {
+        requireTenant(empresaId, filialId);
         Cliente cliente = buscarPorId(id, empresaId, filialId)
                 .orElseThrow(() -> new EntityNotFoundException("Cliente nao encontrado"));
         if (cliente.getAnonimizadoEm() != null) {
@@ -167,6 +155,12 @@ public class ClienteService {
         cliente.setDeletedBy(null);
         cliente.setMotivoRetencao(null);
         return clienteRepository.save(cliente);
+    }
+
+    private void requireTenant(Long empresaId, Long filialId) {
+        if (empresaId == null || empresaId <= 0 || filialId == null || filialId <= 0) {
+            throw new TenantContextMissingException("Contexto de empresa e filial valido e obrigatorio para operacoes de cliente.");
+        }
     }
 
     private Cliente aplicarDesativacao(Cliente cliente, String actorLogin) {

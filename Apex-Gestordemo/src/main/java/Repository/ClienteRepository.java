@@ -14,10 +14,6 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long> {
 
     @Override
     @EntityGraph(attributePaths = "enderecos")
-    List<Cliente> findAll();
-
-    @Override
-    @EntityGraph(attributePaths = "enderecos")
     Optional<Cliente> findById(Long id);
 
     @EntityGraph(attributePaths = "enderecos")
@@ -38,6 +34,10 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long> {
     @EntityGraph(attributePaths = "enderecos")
     Optional<Cliente> findWithLockByIdClienteAndEmpresaIdAndFilialId(Long idCliente, Long empresaId, Long filialId);
 
+    /**
+     * @deprecated Use {@link #findByCpfCnpjAndEmpresaIdAndFilialId(String, Long, Long)} para isolamento multi-tenant.
+     */
+    @Deprecated(forRemoval = true)
     Optional<Cliente> findByCpfCnpj(String cpfCnpj);
 
     Optional<Cliente> findByCpfCnpjAndEmpresaIdAndFilialId(String cpfCnpj, Long empresaId, Long filialId);

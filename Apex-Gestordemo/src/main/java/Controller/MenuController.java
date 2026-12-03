@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -25,25 +26,31 @@ public class MenuController {
         require(request, "consultar menu");
         return menuService.buscarPorId(id).map(m -> ResponseEntity.ok(toResponse(m))).orElse(ResponseEntity.notFound().build());
     }
-    @PostMapping public ResponseEntity<MenuResponseDTO> criar(@Valid @RequestBody MenuRequestDTO body, HttpServletRequest request) {
+    @PostMapping
+    @PreAuthorize("hasAnyRole('SYSADMIN', 'ADMIN_MASTER')")
+    public ResponseEntity<MenuResponseDTO> criar(@Valid @RequestBody MenuRequestDTO body, HttpServletRequest request) {
         require(request, "criar menu");
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(menuService.salvar(from(body, null))));
     }
-    @PutMapping("/{id}") public MenuResponseDTO atualizar(@PathVariable Long id, @Valid @RequestBody MenuRequestDTO body, HttpServletRequest request) {
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SYSADMIN', 'ADMIN_MASTER')")
+    public MenuResponseDTO atualizar(@PathVariable Long id, @Valid @RequestBody MenuRequestDTO body, HttpServletRequest request) {
         require(request, "atualizar menu");
         Menu atual = menuService.buscarPorId(id).orElseThrow();
         atual.setNome(body.nome()); atual.setLink(body.link()); atual.setIcone(body.icone());
         atual.setExibir(body.exibir() == null ? atual.getExibir() : body.exibir());
         return toResponse(menuService.salvar(atual));
     }
-    @PatchMapping("/{id}/desativar") public MenuResponseDTO desativar(@PathVariable Long id, HttpServletRequest request) {
+    @PatchMapping("/{id}/desativar")
+    @PreAuthorize("hasAnyRole('SYSADMIN', 'ADMIN_MASTER')")
+    public MenuResponseDTO desativar(@PathVariable Long id, HttpServletRequest request) {
         require(request, "desativar menu"); return toResponse(menuService.desativar(id));
     }
     private void require(HttpServletRequest r, String a) {
         authorizationService.require(r, ApexPermission.ROLE_MANAGE, "Menus", a);
-        if (!"GET".equalsIgnoreCase(r.getMethod()) && !authorizationService.isOwnerOrSysadmin(r)) {
+        if (!"GET".equalsIgnoreCase(r.getMethod()) && !authorizationService.isSysadminOrAdminMaster(r)) {
             throw new org.springframework.security.access.AccessDeniedException(
-                    "Alteracao de menus globais exige perfil proprietario (DONO) ou SYSADMIN.");
+                    "Alteracao de menus globais exige perfil SYSADMIN ou ADMIN_MASTER.");
         }
     }
     private Menu from(MenuRequestDTO b, Long id) { Menu m = new Menu(); m.setIdMenu(id); m.setNome(b.nome()); m.setLink(b.link()); m.setIcone(b.icone()); m.setExibir(b.exibir() == null ? 1 : b.exibir()); return m; }

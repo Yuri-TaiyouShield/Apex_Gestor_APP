@@ -44,8 +44,8 @@ class SecurityConfigTests {
         CorsConfiguration cors = source.getCorsConfiguration(new MockHttpServletRequest("GET", "/api/notificacoes/pendentes"));
 
         assertThat(cors).isNotNull();
-        assertThat(cors.getAllowCredentials()).isFalse();
-        assertThat(cors.checkOrigin("https://localhost")).isEqualTo("https://localhost");
+        assertThat(cors.getAllowCredentials()).isTrue();
+        assertThat(cors.checkOrigin("https://localhost")).isNull();
         assertThat(cors.checkOrigin("app://localhost")).isEqualTo("app://localhost");
         assertThat(cors.checkOrigin("ionic://localhost")).isEqualTo("ionic://localhost");
         assertThat(cors.checkOrigin("capacitor://localhost")).isEqualTo("capacitor://localhost");

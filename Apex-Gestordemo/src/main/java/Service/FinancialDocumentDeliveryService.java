@@ -5,21 +5,30 @@ import Model.FinancialDocumentDeliveryOutbox;
 import Model.FinancialDocumentStatus;
 import Repository.FinancialDigitalDocumentRepository;
 import Repository.FinancialDocumentDeliveryOutboxRepository;
+import com.apexgestor.shared.web.TenantContext;
+import com.apexgestor.shared.web.TenantContextMissingException;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
-
 @Service
 public class FinancialDocumentDeliveryService {
+
+    private static final Logger log = LoggerFactory.getLogger(FinancialDocumentDeliveryService.class);
 
     private static final String STATUS_QUEUED = "QUEUED";
     private static final String STATUS_SENT = "SENT";
@@ -40,6 +49,9 @@ public class FinancialDocumentDeliveryService {
     private final int maxAttempts;
     private final long baseDelaySeconds;
     private final long maxDelaySeconds;
+
+    @Autowired(required = false)
+    private ObjectProvider<FinancialDocumentDeliveryService> selfProvider;
 
     public FinancialDocumentDeliveryService(
             FinancialDocumentDeliveryOutboxRepository outboxRepository,
@@ -112,7 +124,7 @@ public class FinancialDocumentDeliveryService {
         rabbitTemplate.convertAndSend(exchange, routingKey, outboxId);
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void deliver(Long outboxId) {
         FinancialDocumentDeliveryOutbox outbox = outboxRepository.findById(outboxId)
                 .orElseThrow(() -> new IllegalArgumentException("Evento de documento nao encontrado"));
@@ -154,18 +166,35 @@ public class FinancialDocumentDeliveryService {
     }
 
     @Scheduled(fixedDelayString = "${apex.messaging.outbox.poll-ms:60000}")
-    @Transactional
     public void retryDueDeliveries() {
         List<FinancialDocumentDeliveryOutbox> due = outboxRepository
                 .findTop50ByStatusInAndNextAttemptAtLessThanEqualOrderByQueuedAtAsc(
                         List.of(STATUS_QUEUED, STATUS_FAILED), LocalDateTime.now());
-        due.forEach(outbox -> deliver(outbox.getIdFinancialDocumentOutbox()));
+        FinancialDocumentDeliveryService delegate = selfProvider != null ? selfProvider.getIfAvailable(() -> this) : this;
+        for (FinancialDocumentDeliveryOutbox outbox : due) {
+            try {
+                delegate.deliver(outbox.getIdFinancialDocumentOutbox());
+            } catch (RuntimeException ex) {
+                log.warn("Falha isolada ao entregar outboxId={}: {}", outbox.getIdFinancialDocumentOutbox(), ex.getMessage());
+            }
+        }
     }
 
     @Transactional
     public void reprocessDeadLetter(Long outboxId) {
+        reprocessDeadLetter(outboxId, TenantContext.requireEmpresaId(), TenantContext.requireFilialId());
+    }
+
+    @Transactional
+    public void reprocessDeadLetter(Long outboxId, Long empresaId, Long filialId) {
+        if (empresaId == null || empresaId <= 0 || filialId == null || filialId <= 0) {
+            throw new TenantContextMissingException("Contexto de empresa e filial valido e obrigatorio para reprocessar DLQ.");
+        }
         FinancialDocumentDeliveryOutbox outbox = outboxRepository.findById(outboxId)
                 .orElseThrow(() -> new IllegalArgumentException("Evento de documento nao encontrado"));
+        if (!Objects.equals(outbox.getEmpresaId(), empresaId) || !Objects.equals(outbox.getFilialId(), filialId)) {
+            throw new AccessDeniedException("Evento de documento pertence a outro tenant/filial.");
+        }
         if (!STATUS_DEAD_LETTER.equals(outbox.getStatus())) {
             throw new IllegalArgumentException("Somente eventos em DEAD_LETTER podem ser reprocessados");
         }

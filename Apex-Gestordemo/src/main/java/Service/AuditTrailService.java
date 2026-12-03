@@ -3,11 +3,15 @@ package Service;
 import Model.AuditLog;
 import Repository.AuditLogRepository;
 import com.Apex.Apex_Gestordemo.web.RequestTraceFilter;
+import com.apexgestor.shared.web.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @Service
 public class AuditTrailService {
@@ -21,7 +25,26 @@ public class AuditTrailService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public AuditLog registrarSistema(String acao, String entidade, Long entidadeId, String valorAnterior, String valorNovo) {
+        HttpServletRequest currentRequest = currentRequest();
+        Long empresaId = TenantContext.getEmpresaIdOptional()
+                .orElseGet(() -> currentRequest == null ? null : privacyGuardService.currentEmpresaId(currentRequest));
+        Long filialId = TenantContext.getFilialIdOptional()
+                .orElseGet(() -> currentRequest == null ? null : privacyGuardService.currentFilialId(currentRequest));
+        return registrarSistema(acao, entidade, entidadeId, valorAnterior, valorNovo, empresaId, filialId);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public AuditLog registrarSistema(
+            String acao,
+            String entidade,
+            Long entidadeId,
+            String valorAnterior,
+            String valorNovo,
+            Long empresaId,
+            Long filialId) {
         AuditLog log = new AuditLog();
+        log.setEmpresaId(empresaId);
+        log.setFilialId(filialId);
         log.setAcao(acao);
         log.setEntidade(entidade);
         log.setEntidadeId(entidadeId);
@@ -30,6 +53,14 @@ public class AuditTrailService {
         log.setIp("system");
         log.setDispositivo("backend");
         return auditLogRepository.save(log);
+    }
+
+    private HttpServletRequest currentRequest() {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof ServletRequestAttributes servletAttrs) {
+            return servletAttrs.getRequest();
+        }
+        return null;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

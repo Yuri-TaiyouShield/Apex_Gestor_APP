@@ -4,6 +4,7 @@ import DTO.ConsentimentoRequestDTO;
 import DTO.ConsentimentoResponseDTO;
 import Service.ConsentimentoPrivacidadeService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,7 +23,7 @@ public class PrivacyConsentController {
     }
 
     @PostMapping
-    public ResponseEntity<ConsentimentoResponseDTO> register(@RequestBody ConsentimentoRequestDTO request,
+    public ResponseEntity<ConsentimentoResponseDTO> register(@Valid @RequestBody ConsentimentoRequestDTO request,
             HttpServletRequest httpRequest) {
         return ResponseEntity.status(HttpStatus.CREATED).body(consentimentoService.registrar(request, httpRequest));
     }

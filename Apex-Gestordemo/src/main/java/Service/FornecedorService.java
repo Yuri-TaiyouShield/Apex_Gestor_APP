@@ -4,6 +4,7 @@ import Model.Endereco;
 import Model.Fornecedor;
 import Repository.EnderecoRepository;
 import Repository.FornecedorRepository;
+import com.apexgestor.shared.web.TenantContextMissingException;
 import jakarta.persistence.EntityNotFoundException;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -20,24 +21,14 @@ public class FornecedorService {
     @Autowired
     private EnderecoRepository enderecoRepository;
 
-    public List<Fornecedor> listarTodos() {
-        return fornecedorRepository.findAll();
-    }
-
     public List<Fornecedor> listarTodos(Long empresaId, Long filialId) {
+        requireTenant(empresaId, filialId);
         return fornecedorRepository.findByEmpresaIdAndFilialIdOrderByRazaoSocialAsc(empresaId, filialId);
     }
 
-    public Optional<Fornecedor> buscarPorId(Long id) {
-        return fornecedorRepository.findById(id);
-    }
-
     public Optional<Fornecedor> buscarPorId(Long id, Long empresaId, Long filialId) {
+        requireTenant(empresaId, filialId);
         return fornecedorRepository.findByIdFornecedorAndEmpresaIdAndFilialId(id, empresaId, filialId);
-    }
-
-    public Fornecedor salvar(Fornecedor fornecedor) {
-        return salvar(fornecedor, fornecedor.getEmpresaId(), fornecedor.getFilialId());
     }
 
     public Fornecedor salvar(Fornecedor fornecedor, Long empresaId, Long filialId) {
@@ -51,8 +42,9 @@ public class FornecedorService {
 
     private Fornecedor salvar(Fornecedor fornecedor, Long empresaId, Long filialId,
             boolean usarSnapshotOwnedEndereco, Long ownedEnderecoIdSnapshot) {
-        Long empresaAtual = empresaId == null ? 1L : empresaId;
-        Long filialAtual = filialId == null ? 1L : filialId;
+        requireTenant(empresaId, filialId);
+        Long empresaAtual = empresaId;
+        Long filialAtual = filialId;
         if (fornecedor.getRazaoSocial() == null || fornecedor.getRazaoSocial().isBlank()) {
             throw new IllegalArgumentException("Razao social do fornecedor e obrigatoria.");
         }
@@ -103,13 +95,8 @@ public class FornecedorService {
         return fornecedorRepository.save(fornecedor);
     }
 
-    public Fornecedor desativar(Long id) {
-        Fornecedor fornecedor = fornecedorRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Fornecedor nao encontrado"));
-        return desativar(fornecedor, fornecedor.getEmpresaId(), fornecedor.getFilialId());
-    }
-
     public Fornecedor desativar(Long id, Long empresaId, Long filialId) {
+        requireTenant(empresaId, filialId);
         Fornecedor fornecedor = buscarPorId(id, empresaId, filialId)
                 .orElseThrow(() -> new EntityNotFoundException("Fornecedor nao encontrado"));
         return desativar(fornecedor, empresaId, filialId);
@@ -120,5 +107,11 @@ public class FornecedorService {
         fornecedor.setEmpresaId(empresaId);
         fornecedor.setFilialId(filialId);
         return fornecedorRepository.save(fornecedor);
+    }
+
+    private void requireTenant(Long empresaId, Long filialId) {
+        if (empresaId == null || empresaId <= 0 || filialId == null || filialId <= 0) {
+            throw new TenantContextMissingException("Contexto de empresa e filial valido e obrigatorio para operacoes de fornecedor.");
+        }
     }
 }

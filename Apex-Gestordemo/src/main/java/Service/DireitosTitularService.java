@@ -74,10 +74,22 @@ public class DireitosTitularService {
 
         String justificativa = requiredJustification(request.justificativa(),
                 "Justificativa formal obrigatoria (minimo 10 caracteres) para registrar solicitacao LGPD.");
+        String titularId = required(request.titularId(), "Titular e obrigatorio.");
+        String tipoTitular = defaultText(request.tipoTitular(), "CLIENTE");
+        if ("CLIENTE".equalsIgnoreCase(tipoTitular)) {
+            Long clienteId;
+            try {
+                clienteId = Long.valueOf(titularId);
+            } catch (NumberFormatException ex) {
+                throw new IllegalArgumentException("Identificador do cliente titular invalido.");
+            }
+            clienteRepository.findByIdClienteAndEmpresaIdAndFilialId(clienteId, empresaId, filialId)
+                    .orElseThrow(() -> new NoSuchElementException("Cliente titular nao encontrado no escopo da empresa/filial."));
+        }
 
         SolicitacaoTitularDados solicitacao = new SolicitacaoTitularDados();
-        solicitacao.setTitularId(required(request.titularId(), "Titular e obrigatorio."));
-        solicitacao.setTipoTitular(defaultText(request.tipoTitular(), "CLIENTE"));
+        solicitacao.setTitularId(titularId);
+        solicitacao.setTipoTitular(tipoTitular);
         solicitacao.setTipo(required(request.tipo(), "Tipo de solicitacao e obrigatorio."));
         solicitacao.setStatus("PENDENTE_APROVACAO");
         solicitacao.setJustificativa(justificativa);

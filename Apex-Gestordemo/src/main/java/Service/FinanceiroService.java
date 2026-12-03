@@ -20,6 +20,8 @@ import Repository.DespesaRepository;
 import Repository.TipoDespesaRepository;
 import Repository.VendaDevolucaoRepository;
 import Repository.VendaRepository;
+import com.apexgestor.shared.web.TenantContextMissingException;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -78,6 +80,14 @@ public class FinanceiroService {
     @Transactional
     public Despesa salvarDespesa(Despesa despesa, Long empresaId, Long filialId) {
         requireTenant(empresaId, filialId);
+        if (despesa.getIdDespesa() != null) {
+            despesaRepository.findByIdDespesaAndEmpresaIdAndFilialId(despesa.getIdDespesa(), empresaId, filialId)
+                    .orElseThrow(() -> new EntityNotFoundException("Despesa nao encontrada no escopo da empresa/filial."));
+        }
+        if (despesa.getTipoDespesa() != null && despesa.getTipoDespesa().getIdTipoDespesa() != null) {
+            tipoDespesaRepository.findVisibleById(despesa.getTipoDespesa().getIdTipoDespesa(), empresaId, filialId)
+                    .orElseThrow(() -> new AccessDeniedException("Tipo de despesa fora do escopo da empresa/filial."));
+        }
         despesa.setEmpresaId(empresaId);
         despesa.setFilialId(filialId);
         return despesaRepository.save(despesa);
@@ -109,6 +119,10 @@ public class FinanceiroService {
                     .orElseThrow(() -> new IllegalArgumentException("Tipo de despesa nao encontrado no tenant."));
             if (existente.getEmpresaId() == null) {
                 throw new AccessDeniedException("Tipos globais do catalogo nao podem ser alterados pelo tenant.");
+            }
+            if (!Objects.equals(existente.getEmpresaId(), empresaId)
+                    || (existente.getFilialId() != null && !Objects.equals(existente.getFilialId(), filialId))) {
+                throw new AccessDeniedException("Tipo de despesa pertence a outro tenant/filial.");
             }
         }
         td.setEmpresaId(empresaId);
@@ -391,8 +405,8 @@ public class FinanceiroService {
     }
 
     private void requireTenant(Long empresaId, Long filialId) {
-        if (empresaId == null || filialId == null) {
-            throw new AccessDeniedException("Empresa e filial ativas sao obrigatorias.");
+        if (empresaId == null || empresaId <= 0 || filialId == null || filialId <= 0) {
+            throw new TenantContextMissingException("Empresa e filial ativas sao obrigatorias.");
         }
     }
 

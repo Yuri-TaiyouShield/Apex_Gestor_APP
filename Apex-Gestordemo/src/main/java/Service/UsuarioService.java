@@ -4,6 +4,8 @@ import Model.Perfil;
 import Model.Usuario;
 import Repository.PerfilRepository;
 import Repository.UsuarioRepository;
+import com.apexgestor.security.JwtSessionDenylistService;
+import com.apexgestor.shared.web.TenantContextMissingException;
 import jakarta.persistence.EntityNotFoundException;
 import java.time.LocalDate;
 import java.util.List;
@@ -21,20 +23,16 @@ public class UsuarioService {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private PerfilRepository perfilRepository;
-
-    public List<Usuario> listarTodos() {
-        return usuarioRepository.findAll();
-    }
+    @Autowired(required = false)
+    private JwtSessionDenylistService jwtSessionDenylistService;
 
     public List<Usuario> listarTodos(Long empresaId, Long filialId) {
+        requireTenant(empresaId, filialId);
         return usuarioRepository.findByEmpresaIdAndFilialIdOrderByNomeAsc(empresaId, filialId);
     }
 
-    public Optional<Usuario> buscarPorId(Long id) {
-        return usuarioRepository.findById(id);
-    }
-
     public Optional<Usuario> buscarPorId(Long id, Long empresaId, Long filialId) {
+        requireTenant(empresaId, filialId);
         return usuarioRepository.findByIdUsuarioAndEmpresaIdAndFilialId(id, empresaId, filialId);
     }
 
@@ -42,13 +40,10 @@ public class UsuarioService {
         return usuarioRepository.findByLogin(login);
     }
 
-    public Usuario salvar(Usuario usuario) {
-        return salvar(usuario, usuario.getEmpresaId(), usuario.getFilialId());
-    }
-
     public Usuario salvar(Usuario usuario, Long empresaId, Long filialId) {
-        Long empresaAtual = empresaId == null ? 1L : empresaId;
-        Long filialAtual = filialId == null ? 1L : filialId;
+        requireTenant(empresaId, filialId);
+        Long empresaAtual = empresaId;
+        Long filialAtual = filialId;
         if (usuario.getNome() == null || usuario.getNome().isBlank()) {
             throw new IllegalArgumentException("Nome do usuario e obrigatorio.");
         }
@@ -64,7 +59,7 @@ public class UsuarioService {
         if (usuario.getSenha() == null || usuario.getSenha().isBlank()) {
             usuario.setSenha(anterior.map(Usuario::getSenha)
                     .orElseThrow(() -> new IllegalArgumentException("Senha inicial e obrigatoria.")));
-        } else if (!isEncoded(usuario.getSenha())) {
+        } else {
             validarSenhaForte(usuario.getSenha());
             usuario.setSenha(passwordEncoder.encode(usuario.getSenha()));
         }
@@ -79,16 +74,15 @@ public class UsuarioService {
         }
         usuario.setEmpresaId(empresaAtual);
         usuario.setFilialId(filialAtual);
-        return usuarioRepository.save(usuario);
-    }
-
-    public Usuario desativar(Long id) {
-        Usuario usuario = usuarioRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Nao encontrado"));
-        return desativar(usuario, usuario.getEmpresaId(), usuario.getFilialId());
+        Usuario saved = usuarioRepository.save(usuario);
+        if (saved.getStatus() == 0 && jwtSessionDenylistService != null) {
+            jwtSessionDenylistService.revokeUserSessions(saved.getIdUsuario());
+        }
+        return saved;
     }
 
     public Usuario desativar(Long id, Long empresaId, Long filialId) {
+        requireTenant(empresaId, filialId);
         Usuario usuario = buscarPorId(id, empresaId, filialId)
                 .orElseThrow(() -> new EntityNotFoundException("Nao encontrado"));
         return desativar(usuario, empresaId, filialId);
@@ -98,7 +92,17 @@ public class UsuarioService {
         usuario.setStatus(0);
         usuario.setEmpresaId(empresaId);
         usuario.setFilialId(filialId);
-        return usuarioRepository.save(usuario);
+        Usuario saved = usuarioRepository.save(usuario);
+        if (jwtSessionDenylistService != null) {
+            jwtSessionDenylistService.revokeUserSessions(saved.getIdUsuario());
+        }
+        return saved;
+    }
+
+    private void requireTenant(Long empresaId, Long filialId) {
+        if (empresaId == null || empresaId <= 0 || filialId == null || filialId <= 0) {
+            throw new TenantContextMissingException("Contexto de empresa e filial valido e obrigatorio para operacoes de usuario.");
+        }
     }
 
     private void validarSenhaForte(String senha) {
@@ -111,10 +115,6 @@ public class UsuarioService {
             throw new IllegalArgumentException(
                     "A senha deve ter ao menos 8 caracteres, letra maiuscula, minuscula, numero e simbolo.");
         }
-    }
-
-    private boolean isEncoded(String senha) {
-        return senha.startsWith("$2a$") || senha.startsWith("$2b$") || senha.startsWith("$2y$");
     }
 
     private Perfil resolvePerfilPadrao() {
