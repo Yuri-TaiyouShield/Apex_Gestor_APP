@@ -14,6 +14,8 @@ services:
         exec docker-entrypoint.sh "$$@"
       - --
     command: ["mysqld"]
+    volumes:
+      - ./infra/mysql/my-pitr.cnf:/etc/mysql/conf.d/my-pitr.cnf:ro
     environment:
       MYSQL_DATABASE: ${DB_NAME:-apex_db}
       MYSQL_USER: ${CONTAINER_DB_USERNAME:-apex_app}
@@ -77,8 +79,11 @@ services:
       - --
     environment:
       PORT: "8080"
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=40.0 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/heapdump.hprof}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
-      DB_URL: jdbc:mysql://apex-db:3306/${DB_NAME:-apex_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=utf8&useUnicode=true
+      DB_SSL_MODE: ${DB_SSL_MODE:-DISABLED}
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: ${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:-true}
+      DB_URL: ${DB_URL:-jdbc:mysql://apex-db:3306/${DB_NAME:-apex_db}?sslMode=${DB_SSL_MODE:-DISABLED}&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:-true}&serverTimezone=UTC&characterEncoding=utf8&useUnicode=true}
       DB_HOST: apex-db
       DB_PORT: "3306"
       DB_NAME: ${DB_NAME:-apex_db}

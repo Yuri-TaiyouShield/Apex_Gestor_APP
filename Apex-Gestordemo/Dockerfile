@@ -50,6 +50,7 @@ COPY --chown=10001:10001 --from=build /workspace/target/*.jar /app/apex-gestor-a
 COPY --chown=10001:10001 --from=build /probe/HealthProbe.class /app/HealthProbe.class
 
 USER 10001:10001
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=40.0 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/heapdump.hprof"
 EXPOSE 8080
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=45s --retries=12 \
