@@ -1,0 +1,110 @@
+<section class="tab-panel">
+  <div class="card">
+    <h2>Diagnósticos Determinísticos e Recomendações Gerenciais</h2>
+    <div class="catalog-grid">
+      @for (diag of diagnosticos(); track diag.codigoDiagnostico) {
+        <article class="indicator-card">
+          <div class="indicator-card__top">
+            <span class="badge" [ngClass]="severidadeBadgeClass(diag.severidade)">{{ diag.severidade }}</span>
+            <span class="badge badge--outline">{{ diag.grauConfiabilidade }}</span>
+          </div>
+          <h3>{{ diag.indicadorRelacionado }}</h3>
+          <strong>{{ diag.resultadoFormatado }}</strong>
+          <p>{{ diag.interpretacao }}</p>
+          <small class="d-block text-danger">Consequência: {{ diag.possivelConsequencia }}</small>
+          <small class="d-block text-success">Recomendação: {{ diag.recomendacaoGerencial }}</small>
+          <small class="d-block text-muted">Fonte: {{ diag.fonteDados }} ({{ diag.periodo }})</small>
+        </article>
+      }
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Benchmarks e Parâmetros Configuráveis da Empresa</h2>
+    <div class="form-row">
+      <label class="field">
+        <span>Segmento de Negócio</span>
+        <input type="text" [(ngModel)]="parametrosForm().segmentoNegocio" />
+      </label>
+      <label class="field">
+        <span>Capital Investido Referência (R$)</span>
+        <input type="number" step="100" [(ngModel)]="parametrosForm().capitalInvestidoReferencia" />
+      </label>
+      <label class="field">
+        <span>Retorno Mínimo Mensal (%)</span>
+        <input type="number" step="0.1" [(ngModel)]="parametrosForm().retornoMinimoMensalPercentual" />
+      </label>
+    </div>
+    <div class="form-row">
+      <label class="field">
+        <span>Taxa Desconto Anual (%)</span>
+        <input type="number" step="0.5" [(ngModel)]="parametrosForm().taxaDescontoAnualPercentual" />
+      </label>
+      <label class="field">
+        <span>MC Mínima Esperada (%)</span>
+        <input type="number" step="0.5" [(ngModel)]="parametrosForm().margemContribuicaoMinimaPercentual" />
+      </label>
+      <label class="field">
+        <span>Margem Líquida Mínima (%)</span>
+        <input type="number" step="0.5" [(ngModel)]="parametrosForm().margemLiquidaMinimaPercentual" />
+      </label>
+    </div>
+    <div class="form-row">
+      <label class="field">
+        <span>Margem Desejada Markup Padrão (%)</span>
+        <input type="number" step="0.5" [(ngModel)]="parametrosForm().markupMargemDesejadaPadrao" />
+      </label>
+      <label class="field">
+        <span>Tributos Venda Padrão (%)</span>
+        <input type="number" step="0.5" [(ngModel)]="parametrosForm().aliquotaTributosVendaPadrao" />
+      </label>
+      <label class="field">
+        <span>Taxa Cartão Média Padrão (%)</span>
+        <input type="number" step="0.1" [(ngModel)]="parametrosForm().taxaCartaoMediaPadrao" />
+      </label>
+    </div>
+    <div class="form-row">
+      <label class="field">
+        <span>Comissão Venda Padrão (%)</span>
+        <input type="number" step="0.1" [(ngModel)]="parametrosForm().comissaoVendaPadrao" />
+      </label>
+      <label class="field">
+        <span>Frete Variável Padrão (%)</span>
+        <input type="number" step="0.1" [(ngModel)]="parametrosForm().freteVariavelVendaPadrao" />
+      </label>
+      <label class="field">
+        <span>Ciclo Financeiro Máximo (dias)</span>
+        <input type="number" step="1" [(ngModel)]="parametrosForm().cicloFinanceiroMaximoDias" />
+      </label>
+    </div>
+    <div class="form-row">
+      <label class="field">
+        <span>PME Máximo (dias)</span>
+        <input type="number" step="1" [(ngModel)]="parametrosForm().pmeMaximoDias" />
+      </label>
+      <label class="field">
+        <span>Liquidez Corrente Mínima</span>
+        <input type="number" step="0.05" [(ngModel)]="parametrosForm().liquidezCorrenteMinima" />
+      </label>
+      <label class="field">
+        <span>Liquidez Seca Mínima</span>
+        <input type="number" step="0.05" [(ngModel)]="parametrosForm().liquidezSecaMinima" />
+      </label>
+    </div>
+    <div class="form-row">
+      <label class="field">
+        <span>Liquidez Imediata Mínima</span>
+        <input type="number" step="0.05" [(ngModel)]="parametrosForm().liquidezImediataMinima" />
+      </label>
+      <label class="field">
+        <span>Endividamento Geral Máximo (%)</span>
+        <input type="number" step="1" [(ngModel)]="parametrosForm().endividamentoGeralMaximoPercentual" />
+      </label>
+    </div>
+    @if (podeEditar()) {
+      <button type="button" class="btn btn--primary" (click)="salvarParametros.emit()">
+        Salvar Parâmetros da Empresa
+      </button>
+    }
+  </div>
+</section>

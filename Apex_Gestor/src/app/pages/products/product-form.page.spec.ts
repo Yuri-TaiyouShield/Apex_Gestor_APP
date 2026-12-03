@@ -170,4 +170,30 @@ describe('ProductFormPage', () => {
     expect(sup.component.form.controls.codigoBarras.errors?.['server']).toBe('Código duplicado');
     expect(sup.component.form.controls.descricao.value).toBe('Cimento CP-II 50kg');
   });
+
+  it('ativa fracionamento com 4 casas decimais ao informar unidade fracionada como KG', () => {
+    const { component } = setupForm();
+
+    expect(component.quantityStep()).toBe('1');
+    component.form.patchValue({
+      descricao: 'Queijo Minas Frescal',
+      codigoBarras: '7890000004004',
+      unidadeMedida: 'KG',
+      categoriaId: 1,
+      fornecedorId: 10,
+      quantidadeEstoque: 12.375,
+      estoqueMinimo: 2.5,
+      custo: 28,
+      valorVenda: 45
+    });
+
+    expect(component.fractionalMode()).toBeTrue();
+    expect(component.quantityStep()).toBe('0.0001');
+    expect(component.stockPreview()).toContain('12,375');
+
+    component.save(false);
+    const payload = apiSpy.create.calls.mostRecent().args[1] as Partial<Produto>;
+    expect(payload.permiteFracionado).toBeTrue();
+    expect(payload.casasDecimaisQuantidade).toBe(4);
+  });
 });

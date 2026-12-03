@@ -1,0 +1,190 @@
+<section class="cf-tab-panel">
+  @if (conciliacao; as conc) {
+    <div class="cf-kpis">
+      <article class="kpi-card">
+        <span class="kpi-card__label">Conciliados Exatos</span>
+        <strong class="kpi-card__value text-success">{{ conc.conciliadosExatos }}</strong>
+        <small class="kpi-card__meta">Manuais: {{ conc.conciliadosManuais }}</small>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-card__label">Pendentes de Vínculo</span>
+        <strong class="kpi-card__value">{{ conc.pendentes }}</strong>
+        <small class="kpi-card__meta">Total itens: {{ conc.totalItensExtrato }}</small>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-card__label">Divergências de Valor / Taxa</span>
+        <strong class="kpi-card__value text-danger">{{ conc.divergentes }}</strong>
+        <small class="kpi-card__meta">
+          Diferença acumulada: {{ formatCurrency(conc.valorTotalDivergente) }}
+        </small>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-card__label">Duplicidades Suspeitas</span>
+        <strong class="kpi-card__value text-danger">{{ conc.duplicidadesSuspeitas }}</strong>
+        <small class="kpi-card__meta">
+          Sessões PDV c/ diferença: {{ conc.sessoesCaixaComDiferencaFechamento }} ({{
+            formatCurrency(conc.diferencaTotalFechamentoCaixa)
+          }})
+        </small>
+      </article>
+    </div>
+  }
+
+  @if (podeEditar) {
+    <div class="card">
+      <div class="card__header">
+        <div>
+          <h3>Importar Extrato Bancário ou Borderô de Cartão (OFX / CSV)</h3>
+          <p>
+            Pareamento automático por data, valor e identificador externo, com detecção de divergência de
+            taxa e duplicidade suspeita.
+          </p>
+        </div>
+      </div>
+
+      <form class="cf-stack-form" (ngSubmit)="importarExtrato.emit()">
+        <div class="cf-form-row">
+          <label class="field">
+            <span>Conta Financeira</span>
+            <select [(ngModel)]="importacaoForm.contaFinanceiraId" name="impContaId" required>
+              @for (c of contasFinanceiras; track c.idContaFinanceira) {
+                <option [ngValue]="c.idContaFinanceira">{{ c.nome }}</option>
+              }
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Tipo de Conciliação</span>
+            <select [(ngModel)]="importacaoForm.tipoConciliacao" name="impTipo">
+              <option value="BANCARIA">Conciliação Bancária</option>
+              <option value="CARTAO">Conciliação de Adquirente / Cartão</option>
+              <option value="CAIXA">Conciliação de Caixa</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Formato do Extrato</span>
+            <select [(ngModel)]="importacaoForm.formatoOrigem" name="impFormato">
+              <option value="CSV">CSV (data;descricao;valor;natureza;id)</option>
+              <option value="OFX">OFX (Open Financial Exchange)</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Conteúdo do Extrato (CSV ou OFX)</span>
+          <textarea
+            rows="4"
+            placeholder="Exemplo CSV: 2026-11-17;PIX RECEBIDO PEDIDO 101;350.00;CREDITO;FIT-001"
+            [(ngModel)]="importacaoForm.conteudoArquivo"
+            name="impConteudo"
+            required
+          ></textarea>
+        </label>
+
+        <button type="submit" class="btn btn--primary">Processar e Conciliar Extrato</button>
+      </form>
+    </div>
+  }
+
+  <div class="card">
+    <div class="card__header">
+      <div>
+        <h3>Itens de Conciliação</h3>
+        <p>Histórico de itens importados e status de conferência com os lançamentos do sistema.</p>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="cf-table">
+        <thead>
+          <tr>
+            <th>Data</th>
+            <th>Conta / Tipo</th>
+            <th>ID Extrato</th>
+            <th>Descrição no Extrato</th>
+            <th>Natureza</th>
+            <th class="text-right">Valor Extrato</th>
+            <th class="text-right">Diferença</th>
+            <th>Status</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of conciliacao?.itens ?? []; track item.idConciliacaoItem) {
+            <tr>
+              <td>{{ item.dataExtrato }}</td>
+              <td>
+                <strong>{{ item.contaFinanceiraNome }}</strong>
+                <small class="d-block text-muted">{{ item.tipoConciliacao }}</small>
+              </td>
+              <td><code>{{ item.identificadorExtrato || '—' }}</code></td>
+              <td>
+                <strong>{{ item.descricaoExtrato }}</strong>
+                @if (item.observacao) {
+                  <small class="d-block text-muted">{{ item.observacao }}</small>
+                }
+              </td>
+              <td>{{ item.naturezaExtrato }}</td>
+              <td class="text-right">{{ formatCurrency(item.valorExtrato) }}</td>
+              <td class="text-right" [class.text-danger]="item.diferencaValor !== 0">
+                {{ formatCurrency(item.diferencaValor) }}
+              </td>
+              <td>
+                <span
+                  class="badge"
+                  [class.badge--success]="
+                    item.statusConciliacao === 'CONCILIADO_EXATO' ||
+                    item.statusConciliacao === 'CONCILIADO_MANUAL'
+                  "
+                  [class.badge--danger]="
+                    item.statusConciliacao === 'DIVERGENTE' ||
+                    item.statusConciliacao === 'DUPLICIDADE_SUSPEITA'
+                  "
+                  [class.badge--warning]="item.statusConciliacao === 'PENDENTE'"
+                >
+                  {{ item.statusConciliacao }}
+                </span>
+              </td>
+              <td>
+                @if (
+                  podeEditar &&
+                  item.statusConciliacao !== 'CONCILIADO_EXATO' &&
+                  item.statusConciliacao !== 'CONCILIADO_MANUAL'
+                ) {
+                  <div class="cf-btn-group">
+                    <button
+                      type="button"
+                      class="btn btn--small btn--outline"
+                      (click)="resolverManual.emit({ item, novoStatus: 'CONCILIADO_MANUAL' })"
+                    >
+                      Conciliar
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn--small btn--ghost"
+                      (click)="resolverManual.emit({ item, novoStatus: 'IGNORADO' })"
+                    >
+                      Ignorar
+                    </button>
+                  </div>
+                } @else {
+                  <span class="text-muted">{{ item.conciliadoPor || 'Automático' }}</span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="9" class="text-center text-muted">
+                Nenhum item de conciliação importado até o momento.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>

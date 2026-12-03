@@ -1,0 +1,58 @@
+<section class="tab-panel">
+  <div class="card">
+    <div class="card__header-row">
+      <div>
+        <h2>Catálogo Auditável de Indicadores ({{ competencia() }})</h2>
+        <p class="text-muted">
+          Todos os indicadores exibem fórmula explícita, variáveis reais usadas, fonte e situação de confiabilidade — sem zeros falsos quando dados faltam.
+        </p>
+      </div>
+      <select [ngModel]="filtroCategoriaCatalogo()" (ngModelChange)="filtroCategoriaCatalogo.set($event)">
+        <option value="TODAS">Todas as categorias</option>
+        <option value="RENTABILIDADE">P0 • Rentabilidade</option>
+        <option value="PONTO_EQUILIBRIO">P0 • Ponto de Equilíbrio</option>
+        <option value="PRECIFICACAO">P0 • Precificação</option>
+        <option value="CAPITAL_GIRO">P1 • Capital de Giro</option>
+        <option value="PRAZOS_CICLOS">P1 • Prazos e Ciclos</option>
+        <option value="LIQUIDEZ">P2 • Liquidez</option>
+        <option value="ENDIVIDAMENTO">P2 • Endividamento</option>
+        <option value="INVESTIMENTO">P2 • Investimentos & Retorno</option>
+      </select>
+    </div>
+
+    <div class="catalog-grid">
+      @for (ind of indicadores(); track ind.codigo) {
+        <article class="indicator-card">
+          <div class="indicator-card__top">
+            <span class="badge badge--outline">{{ ind.prioridade }} • {{ ind.categoriaIndicador }}</span>
+            <span class="badge" [ngClass]="confiabilidadeBadgeClass(ind.statusConfiabilidade)">
+              {{ ind.statusConfiabilidade }}
+            </span>
+          </div>
+          <h3>{{ ind.nome }}</h3>
+          <div class="indicator-card__result">
+            @if (ind.resultado !== null && ind.resultado !== undefined) {
+              <strong>{{ formatByUnit(ind.resultado, ind.unidadeMedida) }}</strong>
+            } @else {
+              <span class="text-danger">Indisponível ({{ ind.statusConfiabilidade }})</span>
+            }
+          </div>
+          <p class="indicator-card__desc">{{ ind.descricao }}</p>
+          <div class="indicator-card__formula">
+            <small>Fórmula:</small>
+            <code>{{ ind.formula }}</code>
+          </div>
+          <p class="indicator-card__interp">{{ ind.interpretacaoGerencial }}</p>
+          <small class="text-muted d-block">Fonte: {{ ind.fonteDados }} | Limitações: {{ ind.limitacoes }}</small>
+          @if (ind.dependenciasFaltantes.length > 0) {
+            <div class="dep-list">
+              @for (dep of ind.dependenciasFaltantes; track dep) {
+                <small class="text-danger d-block">• Falta: {{ dep }}</small>
+              }
+            </div>
+          }
+        </article>
+      }
+    </div>
+  </div>
+</section>

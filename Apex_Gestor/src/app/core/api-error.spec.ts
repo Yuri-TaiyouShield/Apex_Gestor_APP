@@ -60,4 +60,31 @@ describe('api-error', () => {
   it('normaliza caminhos aninhados de campos', () => {
     expect(normalizeViolationField(' enderecos[12].logradouro ')).toBe('enderecos.12.logradouro');
   });
+
+  it('sanitiza HTML bruto e stacktraces em respostas 5xx sem expor detalhes internos', () => {
+    const parsedHtml = parseApiError({
+      status: 502,
+      headers: { get: (name: string) => (name === 'X-Trace-Id' ? 'trace-gw-502' : null) },
+      error: '<html><body><h1>502 Bad Gateway</h1><p>nginx/1.25</p></body></html>'
+    });
+
+    expect(parsedHtml.status).toBe(502);
+    expect(parsedHtml.traceId).toBe('trace-gw-502');
+    expect(parsedHtml.message).not.toContain('<html>');
+    expect(parsedHtml.message).not.toContain('nginx');
+
+    const parsedStack = parseApiError({
+      status: 500,
+      error: {
+        title: 'Internal Server Error',
+        detail: 'NullPointerException at br.com.apex.Service.run(Service.java:42)',
+        trace: 'java.lang.NullPointerException: boom\n\tat org.springframework.web...'
+      }
+    });
+
+    expect(parsedStack.status).toBe(500);
+    expect(parsedStack.message).not.toContain('NullPointerException');
+    expect(parsedStack.message).not.toContain('br.com.apex');
+    expect(parsedStack.fieldErrors).toEqual({});
+  });
 });

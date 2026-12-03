@@ -1,0 +1,179 @@
+<section class="foundation-toolbar toolbar-card">
+  <div class="toolbar-controls">
+    <ion-input
+      label="Competência (AAAA-MM)"
+      labelPlacement="stacked"
+      type="month"
+      [ngModel]="competencia"
+      (ngModelChange)="competenciaChange.emit($event)"
+    ></ion-input>
+
+    <div class="toolbar-actions">
+      <ion-button fill="outline" (click)="consultar.emit()" [disabled]="loading">
+        <ion-icon slot="start" name="calendar-outline" aria-hidden="true"></ion-icon>
+        Consultar Mês
+      </ion-button>
+      @if (canMutate) {
+        <ion-button (click)="recalcular.emit()" [disabled]="saving">
+          <ion-icon slot="start" name="sync-outline" aria-hidden="true"></ion-icon>
+          Recalcular Competência
+        </ion-button>
+      }
+    </div>
+  </div>
+</section>
+
+@if (consolidacao; as cons) {
+  @if (cons.lancamentosSemPlanoConta > 0) {
+    <div class="feedback-banner warning" role="status">
+      <ion-icon name="warning-outline" aria-hidden="true"></ion-icon>
+      <div class="banner-body">
+        <strong>
+          {{ cons.lancamentosSemPlanoConta }} lançamento(s) sem plano de contas
+          ({{ cons.valorSemPlanoConta | currency:'BRL':'symbol':'1.2-2':'pt-BR' }})
+        </strong>
+        <span>Classifique as pendências para garantir acurácia total do DRE gerencial.</span>
+      </div>
+      <ion-button size="small" fill="outline" color="warning" (click)="verPendencias.emit()">
+        Ver pendências
+      </ion-button>
+    </div>
+  }
+
+  @if (cons.avisosLimitacao.length > 0) {
+    <ion-card class="data-card warning-card section-gap">
+      <ion-card-header>
+        <ion-card-title>Notas e limitações do período ({{ cons.competenciaAnoMes }})</ion-card-title>
+        <ion-card-subtitle>Período {{ cons.inicioPeriodo }} a {{ cons.fimPeriodo }}</ion-card-subtitle>
+      </ion-card-header>
+      <ion-card-content>
+        <ul class="limitation-list">
+          @for (aviso of cons.avisosLimitacao; track aviso) {
+            <li>{{ aviso }}</li>
+          }
+        </ul>
+      </ion-card-content>
+    </ion-card>
+  }
+
+  <section class="regime-columns section-gap">
+    <div class="regime-block">
+      <h2>Regime de Competência ({{ cons.competenciaAnoMes }})</h2>
+      <div class="metric-grid two-col">
+        <article class="metric-card">
+          <span>Receitas Competência</span>
+          <strong class="apex-tabular">{{ cons.receitasCompetencia | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong>
+          <small>faturamento reconhecido no mês</small>
+        </article>
+        <article class="metric-card">
+          <span>CMV Competência</span>
+          <strong class="apex-tabular">{{ cons.cmvCompetencia | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong>
+          <small>custo das mercadorias vendidas</small>
+        </article>
+        <article class="metric-card">
+          <span>Despesas Competência</span>
+          <strong class="apex-tabular">{{ cons.despesasCompetencia | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong>
+          <small>despesas reconhecidas no período</small>
+        </article>
+        <article class="metric-card">
+          <span>Resultado Competência</span>
+          <strong class="apex-tabular">{{ cons.resultadoCompetencia | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong>
+          <small [class.positive]="cons.resultadoCompetencia >= 0" [class.danger]="cons.resultadoCompetencia < 0">
+            {{ cons.resultadoCompetencia >= 0 ? 'Superávit gerencial' : 'Déficit gerencial' }}
+          </small>
+        </article>
+      </div>
+    </div>
+
+    <div class="regime-block">
+      <h2>Regime de Caixa Realizado</h2>
+      <div class="metric-grid two-col">
+        <article class="metric-card">
+          <span>Entradas Realizadas (Caixa)</span>
+          <strong class="apex-tabular">{{ cons.entradasRealizadasCaixa | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong>
+          <small>recebimentos efetivados no período</small>
+        </article>
+        <article class="metric-card">
+          <span>Saídas Realizadas (Caixa)</span>
+          <strong class="apex-tabular">{{ cons.saidasRealizadasCaixa | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong>
+          <small>pagamentos efetivados no período</small>
+        </article>
+        <article class="metric-card">
+          <span>Saldo Realizado (Caixa)</span>
+          <strong class="apex-tabular">{{ cons.saldoRealizadoCaixa | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong>
+          <small [class.positive]="cons.saldoRealizadoCaixa >= 0" [class.danger]="cons.saldoRealizadoCaixa < 0">
+            {{ cons.saldoRealizadoCaixa >= 0 ? 'Caixa líquido positivo' : 'Caixa líquido negativo' }}
+          </small>
+        </article>
+        <article class="metric-card">
+          <span>Diferença Competência vs Caixa</span>
+          <strong class="apex-tabular">
+            {{ (cons.resultadoCompetencia - cons.saldoRealizadoCaixa) | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}
+          </strong>
+          <small>efeito de prazos e recebíveis</small>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <ion-card class="data-card">
+    <ion-card-header>
+      <ion-card-title>Detalhamento por Conta Gerencial e Centro de Custo ({{ cons.linhas.length }})</ion-card-title>
+      <ion-card-subtitle>Visão consolidada para DRE gerencial e controle orçamentário.</ion-card-subtitle>
+    </ion-card-header>
+    <ion-card-content>
+      @if (cons.linhas.length === 0) {
+        <apex-empty-state
+          icon="albums-outline"
+          title="Sem movimentações consolidadas no mês"
+          description="Recalcule a competência ou escolha outro mês para visualizar o detalhamento."
+        ></apex-empty-state>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Conta Gerencial</th>
+                <th>Grupo DRE</th>
+                <th>Custo</th>
+                <th>Centro de Custo</th>
+                <th>Lançamentos</th>
+                <th>Competência</th>
+                <th>Realizado Caixa</th>
+                <th>Diferença</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (linha of cons.linhas; track (linha.planoContaId ?? 'sem') + '-' + (linha.centroCustoId ?? 'sem') + '-' + $index) {
+                <tr>
+                  <td>
+                    <strong>
+                      {{ linha.planoContaCodigo ? linha.planoContaCodigo + ' · ' : '' }}{{ linha.planoContaNome || 'Sem classificação' }}
+                    </strong>
+                  </td>
+                  <td>{{ linha.grupoDre ? grupoDreLabel(linha.grupoDre) : '-' }}</td>
+                  <td>{{ linha.classificacaoCusto || '-' }}</td>
+                  <td>
+                    {{ linha.centroCustoCodigo ? linha.centroCustoCodigo + ' · ' : '' }}{{ linha.centroCustoNome || 'Sem centro' }}
+                  </td>
+                  <td class="apex-tabular">{{ linha.quantidadeLancamentos }}</td>
+                  <td class="apex-tabular">{{ linha.valorCompetencia | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</td>
+                  <td class="apex-tabular">{{ linha.valorRealizadoCaixa | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</td>
+                  <td class="apex-tabular">
+                    {{ (linha.valorCompetencia - linha.valorRealizadoCaixa) | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </ion-card-content>
+  </ion-card>
+} @else {
+  <apex-empty-state
+    icon="calendar-outline"
+    title="Nenhuma consolidação carregada"
+    description="Escolha o mês e clique em Consultar Mês para carregar a comparação competência vs caixa."
+  ></apex-empty-state>
+}

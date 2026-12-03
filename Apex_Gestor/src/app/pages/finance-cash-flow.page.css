@@ -1,0 +1,304 @@
+.cf-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.5rem;
+  max-width: 1480px;
+  margin: 0 auto;
+}
+
+.cf-header-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.65rem;
+}
+
+.cf-header-badges {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cf-header-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.card {
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: 0.85rem;
+  padding: 1.25rem;
+  box-shadow: var(--apex-shadow-sm);
+  color: var(--apex-text-primary);
+  min-width: 0;
+}
+
+.cf-filters__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.85rem;
+  align-items: end;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.84rem;
+  color: var(--apex-text-secondary);
+}
+
+.field input,
+.field select {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--apex-border-default);
+  border-radius: 0.5rem;
+  font-size: 0.88rem;
+  background: var(--apex-bg-input);
+  color: var(--apex-text-primary);
+}
+
+.field--checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.35rem;
+}
+
+.cf-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.85rem;
+}
+
+.kpi-card {
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: 0.85rem;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.kpi-card--highlight {
+  border-color: var(--apex-status-info-border);
+  background: var(--apex-status-info-bg);
+}
+
+.kpi-card__label {
+  font-size: 0.78rem;
+  color: var(--apex-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.kpi-card__value {
+  font-size: 1.3rem;
+  color: var(--apex-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-card__meta {
+  font-size: 0.78rem;
+  color: var(--apex-text-muted);
+}
+
+.cf-diagnostico__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.cf-diagnostico__header h2 {
+  margin: 0.4rem 0 0;
+  font-size: 1.15rem;
+  color: var(--apex-text-primary);
+}
+
+.cf-diagnostico__metrics {
+  display: flex;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.cf-diagnostico__metrics div {
+  display: flex;
+  flex-direction: column;
+  background: var(--apex-bg-surface-muted);
+  padding: 0.5rem 0.85rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--apex-border-default);
+}
+
+.cf-diagnostico__dre-bridge {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  background: var(--apex-bg-surface-muted);
+  border: 1px solid var(--apex-border-subtle);
+  padding: 0.85rem 1rem;
+  border-radius: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.dre-bridge__box {
+  display: flex;
+  flex-direction: column;
+}
+
+.dre-bridge__explanation {
+  margin: 0;
+  flex: 1;
+  min-width: 260px;
+  font-size: 0.86rem;
+  color: var(--apex-text-secondary);
+}
+
+.cf-diagnostico__columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.cf-diagnostico__columns h3 {
+  font-size: 0.92rem;
+  margin: 0 0 0.5rem;
+  color: var(--apex-text-primary);
+}
+
+.clean-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--apex-text-secondary);
+}
+
+.cf-tabs {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--apex-border-default);
+  padding-bottom: 0.5rem;
+}
+
+.cf-tabs button {
+  padding: 0.55rem 0.95rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.86rem;
+  color: var(--apex-text-secondary);
+}
+
+.cf-tabs button:hover {
+  background: var(--apex-bg-surface-subtle);
+  color: var(--apex-text-primary);
+}
+
+.cf-tabs button.active {
+  background: var(--apex-fill-primary);
+  color: var(--apex-fill-primary-contrast);
+}
+
+.btn {
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.85rem;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn--primary {
+  background: var(--apex-fill-primary);
+  color: var(--apex-fill-primary-contrast);
+}
+
+.btn--ghost {
+  background: var(--apex-bg-surface-subtle);
+  color: var(--apex-text-primary);
+  border-color: var(--apex-border-default);
+}
+
+.status-pill {
+  display: inline-block;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.status-pill--saudavel {
+  background: var(--apex-status-success-bg);
+  color: var(--apex-status-success);
+  border: 1px solid var(--apex-status-success-border);
+}
+
+.status-pill--atencao {
+  background: var(--apex-status-warning-bg);
+  color: var(--apex-status-warning);
+  border: 1px solid var(--apex-status-warning-border);
+}
+
+.status-pill--critico {
+  background: var(--apex-status-danger-bg);
+  color: var(--apex-status-danger);
+  border: 1px solid var(--apex-status-danger-border);
+}
+
+.text-success {
+  color: var(--apex-status-success);
+}
+
+.text-danger {
+  color: var(--apex-status-danger);
+}
+
+.alert {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border-radius: 0.65rem;
+  font-size: 0.88rem;
+}
+
+.alert--success {
+  background: var(--apex-status-success-bg);
+  color: var(--apex-status-success);
+  border: 1px solid var(--apex-status-success-border);
+}
+
+.alert__close {
+  background: none;
+  border: none;
+  font-size: 1.1rem;
+  cursor: pointer;
+  min-width: 28px;
+  min-height: 28px;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.35rem;
+}

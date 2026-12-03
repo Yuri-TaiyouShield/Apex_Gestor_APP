@@ -18,8 +18,13 @@ const DEFAULT_TITLES_BY_STATUS: Record<number, string> = {
   409: 'Conflito de dados',
   422: 'Regra de negócio não atendida',
   500: 'Erro interno',
-  503: 'Serviço indisponível'
+  502: 'Falha de comunicação',
+  503: 'Serviço indisponível',
+  504: 'Tempo limite excedido'
 };
+
+const UNSAFE_RAW_TEXT_PATTERN =
+  /(<!doctype|<html|<head|<body|<script|<style|<\/[a-z]+>|stacktrace|exception\s+in\s+thread|\bat\s+[a-z0-9_.$]+\([^)]*:\d+\)|traceback\s+\(most\s+recent|caused\s+by:)/i;
 
 /**
  * Converte erros HTTP do Spring Boot (ProblemDetail RFC 7807, filtros de seguranca ou rede)
@@ -32,12 +37,14 @@ export function parseApiError(
   const httpErr = asRecord(error);
   const rawStatus = typeof httpErr?.['status'] === 'number' ? httpErr['status'] : 0;
   const status = Number.isFinite(rawStatus) ? rawStatus : 0;
+  const headerTraceId = readTraceIdFromHeaders(httpErr?.['headers']);
 
   if (status === 0) {
     return {
       status: 0,
       title: 'Sem conexão com o servidor',
       message: fallbackMessage,
+      traceId: headerTraceId,
       violations: [],
       fieldErrors: {},
       isNetworkError: true
@@ -46,22 +53,25 @@ export function parseApiError(
 
   const rawBody = httpErr?.['error'];
   const parsedBody = parseBody(rawBody);
-  const violations = extractViolations(parsedBody);
-  const fieldErrors = buildFieldErrors(parsedBody, violations);
+  const violations = status >= 500 ? [] : extractViolations(parsedBody);
+  const fieldErrors = status >= 500 ? {} : buildFieldErrors(parsedBody, violations);
 
-  const title = readNonBlankString(parsedBody?.['title'])
+  const title = readSafeText(parsedBody?.['title'])
     ?? DEFAULT_TITLES_BY_STATUS[status]
     ?? 'Operação não concluída';
 
   const code = readNonBlankString(parsedBody?.['code']);
-  const traceId = readNonBlankString(parsedBody?.['traceId']);
+  const traceId = readNonBlankString(parsedBody?.['traceId']) ?? headerTraceId;
 
-  const stringBody = typeof rawBody === 'string' && !parsedBody ? rawBody.trim() : '';
+  // Never expose raw non-JSON 5xx HTML/stacktrace responses to the UI.
+  const stringBody = status < 500 && typeof rawBody === 'string' && !parsedBody
+    ? readSafeText(rawBody)
+    : undefined;
   const firstFieldMessage = Object.values(fieldErrors)[0];
-  const message = readNonBlankString(parsedBody?.['detail'])
-    ?? readNonBlankString(parsedBody?.['motivoBloqueio'])
-    ?? readNonBlankString(parsedBody?.['message'])
-    ?? (stringBody || undefined)
+  const message = readSafeText(parsedBody?.['detail'])
+    ?? readSafeText(parsedBody?.['motivoBloqueio'])
+    ?? readSafeText(parsedBody?.['message'])
+    ?? stringBody
     ?? firstFieldMessage
     ?? fallbackMessage;
 
@@ -168,6 +178,25 @@ function buildFieldErrors(
   }
 
   return map;
+}
+
+function readSafeText(value: unknown): string | undefined {
+  const trimmed = readNonBlankString(value);
+  if (!trimmed || trimmed.length > 320 || UNSAFE_RAW_TEXT_PATTERN.test(trimmed)) {
+    return undefined;
+  }
+  return trimmed;
+}
+
+function readTraceIdFromHeaders(headers: unknown): string | undefined {
+  if (!headers || typeof headers !== 'object') {
+    return undefined;
+  }
+  const candidate = headers as { get?: (name: string) => string | null };
+  if (typeof candidate.get !== 'function') {
+    return undefined;
+  }
+  return readNonBlankString(candidate.get('X-Trace-Id') ?? candidate.get('x-trace-id'));
 }
 
 function readNonBlankString(value: unknown): string | undefined {

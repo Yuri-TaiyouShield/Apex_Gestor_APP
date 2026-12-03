@@ -98,13 +98,16 @@ describe('AuthService session lifecycle', () => {
 
       expect(responseEvents).toContain(response);
       expect(service.accessToken()).toBe('access-secret');
-      expect(service.user()).toEqual({ ...response, refreshToken: '' });
+      expect(service.user()).toEqual({ ...response, accessToken: '', refreshToken: '' });
       expect(sessionStorage.getItem(ACCESS_TOKEN_KEY)).toBe('access-secret');
       const storedExpiry = Number(sessionStorage.getItem(EXPIRES_AT_KEY));
       expect(storedExpiry).toBeGreaterThan(Date.now() + 30 * 60_000);
       expect(storedExpiry).toBeLessThan(Date.now() + 90 * 60_000);
       const storedUser = JSON.parse(localStorage.getItem(USER_KEY) ?? '{}') as Record<string, unknown>;
       expect(storedUser['login']).toBe('v5_dono');
+      expect(storedUser['accessToken']).toBe('');
+      expect(storedUser['refreshToken']).toBe('');
+      expect(JSON.stringify(localStorage.getItem(USER_KEY) ?? '')).not.toContain('access-secret');
       expect(JSON.stringify(localStorage.getItem(USER_KEY) ?? '')).not.toContain('refresh-secret');
       expect(secureStorage.setItem).toHaveBeenCalledWith(REFRESH_TOKEN_KEY, 'refresh-secret');
       expect(session.setRoles).toHaveBeenCalledWith(['ROLE_VENDEDOR']);
@@ -120,7 +123,11 @@ describe('AuthService session lifecycle', () => {
 
       const renewed = await firstValueFrom(service.refresh());
 
-      expect(http.post).toHaveBeenCalledWith('http://127.0.0.1:8080/api/auth/refresh', { refreshToken: 'refresh-secret' });
+      expect(http.post).toHaveBeenCalledWith(
+        'http://127.0.0.1:8080/api/auth/refresh',
+        { refreshToken: 'refresh-secret' },
+        { withCredentials: true }
+      );
       expect(renewed.accessToken).toBe('access-renewed');
       expect(service.accessToken()).toBe('access-renewed');
       expect(secureStorage.setItem).toHaveBeenCalledWith(REFRESH_TOKEN_KEY, 'refresh-secret');
@@ -236,18 +243,30 @@ describe('AuthService session lifecycle', () => {
       expect(clearedDetail).toEqual({ reason: 'idle' });
     });
 
-    it('audits only the logout reason and never copies tokens to the request body', () => {
-      const { service, http } = configureAuthService({
+    it('envia reason, withCredentials e refreshToken (quando presente no storage seguro) no POST /api/auth/logout', async () => {
+      const { service, http, secureStorage } = configureAuthService({
         accessToken: 'access-secret',
         refreshToken: 'refresh-secret'
       });
 
       service.logout('idle');
+      await Promise.resolve();
 
-      const body = (http.post.calls.mostRecent().args[1] ?? {}) as Record<string, string>;
-      expect(body).toEqual({ reason: 'idle' });
-      expect(JSON.stringify(body)).not.toContain('secret');
-      expect(JSON.stringify(body)).not.toContain('token');
+      expect(http.post).toHaveBeenCalledWith(
+        'http://127.0.0.1:8080/api/auth/logout',
+        { reason: 'idle', refreshToken: 'refresh-secret' },
+        { withCredentials: true }
+      );
+
+      http.post.calls.reset();
+      secureStorage.getItem.and.resolveTo(null);
+      service.logout('manual');
+      await Promise.resolve();
+      expect(http.post).toHaveBeenCalledWith(
+        'http://127.0.0.1:8080/api/auth/logout',
+        { reason: 'manual' },
+        { withCredentials: true }
+      );
     });
 
     it('armazena sessão com expiração em milissegundos, formato ISO e data inválida', async () => {

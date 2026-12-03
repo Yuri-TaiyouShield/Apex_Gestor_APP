@@ -1,24 +1,73 @@
-import { HttpInterceptorFn } from '@angular/common/http';
-import { inject } from '@angular/core';
+import { HttpErrorResponse, HttpEvent, HttpHandlerFn, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, from, switchMap, throwError } from 'rxjs';
+import { BehaviorSubject, Observable, catchError, filter, finalize, from, switchMap, take, throwError } from 'rxjs';
 
+import { ApiConfigService } from './api-config.service';
 import { AuthService } from './auth.service';
 import { LicenseContextService } from './license-context.service';
 import { SessionService } from './session.service';
 
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const REFRESH_SKIP_PATHS = ['/api/auth/login', '/api/auth/refresh', '/api/auth/logout'];
+
+type RefreshSignal = { state: 'idle' } | { state: 'done'; token: string } | { state: 'failed' };
+
+@Injectable({ providedIn: 'root' })
+export class AuthRefreshCoordinator {
+  private isRefreshing = false;
+  private readonly refreshState$ = new BehaviorSubject<RefreshSignal>({ state: 'idle' });
+
+  refreshSingleFlight(auth: AuthService): Observable<string> {
+    if (this.isRefreshing) {
+      return this.refreshState$.pipe(
+        filter((signal): signal is Exclude<RefreshSignal, { state: 'idle' }> => signal.state !== 'idle'),
+        take(1),
+        switchMap((signal) => (
+          signal.state === 'done'
+            ? from(Promise.resolve(signal.token))
+            : throwError(() => new HttpErrorResponse({ status: 401 }))
+        ))
+      );
+    }
+
+    this.isRefreshing = true;
+    this.refreshState$.next({ state: 'idle' });
+
+    return auth.refresh().pipe(
+      switchMap((response) => {
+        const nextToken = response?.accessToken ?? '';
+        if (!nextToken) {
+          this.refreshState$.next({ state: 'failed' });
+          return throwError(() => new HttpErrorResponse({ status: 401 }));
+        }
+        this.refreshState$.next({ state: 'done', token: nextToken });
+        return from(Promise.resolve(nextToken));
+      }),
+      catchError((refreshErr) => {
+        this.refreshState$.next({ state: 'failed' });
+        return throwError(() => refreshErr);
+      }),
+      finalize(() => {
+        this.isRefreshing = false;
+      })
+    );
+  }
+}
+
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(AuthService);
+  const apiConfig = inject(ApiConfigService);
   const router = inject(Router);
   const licenseContext = inject(LicenseContextService);
   const session = inject(SessionService);
-  const token = auth.accessToken();
-  const isApiRequest = request.url.includes('/api/');
+  const refreshCoordinator = inject(AuthRefreshCoordinator);
 
-  if (!isApiRequest) {
+  if (!apiConfig.isApiRequest(request.url)) {
     return next(request);
   }
 
+  const token = auth.accessToken();
   const baseHeaders: Record<string, string> = {
     'X-Client-Platform': platformLabel()
   };
@@ -26,35 +75,129 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   if (token) {
     baseHeaders['Authorization'] = `Bearer ${token}`;
   }
+
+  if (MUTATING_METHODS.has(request.method.toUpperCase()) && !request.headers.has('X-XSRF-TOKEN')) {
+    const xsrfToken = readCookie('XSRF-TOKEN');
+    if (xsrfToken) {
+      baseHeaders['X-XSRF-TOKEN'] = xsrfToken;
+    }
+  }
+
   return from(licenseContext.licenseHeaders()).pipe(
-    switchMap((licenseHeaders) => next(request.clone({
-      setHeaders: {
-        ...baseHeaders,
-        ...licenseHeaders
-      }
-    })).pipe(
-      catchError((error) => {
-        if (error?.status === 401) {
-          if (token) {
-            auth.logout('expired');
-            session.setAccessIssue('Sessão expirada. Entre novamente para continuar.');
-            void router.navigate(['/login'], { queryParams: { reason: 'session-expired', redirect: router.url } });
-          }
-        } else if (error?.status === 403) {
-          const code = error?.error?.code;
-          if (code === 'FEATURE_NOT_LICENSED') {
-            session.setAccessIssue('Funcionalidade não contratada para o plano desta empresa.');
-          } else if (code === 'SOD_VIOLATION') {
-            session.setAccessIssue(error?.error?.detail ?? 'Operação bloqueada por segregação de funções (SoD).');
-          } else {
-            session.setAccessIssue('Acesso negado para este perfil.');
-          }
+    switchMap((licenseHeaders) => {
+      const authorizedRequest = request.clone({
+        withCredentials: true,
+        setHeaders: {
+          ...baseHeaders,
+          ...licenseHeaders
         }
-        return throwError(() => error);
-      })
-    ))
+      });
+
+      return executeWithRefreshHandling(
+        authorizedRequest,
+        next,
+        token,
+        false,
+        auth,
+        session,
+        router,
+        refreshCoordinator
+      );
+    })
   );
 };
+
+function executeWithRefreshHandling(
+  request: HttpRequest<unknown>,
+  next: HttpHandlerFn,
+  initialToken: string | null,
+  alreadyRetried: boolean,
+  auth: AuthService,
+  session: SessionService,
+  router: Router,
+  refreshCoordinator: AuthRefreshCoordinator
+): Observable<HttpEvent<unknown>> {
+  return next(request).pipe(
+    catchError((error) => {
+      if (error?.status === 401) {
+        if (!initialToken || alreadyRetried || isRefreshExcludedUrl(request.url)) {
+          if (initialToken && !isRefreshExcludedUrl(request.url)) {
+            forceExpiredLogout(auth, session, router);
+          }
+          return throwError(() => error);
+        }
+
+        if (typeof auth.refresh === 'function') {
+          return refreshCoordinator.refreshSingleFlight(auth).pipe(
+            switchMap((nextToken) => {
+              const retried = request.clone({
+                setHeaders: {
+                  Authorization: `Bearer ${nextToken}`
+                }
+              });
+              return executeWithRefreshHandling(
+                retried,
+                next,
+                nextToken,
+                true,
+                auth,
+                session,
+                router,
+                refreshCoordinator
+              );
+            }),
+            catchError(() => {
+              forceExpiredLogout(auth, session, router);
+              return throwError(() => error);
+            })
+          );
+        }
+
+        forceExpiredLogout(auth, session, router);
+      } else if (error?.status === 403) {
+        const code = error?.error?.code;
+        if (code === 'FEATURE_NOT_LICENSED') {
+          session.setAccessIssue('Funcionalidade não contratada para o plano desta empresa.');
+        } else if (code === 'SOD_VIOLATION') {
+          session.setAccessIssue(error?.error?.detail ?? 'Operação bloqueada por segregação de funções (SoD).');
+        } else {
+          session.setAccessIssue('Acesso negado para este perfil.');
+        }
+      }
+      return throwError(() => error);
+    })
+  );
+}
+
+function forceExpiredLogout(auth: AuthService, session: SessionService, router: Router): void {
+  auth.logout('expired');
+  session.setAccessIssue('Sessão expirada. Entre novamente para continuar.');
+  void router.navigate(['/login'], { queryParams: { reason: 'session-expired', redirect: router.url } });
+}
+
+function isRefreshExcludedUrl(url: string): boolean {
+  return REFRESH_SKIP_PATHS.some((path) => url.includes(path));
+}
+
+function readCookie(name: string): string | null {
+  const cookieString = globalThis.document?.cookie ?? '';
+  if (!cookieString) {
+    return null;
+  }
+  const prefix = `${name}=`;
+  for (const part of cookieString.split(';')) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      const raw = trimmed.slice(prefix.length);
+      try {
+        return decodeURIComponent(raw);
+      } catch {
+        return raw;
+      }
+    }
+  }
+  return null;
+}
 
 function platformLabel(): string {
   const protocol = globalThis.location?.protocol ?? 'http:';

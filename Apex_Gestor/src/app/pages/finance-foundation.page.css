@@ -1,0 +1,35 @@
+.foundation-page ion-segment {
+  margin-bottom: 14px;
+}
+
+.feedback-banner {
+  align-items: center;
+  background: var(--apex-status-info-bg);
+  border: 1px solid var(--apex-status-info-border);
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-status-info);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--apex-font-size-sm);
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 11px 14px;
+}
+
+.feedback-banner.success {
+  background: var(--apex-status-success-bg);
+  border-color: var(--apex-status-success-border);
+  color: var(--apex-status-success);
+}
+
+.feedback-banner.warning {
+  background: var(--apex-status-warning-bg);
+  border-color: var(--apex-status-warning-border);
+  color: var(--apex-status-warning);
+}
+
+.feedback-banner.danger {
+  background: var(--apex-status-danger-bg);
+  border-color: var(--apex-status-danger-border);
+  color: var(--apex-status-danger);
+}
