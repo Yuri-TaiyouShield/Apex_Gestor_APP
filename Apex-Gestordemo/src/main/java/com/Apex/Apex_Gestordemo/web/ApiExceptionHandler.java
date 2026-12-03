@@ -3,24 +3,29 @@ package com.Apex.Apex_Gestordemo.web;
 import java.net.URI;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.regex.Pattern;
 
 import Service.DataProtectionService;
 import com.Apex.Apex_Gestordemo.security.FeatureNotLicensedException;
 import com.Apex.Apex_Gestordemo.security.SegregationOfDutiesViolationException;
+import com.apexgestor.shared.web.TenantContextMissingException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -35,12 +40,13 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-@RestControllerAdvice(basePackages = {"Controller", "com.Apex.Apex_Gestordemo"})
+@RestControllerAdvice(basePackages = {"Controller", "com.Apex.Apex_Gestordemo", "com.apexgestor"})
 public class ApiExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
     private static final Pattern JDBC_CREDENTIAL_PATTERN = Pattern.compile(
             "(?i)(jdbc:[a-z0-9:]+//)([^/@\\s]+):([^/@\\s]+)@|(password|passwd|pwd|secret|token)=([^\\s&;]+)");
+    private static final Pattern JDBC_URL_PATTERN = Pattern.compile("(?i)jdbc:[a-z0-9:]+://[^\\s\"']+");
 
     private final DataProtectionService dataProtectionService;
 
@@ -58,9 +64,16 @@ public class ApiExceptionHandler {
             HttpServletRequest request) {
         ProblemDetail problem = createProblem(HttpStatus.BAD_REQUEST, "Dados invalidos",
                 "Revise os campos destacados e tente novamente.", request);
-        problem.setProperty("violations", ex.getBindingResult().getFieldErrors().stream()
-                .map(error -> error.getField() + ": " + dataProtectionService.maskSensitiveText(error.getDefaultMessage()))
-                .toList());
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        for (FieldError error : ex.getBindingResult().getFieldErrors()) {
+            String safeMsg = sanitizeMessageText(error.getDefaultMessage());
+            fieldErrors.merge(error.getField(), safeMsg, (existing, next) -> existing + "; " + next);
+        }
+        List<String> violations = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> error.getField() + ": " + sanitizeMessageText(error.getDefaultMessage()))
+                .toList();
+        problem.setProperty("fieldErrors", fieldErrors);
+        problem.setProperty("violations", violations);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
     }
 
@@ -75,6 +88,15 @@ public class ApiExceptionHandler {
     public ResponseEntity<ProblemDetail> handleNotFound(Exception ex, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(createProblem(HttpStatus.NOT_FOUND,
                 "Registro nao encontrado", "O item solicitado nao existe ou ja foi removido.", request));
+    }
+
+    @ExceptionHandler(TenantContextMissingException.class)
+    public ResponseEntity<ProblemDetail> handleTenantContextMissing(TenantContextMissingException ex,
+            HttpServletRequest request) {
+        ProblemDetail problem = createProblem(HttpStatus.FORBIDDEN,
+                "Contexto de empresa ausente", safeBusinessMessage(ex.getMessage()), request);
+        problem.setProperty("code", "TENANT_CONTEXT_MISSING");
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(problem);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -92,8 +114,8 @@ public class ApiExceptionHandler {
                 safeBusinessMessage(ex.getReason()), request));
     }
 
-    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-    public ResponseEntity<ProblemDetail> handleOptimisticLock(ObjectOptimisticLockingFailureException ex,
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ProblemDetail> handleOptimisticLock(OptimisticLockingFailureException ex,
             HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(createProblem(HttpStatus.CONFLICT,
                 "Conflito de concorrencia", "O registro foi alterado por outra operacao. Recarregue e tente novamente.", request));
@@ -245,7 +267,18 @@ public class ApiExceptionHandler {
         if (message == null || message.isBlank()) {
             return "A operacao nao pode ser concluida com os dados informados.";
         }
-        String masked = dataProtectionService.maskSensitiveText(message);
+        String masked = sanitizeMessageText(message);
         return masked.length() > 240 ? masked.substring(0, 240) : masked;
+    }
+
+    private String sanitizeMessageText(String message) {
+        if (message == null || message.isBlank()) {
+            return "Valor invalido.";
+        }
+        String withoutCreds = JDBC_CREDENTIAL_PATTERN.matcher(message).replaceAll(match ->
+                match.group(1) != null ? match.group(1) + "***:***@" : match.group(4) + "=***");
+        String withoutJdbc = JDBC_URL_PATTERN.matcher(withoutCreds).replaceAll("jdbc:***");
+        String masked = dataProtectionService.maskSensitiveText(withoutJdbc);
+        return masked == null || masked.isBlank() ? "Valor invalido." : masked;
     }
 }
