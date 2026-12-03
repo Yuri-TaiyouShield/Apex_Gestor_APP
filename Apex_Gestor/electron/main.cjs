@@ -1,10 +1,27 @@
-const { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, net, protocol, safeStorage, session, shell } = require('electron');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
+const { createLocalDb } = require('./local-db.cjs');
+const hardwareBridge = require('./hardware-bridge.cjs');
+const { createUpdaterManager } = require('./updater.cjs');
+const {
+  assertSecureStoreKey,
+  decryptSecretValue,
+  encryptSecretValue,
+  isAllowedNavigationUrl,
+  registerSecureIpcHandle,
+  resolveSafeAssetPath,
+  safeOpenExternal,
+  verifyIntegrityManifest
+} = require('./security.cjs');
+
 const isDev = !app.isPackaged;
+let mainWindow = null;
+let localDb = null;
+let updaterManager = null;
 
 function loadLocalEnv() {
   const candidates = [
@@ -69,47 +86,15 @@ protocol.registerSchemesAsPrivileged([
   }
 ]);
 
-function resolveAssetPath(requestUrl) {
-  const distRoot = path.join(app.getAppPath(), 'dist', 'apex-gestor', 'browser');
-  const parsed = new URL(requestUrl);
-  const requestedPath = decodeURIComponent(parsed.pathname === '/' ? '/index.html' : parsed.pathname);
-  const candidate = path.normalize(path.join(distRoot, requestedPath));
-
-  if (!candidate.startsWith(distRoot)) {
-    return path.join(distRoot, 'index.html');
-  }
-
-  if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-    return candidate;
-  }
-
-  return path.join(distRoot, 'index.html');
-}
-
 function distRoot() {
   return path.join(app.getAppPath(), 'dist', 'apex-gestor', 'browser');
 }
 
-function verifyPackagedIntegrity() {
-  if (isDev) {
-    return;
-  }
-  const root = distRoot();
-  const manifestPath = path.join(root, 'integrity-manifest.json');
-  if (!fs.existsSync(manifestPath)) {
-    return;
-  }
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  for (const [relativePath, expectedHash] of Object.entries(manifest.files || {})) {
-    const absolutePath = path.normalize(path.join(root, relativePath));
-    if (!absolutePath.startsWith(root) || !fs.existsSync(absolutePath)) {
-      throw new Error(`Falha de integridade: ${relativePath}`);
-    }
-    const actualHash = crypto.createHash('sha256').update(fs.readFileSync(absolutePath)).digest('hex');
-    if (actualHash !== expectedHash) {
-      throw new Error(`Falha de integridade: ${relativePath}`);
-    }
-  }
+function getIpcSecurityOptions() {
+  return {
+    isDev,
+    devStartUrl: process.env.ELECTRON_START_URL
+  };
 }
 
 function secureStorePath() {
@@ -133,36 +118,6 @@ function writeSecureStore(store) {
   fs.writeFileSync(secureStorePath(), JSON.stringify(store, null, 2), { encoding: 'utf8', mode: 0o600 });
 }
 
-function assertSecureStoreKey(key) {
-  if (!/^apex\.[a-zA-Z0-9._-]{1,64}$/.test(key)) {
-    throw new Error('Chave de armazenamento invalida');
-  }
-}
-
-function encryptValue(value) {
-  if (safeStorage.isEncryptionAvailable()) {
-    return {
-      encrypted: true,
-      value: safeStorage.encryptString(value).toString('base64')
-    };
-  }
-  return {
-    encrypted: false,
-    value: Buffer.from(value, 'utf8').toString('base64')
-  };
-}
-
-function decryptValue(entry) {
-  if (!entry) {
-    return null;
-  }
-  const bytes = Buffer.from(entry.value, 'base64');
-  if (entry.encrypted) {
-    return safeStorage.decryptString(bytes);
-  }
-  return bytes.toString('utf8');
-}
-
 function desktopDeviceInfo() {
   const source = [
     app.getPath('userData'),
@@ -180,21 +135,46 @@ function desktopDeviceInfo() {
   };
 }
 
-function configureSecureStoreIpc() {
-  ipcMain.handle('secure-store:get', (_event, key) => {
+function getDb() {
+  if (!localDb) {
+    localDb = createLocalDb({
+      dbPath: path.join(app.getPath('userData'), 'apex-local.sqlite')
+    });
+  }
+  return localDb;
+}
+
+function configureIpcHandlers() {
+  const handle = (channel, handler) =>
+    registerSecureIpcHandle(ipcMain, channel, handler, getIpcSecurityOptions);
+
+  handle('desktop:get-info', () => desktopDeviceInfo());
+
+  handle('secure-store:is-available', () => ({
+    available: Boolean(safeStorage.isEncryptionAvailable()),
+    isPackaged: app.isPackaged
+  }));
+
+  handle('secure-store:get', (_event, key) => {
     assertSecureStoreKey(key);
-    return decryptValue(readSecureStore()[key]);
+    return decryptSecretValue(readSecureStore()[key], {
+      safeStorage,
+      isPackaged: app.isPackaged
+    });
   });
 
-  ipcMain.handle('secure-store:set', (_event, key, value) => {
+  handle('secure-store:set', (_event, key, value) => {
     assertSecureStoreKey(key);
     const store = readSecureStore();
-    store[key] = encryptValue(String(value ?? ''));
+    store[key] = encryptSecretValue(value, {
+      safeStorage,
+      isPackaged: app.isPackaged
+    });
     writeSecureStore(store);
     return true;
   });
 
-  ipcMain.handle('secure-store:remove', (_event, key) => {
+  handle('secure-store:remove', (_event, key) => {
     assertSecureStoreKey(key);
     const store = readSecureStore();
     delete store[key];
@@ -202,7 +182,33 @@ function configureSecureStoreIpc() {
     return true;
   });
 
-  ipcMain.handle('desktop:get-info', () => desktopDeviceInfo());
+  handle('local-db:status', (_event, scope) => getDb().getStatus(scope));
+  handle('local-db:get-draft', (_event, scope) => getDb().getDraft(scope));
+  handle('local-db:save-draft', (_event, payload) => getDb().saveDraft(payload));
+  handle('local-db:delete-draft', (_event, scope) => getDb().deleteDraft(scope));
+  handle('local-db:upsert-catalog', (_event, payload) => getDb().upsertCatalogItems(payload));
+  handle('local-db:list-catalog', (_event, query) => getDb().listCatalogItems(query));
+  handle('local-db:find-barcode', (_event, query) => getDb().findCatalogByBarcode(query));
+  handle('local-db:clear-catalog', (_event, scope) => getDb().clearCatalog(scope));
+  handle('local-db:enqueue-outbox', (_event, payload) => getDb().enqueueOutbox(payload));
+  handle('local-db:list-outbox', (_event, query) => getDb().listOutbox(query));
+  handle('local-db:claim-outbox', (_event, query) => getDb().claimNextOutbox(query));
+  handle('local-db:mark-synced', (_event, payload) => getDb().markOutboxSynced(payload));
+  handle('local-db:mark-failed', (_event, payload) => getDb().markOutboxFailed(payload));
+  handle('local-db:list-history', (_event, query) => getDb().listSyncHistory(query));
+  handle('local-db:prune-outbox', (_event, query) => getDb().pruneSyncedOutbox(query));
+
+  handle('hardware:probe', (_event, config) => hardwareBridge.probeHardware(config));
+  handle('hardware:print-receipt', (_event, options) => hardwareBridge.printReceipt(options));
+  handle('hardware:open-drawer', (_event, options) => hardwareBridge.openCashDrawer(options));
+  handle('hardware:read-scale', (_event, options) => hardwareBridge.readScaleWeight(options));
+  handle('hardware:parse-barcode', (_event, rawScan, options) => hardwareBridge.parseBarcodePayload(rawScan, options));
+
+  handle('updater:get-status', () => updaterManager.getStatus());
+  handle('updater:check', () => updaterManager.checkForUpdates());
+  handle('updater:download', () => updaterManager.downloadUpdate());
+  handle('updater:install', () => updaterManager.installUpdate());
+  handle('updater:rollback-info', () => updaterManager.getRollbackInfo());
 }
 
 function configureSecurityHeaders() {
@@ -272,16 +278,23 @@ async function createWindow() {
     }
   });
 
+  mainWindow = win;
+  win.on('closed', () => {
+    if (mainWindow === win) {
+      mainWindow = null;
+    }
+  });
+
   win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    safeOpenExternal(shell, url, { isPackaged: app.isPackaged });
     return { action: 'deny' };
   });
 
   win.webContents.on('will-navigate', (event, url) => {
-    const allowed = isDev ? url.startsWith('http://localhost:4200') || url.startsWith('http://127.0.0.1:4200') : url.startsWith('app://localhost');
+    const allowed = isAllowedNavigationUrl(url, getIpcSecurityOptions());
     if (!allowed) {
       event.preventDefault();
-      shell.openExternal(url);
+      safeOpenExternal(shell, url, { isPackaged: app.isPackaged });
     }
   });
 
@@ -294,12 +307,33 @@ async function createWindow() {
 }
 
 app.whenReady().then(async () => {
-  configureSecureStoreIpc();
+  try {
+    verifyIntegrityManifest(distRoot(), { isPackaged: app.isPackaged });
+  } catch (error) {
+    console.error('Falha critica na verificacao de integridade:', error);
+    if (app.isPackaged) {
+      dialog.showErrorBox(
+        'Apex Gestor - Erro de Integridade',
+        error?.message || 'O pacote da aplicacao falhou na verificacao de integridade.'
+      );
+      app.exit(1);
+      return;
+    }
+    throw error;
+  }
+
+  updaterManager = createUpdaterManager({
+    app,
+    getMainWindow: () => mainWindow
+  });
+
+  configureIpcHandlers();
   configureSecurityHeaders();
-  verifyPackagedIntegrity();
 
   if (!isDev) {
-    protocol.handle('app', (request) => net.fetch(pathToFileURL(resolveAssetPath(request.url)).toString()));
+    protocol.handle('app', (request) =>
+      net.fetch(pathToFileURL(resolveSafeAssetPath(request.url, distRoot())).toString())
+    );
   }
 
   await createWindow();
@@ -309,6 +343,13 @@ app.whenReady().then(async () => {
       void createWindow();
     }
   });
+});
+
+app.on('will-quit', () => {
+  if (localDb) {
+    localDb.close();
+    localDb = null;
+  }
 });
 
 app.on('window-all-closed', () => {

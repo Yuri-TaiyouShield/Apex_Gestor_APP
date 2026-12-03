@@ -6,7 +6,11 @@ const config: CapacitorConfig = {
   webDir: 'dist/apex-gestor/browser',
   bundledWebRuntime: false,
   server: {
-    androidScheme: 'https'
+    androidScheme: 'https',
+    cleartext: false
+  },
+  android: {
+    allowMixedContent: false
   }
 };
 
