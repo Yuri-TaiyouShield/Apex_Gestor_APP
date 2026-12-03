@@ -22,6 +22,7 @@ import {
   cpfCnpjValidator,
   nonBlankValidator,
   optionalEmailValidator,
+  phoneBrValidator,
   secondaryAddressGroupValidator
 } from '../../core/form-validators';
 import { Cliente, Endereco } from '../../core/models';
@@ -666,8 +667,8 @@ export class ClientFormPage {
     rgIe: this.fb.nonNullable.control(''),
     situacaoFiscal: this.fb.nonNullable.control(''),
     status: this.fb.nonNullable.control<number>(1),
-    telefone: this.fb.nonNullable.control('', [nonBlankValidator()]),
-    celular: this.fb.nonNullable.control(''),
+    telefone: this.fb.nonNullable.control('', [nonBlankValidator(), phoneBrValidator(true)]),
+    celular: this.fb.nonNullable.control('', [phoneBrValidator(false)]),
     email: this.fb.nonNullable.control('', [optionalEmailValidator()]),
     enderecos: this.fb.array<AddressFormGroup>([this.createAddressGroup({}, true)])
   });

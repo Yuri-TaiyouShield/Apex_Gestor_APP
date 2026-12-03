@@ -44,7 +44,11 @@ export class AuthService {
 
   login(request: LoginRequest): Observable<AuthResponse> {
     return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<AuthResponse>(this.apiConfig.apiUrl('/api/auth/login'), request)),
+      switchMap(() =>
+        this.http.post<AuthResponse>(this.apiConfig.apiUrl('/api/auth/login'), request, {
+          withCredentials: true
+        })
+      ),
       tap((response) => this.storeSession(response))
     );
   }
@@ -53,9 +57,11 @@ export class AuthService {
     const previousFilialId = this.session.activeFilialId?.() ?? null;
     return from(this.secureStorage.getItem(REFRESH_TOKEN_KEY)).pipe(
       switchMap((refreshToken) => this.readiness.waitForApi().pipe(
-        switchMap(() => this.http.post<AuthResponse>(this.apiConfig.apiUrl('/api/auth/refresh'), {
-          refreshToken: refreshToken ?? ''
-        }))
+        switchMap(() => this.http.post<AuthResponse>(
+          this.apiConfig.apiUrl('/api/auth/refresh'),
+          { refreshToken: refreshToken ?? '' },
+          { withCredentials: true }
+        ))
       )),
       tap((response) => {
         this.storeSession(response);
@@ -70,7 +76,13 @@ export class AuthService {
 
   trocarFilial(filialId: number): Observable<AuthResponse> {
     return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<AuthResponse>(this.apiConfig.apiUrl('/api/auth/trocar-filial'), { filialId })),
+      switchMap(() =>
+        this.http.post<AuthResponse>(
+          this.apiConfig.apiUrl('/api/auth/trocar-filial'),
+          { filialId },
+          { withCredentials: true }
+        )
+      ),
       tap((response) => {
         this.storeSession(response);
         window.dispatchEvent(new CustomEvent('apex-filial-changed', {
@@ -93,9 +105,17 @@ export class AuthService {
   }
 
   logout(reason: LogoutReason = 'manual'): void {
-    // The request is subscribed before the local token is removed so the backend can
-    // identify the actor. No token or secret is copied into the audit payload.
-    this.http.post(this.apiConfig.apiUrl('/api/auth/logout'), { reason }).subscribe({ error: () => undefined });
+    // Capture stored refreshToken (when present on non-cookie targets) before clearing local state
+    // so the backend revokes both cookie and token-based sessions.
+    const revokeUrl = this.apiConfig.apiUrl('/api/auth/logout');
+    void this.secureStorage.getItem(REFRESH_TOKEN_KEY)
+      .then((refreshToken) => {
+        const body = refreshToken ? { reason, refreshToken } : { reason };
+        this.http.post(revokeUrl, body, { withCredentials: true }).subscribe({ error: () => undefined });
+      })
+      .catch(() => {
+        this.http.post(revokeUrl, { reason }, { withCredentials: true }).subscribe({ error: () => undefined });
+      });
     this.clearStoredSession();
     window.dispatchEvent(new CustomEvent('apex-auth-cleared', { detail: { reason } }));
   }
@@ -153,7 +173,7 @@ export class AuthService {
   }
 
   private storeSession(response: AuthResponse): void {
-    const safeUser = { ...response, refreshToken: '' };
+    const safeUser: AuthResponse = { ...response, accessToken: '', refreshToken: '' };
     const expiresAt = this.parseExpiresAt(response.expiresAt);
     this.demoAuthenticated.set(false);
     sessionStorage.setItem(ACCESS_TOKEN_KEY, response.accessToken);
@@ -164,7 +184,11 @@ export class AuthService {
     }
     this.accessToken.set(response.accessToken);
     this.accessExpiresAt.set(expiresAt);
-    void this.secureStorage.setItem(REFRESH_TOKEN_KEY, response.refreshToken);
+    if (response.refreshToken) {
+      void this.secureStorage.setItem(REFRESH_TOKEN_KEY, response.refreshToken);
+    } else {
+      void this.secureStorage.removeItem(REFRESH_TOKEN_KEY);
+    }
     localStorage.setItem(USER_KEY, JSON.stringify(safeUser));
     this.user.set(safeUser);
     this.session.setRoles(response.roles);

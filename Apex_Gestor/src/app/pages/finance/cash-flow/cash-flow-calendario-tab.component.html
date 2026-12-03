@@ -1,0 +1,53 @@
+<section class="cf-tab-panel">
+  <div class="card">
+    <div class="card__header">
+      <div>
+        <h3>Calendário Diário de Disponibilidade (Realizado vs Previsto/Projetado)</h3>
+        <p>Evolução diária do saldo acumulado com identificação automática de dias com risco de descoberto.</p>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="cf-table">
+        <thead>
+          <tr>
+            <th>Data</th>
+            <th>Natureza do Dia</th>
+            <th class="text-right">Entradas Realizadas</th>
+            <th class="text-right">Saídas Realizadas</th>
+            <th class="text-right">Entradas Previstas</th>
+            <th class="text-right">Saídas Previstas</th>
+            <th class="text-right">Saldo Líquido Dia</th>
+            <th class="text-right">Saldo Acumulado</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (dia of calendario; track dia.data) {
+            <tr [class.row-risco]="dia.riscoSaldoNegativo">
+              <td><strong>{{ dia.data }}</strong></td>
+              <td>
+                <span class="badge badge--outline">{{ dia.tipoDado }}</span>
+              </td>
+              <td class="text-right text-success">{{ formatCurrency(dia.entradasRealizadas) }}</td>
+              <td class="text-right text-danger">{{ formatCurrency(dia.saidasRealizadas) }}</td>
+              <td class="text-right">{{ formatCurrency(dia.entradasPrevistas) }}</td>
+              <td class="text-right">{{ formatCurrency(dia.saidasPrevistas) }}</td>
+              <td
+                class="text-right"
+                [class.text-success]="dia.saldoLiquidoDia >= 0"
+                [class.text-danger]="dia.saldoLiquidoDia < 0"
+              >
+                {{ formatCurrency(dia.saldoLiquidoDia) }}
+              </td>
+              <td class="text-right">
+                <strong [class.text-danger]="dia.riscoSaldoNegativo">
+                  {{ formatCurrency(dia.saldoAcumuladoProjetado) }}
+                </strong>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>

@@ -17,7 +17,8 @@ import {
   nonBlankValidator,
   readControlError
 } from '../../core/form-validators';
-import { Categoria, Fornecedor, GrupoProduto, Produto } from '../../core/models';
+import { formatQuantity } from '../../core/formatters';
+import { Categoria, Fornecedor, GrupoProduto, Produto, UnidadeMedida } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { DialogService } from '../../core/ui/dialog.service';
 import { ToastService } from '../../core/ui/toast.service';
@@ -35,6 +36,23 @@ import {
   PRODUCT_LIST_DEFAULTS,
   PRODUCT_PRICE_ROLES
 } from './products.constants';
+
+const FRACTIONAL_UNITS = new Set<string>(['KG', 'G', 'L', 'ML', 'M', 'CM', 'M2']);
+
+const PRODUCT_UNIT_OPTIONS: ReadonlyArray<{ code: UnidadeMedida; label: string }> = [
+  { code: 'UN', label: 'UN — Unidade' },
+  { code: 'KG', label: 'KG — Quilograma' },
+  { code: 'G', label: 'G — Grama' },
+  { code: 'L', label: 'L — Litro' },
+  { code: 'ML', label: 'ML — Mililitro' },
+  { code: 'M', label: 'M — Metro' },
+  { code: 'CM', label: 'CM — Centímetro' },
+  { code: 'M2', label: 'M2 — Metro Quadrado' },
+  { code: 'CX', label: 'CX — Caixa' },
+  { code: 'PCT', label: 'PCT — Pacote' },
+  { code: 'DZ', label: 'DZ — Dúzia' },
+  { code: 'PAR', label: 'PAR — Par' }
+];
 
 @Component({
   selector: 'app-product-form',
@@ -167,7 +185,24 @@ import {
 
               <div class="apex-field-group">
                 <label class="apex-field-label" for="unidadeMedida">Unidade de medida</label>
-                <input id="unidadeMedida" type="text" maxlength="10" class="apex-field-control" formControlName="unidadeMedida" placeholder="UN, CX, KG, L..." />
+                <input
+                  id="unidadeMedida"
+                  type="text"
+                  maxlength="10"
+                  list="product-units-list"
+                  class="apex-field-control"
+                  formControlName="unidadeMedida"
+                  placeholder="UN, CX, KG, L..."
+                />
+                <datalist id="product-units-list">
+                  @for (unit of unitOptions; track unit.code) {
+                    <option [value]="unit.code">{{ unit.label }}</option>
+                  }
+                </datalist>
+                <label class="apex-field-hint" style="display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; cursor: pointer;">
+                  <input id="permiteFracionado" type="checkbox" formControlName="permiteFracionado" />
+                  <span>Permite venda/estoque fracionado (até 4 casas decimais)</span>
+                </label>
               </div>
 
               <div class="apex-field-group">
@@ -194,7 +229,18 @@ import {
             <apex-form-section step="2" title="Estoque e logística" description="Saldos físicos, nível mínimo de reposição e localização interna." [columns]="2">
               <div class="apex-field-group">
                 <label class="apex-field-label" for="quantidadeEstoque">Estoque atual <span class="apex-field-req">*</span></label>
-                <input id="quantidadeEstoque" type="number" step="1" min="0" class="apex-field-control" formControlName="quantidadeEstoque" [class.is-invalid]="hasError(form.controls.quantidadeEstoque)" />
+                <input
+                  id="quantidadeEstoque"
+                  type="number"
+                  [attr.step]="quantityStep()"
+                  min="0"
+                  class="apex-field-control"
+                  formControlName="quantidadeEstoque"
+                  [class.is-invalid]="hasError(form.controls.quantidadeEstoque)"
+                />
+                @if (fractionalMode()) {
+                  <small class="apex-field-hint">Fracionamento ativo: {{ stockPreview() }}</small>
+                }
                 @if (controlError(form.controls.quantidadeEstoque); as err) {
                   <span class="apex-field-error">{{ err }}</span>
                 }
@@ -202,7 +248,15 @@ import {
 
               <div class="apex-field-group">
                 <label class="apex-field-label" for="estoqueMinimo">Estoque mínimo <span class="apex-field-req">*</span></label>
-                <input id="estoqueMinimo" type="number" step="1" min="0" class="apex-field-control" formControlName="estoqueMinimo" [class.is-invalid]="hasError(form.controls.estoqueMinimo)" />
+                <input
+                  id="estoqueMinimo"
+                  type="number"
+                  [attr.step]="quantityStep()"
+                  min="0"
+                  class="apex-field-control"
+                  formControlName="estoqueMinimo"
+                  [class.is-invalid]="hasError(form.controls.estoqueMinimo)"
+                />
                 @if (controlError(form.controls.estoqueMinimo); as err) {
                   <span class="apex-field-error">{{ err }}</span>
                 }
@@ -338,6 +392,23 @@ export class ProductFormPage {
   readonly errorDetails = signal<string[]>([]);
   readonly errorTraceId = signal<string | undefined>(undefined);
 
+  readonly unitOptions = PRODUCT_UNIT_OPTIONS;
+  readonly unitCode = signal('');
+  readonly fractionalChecked = signal(false);
+  readonly currentStockValue = signal<number | null>(0);
+
+  readonly fractionalMode = computed(
+    () => this.fractionalChecked() || FRACTIONAL_UNITS.has(this.unitCode().trim().toUpperCase())
+  );
+  readonly quantityStep = computed(() => (this.fractionalMode() ? '0.0001' : '1'));
+  readonly stockPreview = computed(() =>
+    formatQuantity(this.currentStockValue() ?? 0, {
+      unit: this.unitCode().trim() || 'UN',
+      minDecimals: 2,
+      maxDecimals: 4
+    })
+  );
+
   readonly categories = signal<Categoria[]>([]);
   readonly suppliers = signal<Fornecedor[]>([]);
   readonly productGroups = signal<GrupoProduto[]>([]);
@@ -351,6 +422,7 @@ export class ProductFormPage {
     grupo: this.fb.nonNullable.control(''),
     subgrupo: this.fb.nonNullable.control(''),
     unidadeMedida: this.fb.nonNullable.control(''),
+    permiteFracionado: this.fb.nonNullable.control(false),
     embalagem: this.fb.nonNullable.control(''),
     categoriaId: this.fb.control<number | null>(null, [Validators.required]),
     fornecedorId: this.fb.control<number | null>(null, [Validators.required]),
@@ -387,6 +459,23 @@ export class ProductFormPage {
   });
 
   constructor() {
+    this.form.controls.unidadeMedida.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((unit) => {
+        const normalized = String(unit ?? '').trim().toUpperCase();
+        this.unitCode.set(normalized);
+        if (FRACTIONAL_UNITS.has(normalized) && !this.form.controls.permiteFracionado.dirty) {
+          this.form.controls.permiteFracionado.setValue(true, { emitEvent: false });
+          this.fractionalChecked.set(true);
+        }
+      });
+    this.form.controls.permiteFracionado.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((checked) => this.fractionalChecked.set(Boolean(checked)));
+    this.form.controls.quantidadeEstoque.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((qty) => this.currentStockValue.set(qty));
+
     const idParam = this.route.snapshot?.paramMap?.get('id');
     const id = idParam ? Number(idParam) : NaN;
     if (Number.isFinite(id) && id > 0) {
@@ -423,22 +512,29 @@ export class ProductFormPage {
     }
 
     const raw = this.form.getRawValue();
-    const payload = buildProdutoPayload(
-      {
-        ...raw,
-        idProduto: this.productId() ?? undefined,
-        custo: raw.custo ?? 0,
-        valorVenda: raw.valorVenda ?? 0,
-        quantidadeEstoque: raw.quantidadeEstoque ?? 0,
-        estoqueMinimo: raw.estoqueMinimo ?? 0,
-        margem: raw.margem ?? undefined,
-        icms: raw.icms ?? undefined,
-        ipi: raw.ipi ?? undefined,
-        pis: raw.pis ?? undefined,
-        cofins: raw.cofins ?? undefined
-      },
-      { isEdit: this.isEdit() }
+    const permiteFracionado = Boolean(
+      raw.permiteFracionado || FRACTIONAL_UNITS.has(raw.unidadeMedida.trim().toUpperCase())
     );
+    const payload: Partial<Produto> = {
+      ...buildProdutoPayload(
+        {
+          ...raw,
+          idProduto: this.productId() ?? undefined,
+          custo: raw.custo ?? 0,
+          valorVenda: raw.valorVenda ?? 0,
+          quantidadeEstoque: raw.quantidadeEstoque ?? 0,
+          estoqueMinimo: raw.estoqueMinimo ?? 0,
+          margem: raw.margem ?? undefined,
+          icms: raw.icms ?? undefined,
+          ipi: raw.ipi ?? undefined,
+          pis: raw.pis ?? undefined,
+          cofins: raw.cofins ?? undefined
+        },
+        { isEdit: this.isEdit() }
+      ),
+      permiteFracionado,
+      casasDecimaisQuantidade: permiteFracionado ? 4 : 0
+    };
 
     this.saving.set(true);
     const request$ = this.isEdit()
@@ -555,6 +651,10 @@ export class ProductFormPage {
               ? product.dataAquisicao.slice(0, 10)
               : '';
 
+          const permiteFracionado = Boolean(
+            product.permiteFracionado ?? FRACTIONAL_UNITS.has(String(product.unidadeMedida ?? '').trim().toUpperCase())
+          );
+
           this.form.patchValue({
             descricao: product.descricao ?? '',
             codigoBarras: product.codigoBarras ?? '',
@@ -564,6 +664,7 @@ export class ProductFormPage {
             grupo: product.grupo ?? '',
             subgrupo: product.subgrupo ?? '',
             unidadeMedida: product.unidadeMedida ?? '',
+            permiteFracionado,
             embalagem: product.embalagem ?? '',
             categoriaId: product.categoria?.idCategoria ?? null,
             fornecedorId: product.fornecedor?.idFornecedor ?? null,
@@ -584,6 +685,9 @@ export class ProductFormPage {
             observacoes: product.observacoes ?? '',
             status: product.status ?? 1
           });
+          this.unitCode.set(String(product.unidadeMedida ?? '').trim().toUpperCase());
+          this.fractionalChecked.set(permiteFracionado);
+          this.currentStockValue.set(product.quantidadeEstoque ?? 0);
 
           if (!this.canUpdatePrice()) {
             this.form.controls.valorVenda.disable({ emitEvent: false });
@@ -610,8 +714,12 @@ export class ProductFormPage {
       quantidadeEstoque: 0,
       estoqueMinimo: 0,
       custo: 0,
+      permiteFracionado: false,
       status: 1
     });
+    this.unitCode.set('');
+    this.fractionalChecked.set(false);
+    this.currentStockValue.set(0);
     this.form.controls.status.disable({ emitEvent: false });
     this.form.markAsPristine();
     this.form.markAsUntouched();

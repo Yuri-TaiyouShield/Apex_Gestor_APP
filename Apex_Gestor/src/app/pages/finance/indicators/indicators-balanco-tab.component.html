@@ -1,0 +1,171 @@
+<section class="tab-panel">
+  <div class="grid-2">
+    <div class="card">
+      <div class="card__header-row">
+        <h2>Liquidez e Endividamento</h2>
+        <span class="badge" [ngClass]="confiabilidadeBadgeClass(liquidezEndividamento().statusConfiabilidadePatrimonial)">
+          {{ liquidezEndividamento().statusConfiabilidadePatrimonial }}
+        </span>
+      </div>
+      <p>{{ liquidezEndividamento().interpretacaoLiquidezEndividamento }}</p>
+
+      <div class="summary-strip">
+        <div><span>Liquidez Imediata</span><strong>{{ formatIndexOrNA(liquidezEndividamento().liquidezImediata) }}</strong></div>
+        <div><span>Liquidez Seca</span><strong>{{ formatIndexOrNA(liquidezEndividamento().liquidezSeca) }}</strong></div>
+        <div><span>Liquidez Corrente</span><strong>{{ formatIndexOrNA(liquidezEndividamento().liquidezCorrente) }}</strong></div>
+        <div><span>Liquidez Geral</span><strong>{{ formatIndexOrNA(liquidezEndividamento().liquidezGeral) }}</strong></div>
+        <div><span>Endividamento Geral</span><strong>{{ formatPercentOrNA(liquidezEndividamento().endividamentoGeralPercentual) }}</strong></div>
+        <div><span>Capital Terceiros (PCT)</span><strong>{{ formatPercentOrNA(liquidezEndividamento().participacaoCapitalTerceirosPercentual) }}</strong></div>
+      </div>
+
+      @if (liquidezEndividamento().dependenciasPatrimoniaisFaltantes.length > 0) {
+        <div class="card--warning" style="margin-top: 1rem; padding: 0.75rem; border-radius: 0.5rem;">
+          <strong>Dependências Patrimoniais Faltantes:</strong>
+          @for (dep of liquidezEndividamento().dependenciasPatrimoniaisFaltantes; track dep) {
+            <small class="d-block">• {{ dep }}</small>
+          }
+        </div>
+      }
+    </div>
+
+    <div class="card">
+      <h2>Balanço Patrimonial Gerencial ({{ balancoForm().competenciaAnoMes }})</h2>
+      <p class="text-muted">
+        Os saldos de Disponibilidades, Contas a Receber, Estoques e Fornecedores são sincronizados do ERP quando a opção abaixo estiver marcada, ou podem ser editados manualmente ao desmarcá-la. Confirme o balanço completo para habilitar os indicadores P2.
+      </p>
+
+      <div class="form-row">
+        <label class="field">
+          <span>Disponibilidades Caixa/Bancos (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().disponibilidadesCaixaBancos" [disabled]="!!balancoForm().usarSaldosOperacionaisErp" />
+        </label>
+        <label class="field">
+          <span>Contas a Receber Op. (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().contasReceberOperacionais" [disabled]="!!balancoForm().usarSaldosOperacionaisErp" />
+        </label>
+        <label class="field">
+          <span>Estoques Operacionais (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().estoquesOperacionais" [disabled]="!!balancoForm().usarSaldosOperacionaisErp" />
+        </label>
+      </div>
+
+      <div class="form-row">
+        <label class="field">
+          <span>Adiantamentos Operacionais (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().adiantamentosOperacionais" />
+        </label>
+        <label class="field">
+          <span>Despesas Antecipadas (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().despesasAntecipadas" />
+        </label>
+        <label class="field">
+          <span>Outros Ativos Circulantes (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().outrosAtivosCirculantes" />
+        </label>
+      </div>
+
+      <div class="form-row">
+        <label class="field">
+          <span>Realizável a Longo Prazo (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().realizavelLongoPrazo" />
+        </label>
+        <label class="field">
+          <span>Investimentos Longo Prazo (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().investimentosLongoPrazo" />
+        </label>
+        <label class="field">
+          <span>Imobilizado Bruto (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().imobilizadoBruto" />
+        </label>
+      </div>
+
+      <div class="form-row">
+        <label class="field">
+          <span>Depreciação Acumulada (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().depreciacaoAcumulada" />
+        </label>
+        <label class="field">
+          <span>Intangível (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().intangivel" />
+        </label>
+        <label class="field">
+          <span>Fornecedores a Pagar CP (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().fornecedoresOperacionaisCp" [disabled]="!!balancoForm().usarSaldosOperacionaisErp" />
+        </label>
+      </div>
+
+      <div class="form-row">
+        <label class="field">
+          <span>Obrigações Trib./Trab. CP (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().obrigacoesTributariasTrabalhistasCp" />
+        </label>
+        <label class="field">
+          <span>Outras Obrigações Op. CP (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().outrasObrigacoesOperacionaisCp" />
+        </label>
+        <label class="field">
+          <span>Empréstimos CP (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().emprestimosFinanciamentosCp" />
+        </label>
+      </div>
+
+      <div class="form-row">
+        <label class="field">
+          <span>Empréstimos LP (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().emprestimosFinanciamentosLp" />
+        </label>
+        <label class="field">
+          <span>Outras Obrigações LP (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().outrasObrigacoesLp" />
+        </label>
+        <label class="field">
+          <span>Capital Social (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().capitalSocial" />
+        </label>
+      </div>
+
+      <div class="form-row">
+        <label class="field">
+          <span>Reservas Capital/Lucros (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().reservasCapitalLucros" />
+        </label>
+        <label class="field">
+          <span>Lucros/Prejuízos Acumulados (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().lucrosPrejuizosAcumulados" />
+        </label>
+        <label class="field">
+          <span>Depreciação do Período (PEF)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().depreciacaoAmortizacaoPeriodo" />
+        </label>
+      </div>
+
+      <div class="form-row">
+        <label class="field">
+          <span>Amortização Principal Dívidas (PEF)</span>
+          <input type="number" step="0.01" [(ngModel)]="balancoForm().amortizacaoPrincipalDividaPeriodo" />
+        </label>
+        <label class="field">
+          <span>Observações Contábeis</span>
+          <input type="text" [(ngModel)]="balancoForm().observacoes" placeholder="Ex.: Conferência patrimonial" />
+        </label>
+      </div>
+
+      <div class="form-row">
+        <label class="field field--checkbox">
+          <input type="checkbox" [(ngModel)]="balancoForm().usarSaldosOperacionaisErp" />
+          <span>Sincronizar Caixa/CR/Estoque/CP do ERP</span>
+        </label>
+        <label class="field field--checkbox">
+          <input type="checkbox" [(ngModel)]="balancoForm().confirmadoGestor" />
+          <span>Confirmar Balanço para Indicadores P2</span>
+        </label>
+      </div>
+
+      @if (podeEditar()) {
+        <button type="button" class="btn btn--primary" (click)="salvarBalanco.emit()">
+          Salvar Balanço Patrimonial Gerencial
+        </button>
+      }
+    </div>
+  </div>
+</section>

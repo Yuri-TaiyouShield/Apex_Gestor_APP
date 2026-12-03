@@ -107,4 +107,23 @@ describe('ApiConfigService', () => {
     expect(service.apiUrl('/api/produtos')).toBe('/api/produtos');
     expect(service.healthUrl()).toBe('/actuator/health');
   });
+
+  it('rejeita URLs inválidas ou esquemas inseguros como javascript:', () => {
+    const service = freshService();
+
+    expect(() => service.setBaseUrl('javascript:alert(1)')).toThrow();
+    expect(() => service.setBaseUrl('ftp://files.local/api')).toThrow();
+    expect(() => service.setBaseUrl('https://user:pass@api.example.com')).toThrow();
+    expect(service.baseUrl()).toBe('http://localhost:8080');
+  });
+
+  it('identifica requisições destinadas à API configurada e bloqueia URLs externas com /api/', () => {
+    const service = freshService();
+
+    expect(service.isApiRequest('http://localhost:8080/api/produtos')).toBeTrue();
+    expect(service.isApiRequest('http://127.0.0.1:8080/api/produtos')).toBeTrue();
+    expect(service.isApiRequest('/api/produtos')).toBeTrue();
+    expect(service.isApiRequest('https://evil.example.com/api/steal')).toBeFalse();
+    expect(service.isApiRequest('assets/config.json')).toBeFalse();
+  });
 });

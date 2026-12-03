@@ -1,24 +1,22 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, of, shareReplay, switchMap, tap, throwError } from 'rxjs';
+import { EnvironmentInjector, Injectable, Type, inject } from '@angular/core';
+import { Observable, defer, from, switchMap } from 'rxjs';
 
-import { ApiConfigService } from './api-config.service';
-import { ApiReadinessService } from './api-readiness.service';
-import { AuthService } from './auth.service';
-import {
+import { ApiTransportService } from './api/api-transport.service';
+import type { AdminApiService } from './api/admin-api.service';
+import type { CashierApiService } from './api/cashier-api.service';
+import type { CatalogApiService } from './api/catalog-api.service';
+import type { FinanceApiService } from './api/finance-api.service';
+import type { FiscalApiService } from './api/fiscal-api.service';
+import type { CheckoutVendaPayload, SalesApiService } from './api/sales-api.service';
+import type { B2cCartMergeRequest, B2cCartMergeResponse } from './models/auth.models';
+import type { Cliente, EstoqueMovimentacao, Fornecedor, Produto } from './models/catalog.models';
+import type { FilialInfo, FilialRequest, Identifiable, Usuario } from './models/common.models';
+import type {
   AdmCalcRequest,
   AplicarPrecoProdutoRequest,
-  ArquivarForecastRequest,
-  B2cCartMergeRequest,
-  B2cCartMergeResponse,
   BaixaTituloFinanceiroRequest,
   BalancoPatrimonialGerencialRequest,
   BalancoPatrimonialGerencialResponse,
-  CaixaFecharOperacaoPayload,
-  CaixaFecharSessaoPayload,
-  CaixaOperacaoConferencia,
-  CaixaSessao,
-  CaixaTerminal,
   CentroCustoBootstrapResponse,
   CentroCustoRequest,
   CentroCustoResponse,
@@ -30,12 +28,6 @@ import {
   ContaFinanceiraResponse,
   ContaPagar,
   ContaReceber,
-  CreditoCliente,
-  DashboardVendedor,
-  CheckoutPayment,
-  Cliente,
-  CondicaoPagamento,
-  DescontoTipo,
   Despesa,
   DreComparativoFiliaisResponse,
   DreDrillDownResponse,
@@ -43,7 +35,6 @@ import {
   DreGerencialResponse,
   DreQueryParams,
   EstornoMovimentacaoRequest,
-  FilialInfo,
   FinancialAuditEvent,
   FinancialCalculationResponse,
   FinancialDocument,
@@ -53,17 +44,12 @@ import {
   FluxoCaixaPrevistoItem,
   FluxoCaixaQueryParams,
   FluxoCaixaSimulacaoRequest,
-  FormaPagamento,
   GerarParcelasRequest,
-  Identifiable,
   ImportacaoExtratoRequest,
   IndicadoresQueryParams,
   InvestimentosRetornoPainel,
   LaborCalculationRequest,
   MovimentacaoFinanceiraResponse,
-  NfeXmlEfetivacaoRequest,
-  NfeXmlPreview,
-  NotaFiscalEntrada,
   OrigemClassificacaoFinanceira,
   PainelInteligenciaAdministrativaResponse,
   ParametroInteligenciaAdministrativa,
@@ -71,41 +57,31 @@ import {
   PlanoContasBootstrapResponse,
   PlanoContasRequest,
   PlanoContasResponse,
-  ProdutoFornecedor,
-  RelatorioOperacional,
   PricingCalculationRequest,
   PricingCalculationResponse,
-  Produto,
   ReclassificacaoManualRequest,
   RegraClassificacaoRequest,
   RegraClassificacaoResponse,
   RelatorioFinanceiro,
-  RecebimentoPagamento,
-  RecebimentoVendaPayload,
+  RelatorioOperacional,
   ResultadoClassificacaoLote,
   SignFinancialDocumentRequest,
   SimulacaoInvestimentoRequest,
   SimulacaoPrecificacaoRequest,
   SimulacaoPrecificacaoResponse,
-  StatusVersaoOrcamento,
   TaxCalculationRequest,
   TipoDespesa,
-  TipoPeriodicidadeOrcamento,
-  TransferenciaInternaRequest,
-  TransicaoOrcamentoRequest,
+  TransferenciaInternaRequest
+} from './models/finance-core.models';
+import type {
+  ArquivarForecastRequest,
   AtualizarItensOrcamentoRequest,
-  CriarNovaVersaoOrcamentoRequest,
-  CriarOrcamentoRequest,
-  GerarBaseOrcamentoRequest,
-  OrcamentoComparativoResponse,
-  OrcamentoDashboardResponse,
-  OrcamentoDetalheResponse,
-  OrcamentoOpcoesResponse,
-  OrcamentoResumo,
   AtualizarPremissasForecastRequest,
   CalcularForecastPreviaRequest,
   CriarForecastRequest,
   CriarNovaVersaoForecastRequest,
+  CriarNovaVersaoOrcamentoRequest,
+  CriarOrcamentoRequest,
   ForecastAcuraciaResponse,
   ForecastComparativoCenariosResponse,
   ForecastComparativoExercicioResponse,
@@ -113,102 +89,170 @@ import {
   ForecastOpcoesResponse,
   ForecastProjecaoCalculada,
   ForecastResumo,
+  GerarBaseOrcamentoRequest,
+  OrcamentoComparativoResponse,
+  OrcamentoDashboardResponse,
+  OrcamentoDetalheResponse,
+  OrcamentoOpcoesResponse,
+  OrcamentoResumo,
   PublicarForecastRequest,
   StatusVersaoForecast,
+  StatusVersaoOrcamento,
   TipoCenarioForecast,
-  Usuario,
+  TipoPeriodicidadeOrcamento,
+  TransicaoOrcamentoRequest
+} from './models/finance-planning.models';
+import type {
+  NfeXmlEfetivacaoRequest,
+  NfeXmlPreview,
+  NotaFiscalEntrada,
+  ProdutoFornecedor
+} from './models/fiscal.models';
+import type { PageQueryParams, PageResponse } from './models/pagination.models';
+import type {
+  CaixaFecharOperacaoPayload,
+  CaixaFecharSessaoPayload,
+  CaixaOperacaoConferencia,
+  CaixaSessao,
+  CaixaTerminal,
+  CondicaoPagamento,
+  CreditoCliente,
+  DashboardVendedor,
+  FormaPagamento,
+  RecebimentoPagamento,
+  RecebimentoVendaPayload,
   Venda,
   VendaDevolucaoRequest
-} from './models';
+} from './models/sales-pdv.models';
 
+const loadCatalog = (): Promise<Type<CatalogApiService>> =>
+  import('./api/catalog-api.service').then((m) => m.CatalogApiService);
+const loadAdmin = (): Promise<Type<AdminApiService>> =>
+  import('./api/admin-api.service').then((m) => m.AdminApiService);
+const loadCashier = (): Promise<Type<CashierApiService>> =>
+  import('./api/cashier-api.service').then((m) => m.CashierApiService);
+const loadSales = (): Promise<Type<SalesApiService>> =>
+  import('./api/sales-api.service').then((m) => m.SalesApiService);
+const loadFiscal = (): Promise<Type<FiscalApiService>> =>
+  import('./api/fiscal-api.service').then((m) => m.FiscalApiService);
+const loadFinance = (): Promise<Type<FinanceApiService>> =>
+  import('./api/finance-api.service').then((m) => m.FinanceApiService);
+
+/**
+ * Facade compatível com os consumidores existentes.
+ * Operações pesadas de domínio carregam seus serviços sob demanda (lazy chunks)
+ * para manter o bundle inicial enxuto.
+ */
 @Injectable({ providedIn: 'root' })
 export class ApexApiService {
-  private readonly http = inject(HttpClient);
-  private readonly config = inject(ApiConfigService);
-  private readonly readiness = inject(ApiReadinessService);
-  private readonly auth = inject(AuthService);
-  private readonly listCache = new Map<string, Observable<unknown>>();
+  private readonly transport = inject(ApiTransportService);
+  private readonly injector = inject(EnvironmentInjector);
 
-  constructor() {
-    window.addEventListener('apex-auth-cleared', () => this.listCache.clear());
-    window.addEventListener('apex-filial-changed', () => this.listCache.clear());
+  private lazy<S, R>(loader: () => Promise<Type<S>>, call: (svc: S) => Observable<R>): Observable<R> {
+    return defer(() => from(loader()).pipe(switchMap((ServiceClass) => call(this.injector.get(ServiceClass)))));
   }
 
   minhasFiliais(): Observable<FilialInfo[]> {
-    return this.list<FilialInfo>('/api/filiais/minhas');
+    return this.transport.list<FilialInfo>('/api/filiais/minhas');
   }
 
   list<T>(endpoint: string, options: { refresh?: boolean } = {}): Observable<T[]> {
-    const cacheKey = this.cacheKey(endpoint);
-    if (options.refresh) {
-      this.listCache.delete(cacheKey);
-    }
-    const cached = this.listCache.get(cacheKey) as Observable<T[]> | undefined;
-    if (cached) {
-      return cached;
-    }
+    return this.transport.list<T>(endpoint, options);
+  }
 
-    const request = this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<T[]>(this.config.apiUrl(endpoint))),
-      catchError((error) => {
-        this.listCache.delete(cacheKey);
-        return throwError(() => error);
-      }),
-      shareReplay({ bufferSize: 1, refCount: false })
-    );
-    this.listCache.set(cacheKey, request);
-    return request;
+  listPage<T>(endpoint: string, query: PageQueryParams = {}): Observable<PageResponse<T>> {
+    return this.transport.listPage<T>(endpoint, query);
   }
 
   getById<T>(endpoint: string, id: number | string): Observable<T> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<T>(this.config.apiUrl(`${endpoint}/${id}`)))
-    );
+    return this.transport.getById<T>(endpoint, id);
   }
 
   create<T>(endpoint: string, payload: Partial<T>): Observable<T> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<T>(this.config.apiUrl(endpoint), payload)),
-      tap(() => this.invalidate(endpoint))
-    );
+    return this.transport.create<T>(endpoint, payload);
   }
 
   update<T>(endpoint: string, id: number | string, payload: Partial<T>): Observable<T> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.put<T>(this.config.apiUrl(`${endpoint}/${id}`), payload)),
-      tap(() => this.invalidate(endpoint))
-    );
+    return this.transport.update<T>(endpoint, id, payload);
   }
 
   patch<T>(path: string, payload: object = {}): Observable<T> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.patch<T>(this.config.apiUrl(path), payload)),
-      tap(() => this.invalidate(path))
-    );
+    return this.transport.patch<T>(path, payload);
   }
 
   reactivate<T>(path: string, payload: object = {}): Observable<T> {
-    return this.patch<T>(path, payload);
+    return this.transport.reactivate<T>(path, payload);
   }
 
   delete<T>(path: string): Observable<T> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.delete<T>(this.config.apiUrl(path))),
-      tap(() => this.invalidate(path))
-    );
+    return this.transport.delete<T>(path);
   }
+
+  // --- Catálogo & Estoque ---
 
   products(): Observable<Produto[]> {
     return this.list<Produto>('/api/produtos');
+  }
+
+  productsPage(query: PageQueryParams = {}): Observable<PageResponse<Produto>> {
+    return this.lazy(loadCatalog, (s) => s.productsPage(query));
   }
 
   clients(): Observable<Cliente[]> {
     return this.list<Cliente>('/api/clientes');
   }
 
+  clientsPage(query: PageQueryParams = {}): Observable<PageResponse<Cliente>> {
+    return this.lazy(loadCatalog, (s) => s.clientsPage(query));
+  }
+
+  suppliersPage(query: PageQueryParams = {}): Observable<PageResponse<Fornecedor>> {
+    return this.lazy(loadCatalog, (s) => s.suppliersPage(query));
+  }
+
+  listEstoqueMovimentacoes(produtoId?: number): Observable<EstoqueMovimentacao[]> {
+    return this.lazy(loadCatalog, (s) => s.listEstoqueMovimentacoes(produtoId));
+  }
+
+  registrarMovimentacaoEstoque(payload: EstoqueMovimentacao): Observable<EstoqueMovimentacao> {
+    return this.lazy(loadCatalog, (s) => s.registrarMovimentacaoEstoque(payload));
+  }
+
+  // --- Administração & Governança ---
+
+  filiais(options: { refresh?: boolean } = {}): Observable<FilialInfo[]> {
+    return this.lazy(loadAdmin, (s) => s.filiais(options));
+  }
+
+  createFilial(payload: FilialRequest): Observable<FilialInfo> {
+    return this.lazy(loadAdmin, (s) => s.createFilial(payload));
+  }
+
+  updateFilial(id: number, payload: Partial<FilialRequest>): Observable<FilialInfo> {
+    return this.lazy(loadAdmin, (s) => s.updateFilial(id, payload));
+  }
+
   users(): Observable<Usuario[]> {
     return this.list<Usuario>('/api/usuarios');
   }
+
+  financialDocuments(): Observable<FinancialDocument[]> {
+    return this.lazy(loadAdmin, (s) => s.financialDocuments());
+  }
+
+  createFinancialDocument(payload: FinancialDocumentRequest): Observable<FinancialDocument> {
+    return this.lazy(loadAdmin, (s) => s.createFinancialDocument(payload));
+  }
+
+  signFinancialDocument(id: number, payload: SignFinancialDocumentRequest): Observable<FinancialDocument> {
+    return this.lazy(loadAdmin, (s) => s.signFinancialDocument(id, payload));
+  }
+
+  financialAudit(): Observable<FinancialAuditEvent[]> {
+    return this.lazy(loadAdmin, (s) => s.financialAudit());
+  }
+
+  // --- Vendas & Pagamentos ---
 
   paymentMethods(): Observable<FormaPagamento[]> {
     return this.list<FormaPagamento>('/api/formaspagamento');
@@ -218,16 +262,37 @@ export class ApexApiService {
     return this.list<CondicaoPagamento>('/api/condicoes-pagamento');
   }
 
+  sellerDashboard(): Observable<DashboardVendedor> {
+    return this.lazy(loadSales, (s) => s.sellerDashboard());
+  }
+
+  salesHistory(q = '', status = ''): Observable<Venda[]> {
+    return this.lazy(loadSales, (s) => s.salesHistory(q, status));
+  }
+
+  returnSale(id: number, payload: VendaDevolucaoRequest): Observable<unknown> {
+    return this.lazy(loadSales, (s) => s.returnSale(id, payload));
+  }
+
+  mergeB2cCart(payload: B2cCartMergeRequest): Observable<B2cCartMergeResponse> {
+    return this.lazy(loadSales, (s) => s.mergeB2cCart(payload));
+  }
+
+  checkoutVenda(payload: CheckoutVendaPayload): Observable<Identifiable> {
+    return this.lazy(loadSales, (s) => s.checkoutVenda(payload));
+  }
+
+  updateVendaObservacoes(
+    id: number,
+    payload: { observacao?: string; observacaoEntrega?: string; observacaoFinanceira?: string }
+  ): Observable<Venda> {
+    return this.lazy(loadSales, (s) => s.updateVendaObservacoes(id, payload));
+  }
+
+  // --- Caixa ---
+
   currentCashier(): Observable<CaixaSessao | null> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<CaixaSessao>(this.config.apiUrl('/api/caixa/atual'))),
-      catchError((error) => {
-        if (error?.status === 204 || error?.status === 404) {
-          return of(null);
-        }
-        return throwError(() => error);
-      })
-    );
+    return this.lazy(loadCashier, (s) => s.currentCashier());
   }
 
   openCashier(payload: number | {
@@ -237,178 +302,85 @@ export class ApexApiService {
     operadorLogin?: string;
     observacao?: string;
   }): Observable<CaixaSessao> {
-    const body = typeof payload === 'number'
-      ? { valor: payload, observacao: 'Abertura de caixa pelo Apex Gestor' }
-      : {
-          valor: payload.valor ?? payload.valorTrocoInicial ?? 0,
-          valorTrocoInicial: payload.valorTrocoInicial ?? payload.valor ?? 0,
-          terminalId: payload.terminalId ?? undefined,
-          operadorLogin: payload.operadorLogin || undefined,
-          observacao: payload.observacao || 'Abertura de caixa pelo Apex Gestor'
-        };
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<CaixaSessao>(this.config.apiUrl('/api/caixa/abrir'), body)),
-      tap(() => this.invalidate('/api/caixa'))
-    );
+    return this.lazy(loadCashier, (s) => s.openCashier(payload));
   }
 
   operacaoCaixaAtual(): Observable<CaixaOperacaoConferencia | null> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<CaixaOperacaoConferencia>(this.config.apiUrl('/api/caixa/operacao/atual'))),
-      catchError((error) => {
-        if (error?.status === 204 || error?.status === 404) {
-          return of(null);
-        }
-        return throwError(() => error);
-      })
-    );
+    return this.lazy(loadCashier, (s) => s.operacaoCaixaAtual());
   }
 
   abrirOperacaoCaixaFilial(observacao?: string): Observable<CaixaOperacaoConferencia> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<CaixaOperacaoConferencia>(
-        this.config.apiUrl('/api/caixa/operacao/abrir'),
-        observacao ? { observacao } : {}
-      )),
-      tap(() => this.invalidate('/api/caixa'))
-    );
+    return this.lazy(loadCashier, (s) => s.abrirOperacaoCaixaFilial(observacao));
   }
 
   conferenciaOperacaoCaixa(id: number): Observable<CaixaOperacaoConferencia> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<CaixaOperacaoConferencia>(this.config.apiUrl(`/api/caixa/operacao/${id}/conferencia`)))
-    );
+    return this.lazy(loadCashier, (s) => s.conferenciaOperacaoCaixa(id));
   }
 
   fecharOperacaoCaixaFilial(id: number, payload: CaixaFecharOperacaoPayload): Observable<CaixaOperacaoConferencia> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<CaixaOperacaoConferencia>(
-        this.config.apiUrl(`/api/caixa/operacao/${id}/fechar`),
-        payload
-      )),
-      tap(() => this.invalidate('/api/caixa'))
-    );
+    return this.lazy(loadCashier, (s) => s.fecharOperacaoCaixaFilial(id, payload));
   }
 
   listarTerminaisCaixa(): Observable<CaixaTerminal[]> {
-    return this.list<CaixaTerminal>('/api/caixa/terminais');
+    return this.lazy(loadCashier, (s) => s.listarTerminaisCaixa());
   }
 
   criarTerminalCaixa(payload: { codigo: string; nome: string }): Observable<CaixaTerminal> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<CaixaTerminal>(this.config.apiUrl('/api/caixa/terminais'), payload)),
-      tap(() => this.invalidate('/api/caixa'))
-    );
+    return this.lazy(loadCashier, (s) => s.criarTerminalCaixa(payload));
   }
 
   sessoesCaixaAbertas(): Observable<CaixaSessao[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<CaixaSessao[]>(this.config.apiUrl('/api/caixa/sessoes-abertas')))
-    );
+    return this.lazy(loadCashier, (s) => s.sessoesCaixaAbertas());
   }
 
   cashierSupply(id: number, valor: number, observacao = 'Suprimento operacional'): Observable<CaixaSessao> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<CaixaSessao>(this.config.apiUrl(`/api/caixa/${id}/suprimento`), { valor, observacao })),
-      tap(() => this.invalidate('/api/caixa'))
-    );
+    return this.lazy(loadCashier, (s) => s.cashierSupply(id, valor, observacao));
   }
 
   cashierWithdraw(id: number, valor: number, observacao = 'Sangria operacional'): Observable<CaixaSessao> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<CaixaSessao>(this.config.apiUrl(`/api/caixa/${id}/sangria`), { valor, observacao })),
-      tap(() => this.invalidate('/api/caixa'))
-    );
+    return this.lazy(loadCashier, (s) => s.cashierWithdraw(id, valor, observacao));
   }
 
   closeCashier(id: number, payload?: number | CaixaFecharSessaoPayload): Observable<CaixaSessao> {
-    const body: CaixaFecharSessaoPayload = typeof payload === 'number'
-      ? { valor: payload }
-      : (payload ?? {});
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<CaixaSessao>(this.config.apiUrl(`/api/caixa/${id}/fechar`), body)),
-      tap(() => this.invalidate('/api/caixa'))
-    );
+    return this.lazy(loadCashier, (s) => s.closeCashier(id, payload));
   }
 
   pendingCashierSales(): Observable<Venda[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<Venda[]>(this.config.apiUrl('/api/caixa/vendas-pendentes')))
-    );
+    return this.lazy(loadCashier, (s) => s.pendingCashierSales());
   }
 
   receiveCashierSale(
     id: number,
     payload: RecebimentoPagamento[] | RecebimentoVendaPayload,
-    idempotencyKey = this.newIdempotencyKey()
+    idempotencyKey?: string
   ): Observable<Venda> {
-    const body = Array.isArray(payload) ? { pagamentos: payload } : payload;
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<Venda>(this.config.apiUrl(`/api/caixa/vendas/${id}/receber`), body, {
-        headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey })
-      })),
-      tap(() => this.invalidateOperationalSaleData())
-    );
+    return this.lazy(loadCashier, (s) => s.receiveCashierSale(id, payload, idempotencyKey));
   }
 
   cashierCredits(clienteId: number): Observable<CreditoCliente[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<CreditoCliente[]>(this.config.apiUrl(`/api/caixa/clientes/${clienteId}/creditos`)))
-    );
+    return this.lazy(loadCashier, (s) => s.cashierCredits(clienteId));
   }
 
   cashierHistory(): Observable<CaixaSessao[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<CaixaSessao[]>(this.config.apiUrl('/api/caixa/historico')))
-    );
-  }
-
-  accountsReceivable(): Observable<ContaReceber[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<ContaReceber[]>(this.config.apiUrl('/api/financeiro/operacional/contas-receber')))
-    );
-  }
-
-  accountsPayable(): Observable<ContaPagar[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<ContaPagar[]>(this.config.apiUrl('/api/financeiro/operacional/contas-pagar')))
-    );
-  }
-
-  createAccountPayable(payload: Partial<ContaPagar>): Observable<ContaPagar> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<ContaPagar>(this.config.apiUrl('/api/financeiro/operacional/contas-pagar'), payload)),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadCashier, (s) => s.cashierHistory());
   }
 
   rejectCashierSale(id: number, motivo: string): Observable<Venda> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<Venda>(this.config.apiUrl(`/api/caixa/vendas/${id}/recusar`), { motivo })),
-      tap(() => this.invalidateOperationalSaleData())
-    );
+    return this.lazy(loadCashier, (s) => s.rejectCashierSale(id, motivo));
   }
 
-  sellerDashboard(): Observable<DashboardVendedor> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<DashboardVendedor>(this.config.apiUrl('/api/dashboard/vendedor')))
-    );
+  // --- Financeiro & Planejamento ---
+
+  accountsReceivable(): Observable<ContaReceber[]> {
+    return this.lazy(loadFinance, (s) => s.accountsReceivable());
   }
 
-  salesHistory(q = '', status = ''): Observable<Venda[]> {
-    let params = new HttpParams();
-    if (q.trim()) params = params.set('q', q.trim());
-    if (status) params = params.set('status', status);
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<Venda[]>(this.config.apiUrl('/api/vendas/historico'), { params }))
-    );
+  accountsPayable(): Observable<ContaPagar[]> {
+    return this.lazy(loadFinance, (s) => s.accountsPayable());
   }
 
-  returnSale(id: number, payload: VendaDevolucaoRequest): Observable<unknown> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post(this.config.apiUrl(`/api/vendas/${id}/devolucoes`), payload)),
-      tap(() => this.invalidateOperationalSaleData())
-    );
+  createAccountPayable(payload: Partial<ContaPagar>): Observable<ContaPagar> {
+    return this.lazy(loadFinance, (s) => s.createAccountPayable(payload));
   }
 
   expenses(): Observable<Despesa[]> {
@@ -432,227 +404,117 @@ export class ApexApiService {
   }
 
   pagarDespesa(id: number, dataPagamento?: string): Observable<Despesa> {
-    return this.patch<Despesa>(
-      `/api/despesas/${id}/pagar`,
-      dataPagamento ? { dataPagamento } : {}
-    ).pipe(tap(() => this.invalidate('/api/financeiro')));
+    return this.lazy(loadFinance, (s) => s.pagarDespesa(id, dataPagamento));
   }
 
-  // --- Lote 1: Fundação Financeira ---
-
   listPlanoContas(somenteAtivos?: boolean): Observable<PlanoContasResponse[]> {
-    const params = this.buildParams({ somenteAtivos });
-    return this.getWithOptionalParams<PlanoContasResponse[]>('/api/financeiro/plano-contas', params);
+    return this.lazy(loadFinance, (s) => s.listPlanoContas(somenteAtivos));
   }
 
   getPlanoContasTree(somenteAtivos?: boolean): Observable<PlanoContasResponse[]> {
-    const params = this.buildParams({ somenteAtivos });
-    return this.getWithOptionalParams<PlanoContasResponse[]>('/api/financeiro/plano-contas/arvore', params);
+    return this.lazy(loadFinance, (s) => s.getPlanoContasTree(somenteAtivos));
   }
 
   bootstrapPlanoContasPadrao(): Observable<PlanoContasBootstrapResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<PlanoContasBootstrapResponse>(this.config.apiUrl('/api/financeiro/plano-contas/inicializar-padrao'), {})),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.bootstrapPlanoContasPadrao());
   }
 
   createPlanoConta(payload: PlanoContasRequest): Observable<PlanoContasResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<PlanoContasResponse>(this.config.apiUrl('/api/financeiro/plano-contas'), payload)),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.createPlanoConta(payload));
   }
 
   updatePlanoConta(id: number, payload: PlanoContasRequest): Observable<PlanoContasResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.put<PlanoContasResponse>(this.config.apiUrl(`/api/financeiro/plano-contas/${id}`), payload)),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.updatePlanoConta(id, payload));
   }
 
   togglePlanoContaStatus(id: number, ativo: boolean): Observable<PlanoContasResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.patch<PlanoContasResponse>(this.config.apiUrl(`/api/financeiro/plano-contas/${id}/status?ativo=${ativo}`), {})),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.togglePlanoContaStatus(id, ativo));
   }
 
   listCentrosCusto(somenteAtivos?: boolean): Observable<CentroCustoResponse[]> {
-    const params = this.buildParams({ somenteAtivos });
-    return this.getWithOptionalParams<CentroCustoResponse[]>('/api/financeiro/centros-custo', params);
+    return this.lazy(loadFinance, (s) => s.listCentrosCusto(somenteAtivos));
   }
 
   bootstrapCentrosCustoPadrao(): Observable<CentroCustoBootstrapResponse | CentroCustoResponse[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<CentroCustoBootstrapResponse | CentroCustoResponse[]>(
-        this.config.apiUrl('/api/financeiro/centros-custo/inicializar-padrao'),
-        {}
-      )),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.bootstrapCentrosCustoPadrao());
   }
 
   createCentroCusto(payload: CentroCustoRequest): Observable<CentroCustoResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<CentroCustoResponse>(this.config.apiUrl('/api/financeiro/centros-custo'), payload)),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.createCentroCusto(payload));
   }
 
   updateCentroCusto(id: number, payload: CentroCustoRequest): Observable<CentroCustoResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.put<CentroCustoResponse>(this.config.apiUrl(`/api/financeiro/centros-custo/${id}`), payload)),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.updateCentroCusto(id, payload));
   }
 
   toggleCentroCustoStatus(id: number, ativo: boolean): Observable<CentroCustoResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.patch<CentroCustoResponse>(this.config.apiUrl(`/api/financeiro/centros-custo/${id}/status?ativo=${ativo}`), {})),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.toggleCentroCustoStatus(id, ativo));
   }
 
   listRegrasClassificacao(origemTipo?: string, somenteAtivas?: boolean): Observable<RegraClassificacaoResponse[]> {
-    const params = this.buildParams({ origemTipo, somenteAtivas });
-    return this.getWithOptionalParams<RegraClassificacaoResponse[]>('/api/financeiro/classificacoes/regras', params);
+    return this.lazy(loadFinance, (s) => s.listRegrasClassificacao(origemTipo, somenteAtivas));
   }
 
   createRegraClassificacao(payload: RegraClassificacaoRequest): Observable<RegraClassificacaoResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<RegraClassificacaoResponse>(this.config.apiUrl('/api/financeiro/classificacoes/regras'), payload)),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.createRegraClassificacao(payload));
   }
 
   updateRegraClassificacao(id: number, payload: RegraClassificacaoRequest): Observable<RegraClassificacaoResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.put<RegraClassificacaoResponse>(this.config.apiUrl(`/api/financeiro/classificacoes/regras/${id}`), payload)),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.updateRegraClassificacao(id, payload));
   }
 
   toggleRegraClassificacaoStatus(id: number, ativo: boolean): Observable<RegraClassificacaoResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.patch<RegraClassificacaoResponse>(this.config.apiUrl(`/api/financeiro/classificacoes/regras/${id}/status?ativo=${ativo}`), {})),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.toggleRegraClassificacaoStatus(id, ativo));
   }
 
-  getPendenciasClassificacao(origemTipo?: OrigemClassificacaoFinanceira | string): Observable<PendenciaClassificacaoResponse> {
-    const params = this.buildParams({ origemTipo });
-    return this.getWithOptionalParams<PendenciaClassificacaoResponse>('/api/financeiro/classificacoes/pendentes', params);
+  getPendenciasClassificacao(
+    origemTipo?: OrigemClassificacaoFinanceira | string
+  ): Observable<PendenciaClassificacaoResponse> {
+    return this.lazy(loadFinance, (s) => s.getPendenciasClassificacao(origemTipo));
   }
 
   aplicarClassificacaoAutomatica(origemTipo?: string): Observable<ResultadoClassificacaoLote> {
-    const params = this.buildParams({ origemTipo });
-    return this.postWithOptionalParams<ResultadoClassificacaoLote>(
-      '/api/financeiro/classificacoes/aplicar-automatico',
-      {},
-      params
-    ).pipe(
-      tap(() => {
-        this.invalidate('/api/financeiro');
-        this.invalidate('/api/despesas');
-      })
-    );
+    return this.lazy(loadFinance, (s) => s.aplicarClassificacaoAutomatica(origemTipo));
   }
 
   reclassificarManualmente(payload: ReclassificacaoManualRequest): Observable<unknown> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post(this.config.apiUrl('/api/financeiro/classificacoes/manual'), payload)),
-      tap(() => {
-        this.invalidate('/api/financeiro');
-        this.invalidate('/api/despesas');
-      })
-    );
+    return this.lazy(loadFinance, (s) => s.reclassificarManualmente(payload));
   }
 
   getConsolidacaoCompetencia(competencia?: string): Observable<ConsolidacaoCompetenciaResponse> {
-    const params = this.buildParams({ competencia });
-    return this.getWithOptionalParams<ConsolidacaoCompetenciaResponse>('/api/financeiro/consolidacao/competencia', params);
+    return this.lazy(loadFinance, (s) => s.getConsolidacaoCompetencia(competencia));
   }
 
   recalcularConsolidacaoCompetencia(competencia?: string): Observable<ConsolidacaoCompetenciaResponse> {
-    const params = this.buildParams({ competencia });
-    return this.postWithOptionalParams<ConsolidacaoCompetenciaResponse>(
-      '/api/financeiro/consolidacao/competencia/recalcular',
-      {},
-      params
-    ).pipe(tap(() => this.invalidate('/api/financeiro')));
+    return this.lazy(loadFinance, (s) => s.recalcularConsolidacaoCompetencia(competencia));
   }
 
   financialReport(inicio: string, fim: string): Observable<RelatorioFinanceiro> {
-    const params = new HttpParams().set('inicio', inicio).set('fim', fim);
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<RelatorioFinanceiro>(this.config.apiUrl('/api/relatorios/financeiro'), { params }))
-    );
+    return this.lazy(loadFinance, (s) => s.financialReport(inicio, fim));
   }
 
   operationalReport(kind: 'clientes' | 'estoque' | 'funcionarios' | 'vendas' | 'fornecedores'): Observable<RelatorioOperacional> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<RelatorioOperacional>(this.config.apiUrl(`/api/relatorios/${kind}`)))
-    );
+    return this.lazy(loadFinance, (s) => s.operationalReport(kind));
   }
 
   laborCalculation(payload: LaborCalculationRequest): Observable<FinancialCalculationResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<FinancialCalculationResponse>(this.config.apiUrl('/api/financeiro/calculos/trabalhista'), payload))
-    );
+    return this.lazy(loadFinance, (s) => s.laborCalculation(payload));
   }
 
   taxCalculation(payload: TaxCalculationRequest): Observable<FinancialCalculationResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<FinancialCalculationResponse>(this.config.apiUrl('/api/financeiro/calculos/tributario'), payload))
-    );
+    return this.lazy(loadFinance, (s) => s.taxCalculation(payload));
   }
 
   admCalcCalculation(payload: AdmCalcRequest): Observable<FinancialCalculationResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<FinancialCalculationResponse>(this.config.apiUrl('/api/financeiro/calculos/admcalc'), payload))
-    );
+    return this.lazy(loadFinance, (s) => s.admCalcCalculation(payload));
   }
 
   pricingCalculation(payload: PricingCalculationRequest): Observable<PricingCalculationResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<PricingCalculationResponse>(this.config.apiUrl('/api/financeiro/precificacao'), payload))
-    );
-  }
-
-  mergeB2cCart(payload: B2cCartMergeRequest): Observable<B2cCartMergeResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<B2cCartMergeResponse>(this.config.apiUrl('/api/b2c/cart/merge'), payload))
-    );
-  }
-
-  financialDocuments(): Observable<FinancialDocument[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<FinancialDocument[]>(this.config.apiUrl('/api/financeiro/documentos')))
-    );
-  }
-
-  createFinancialDocument(payload: FinancialDocumentRequest): Observable<FinancialDocument> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<FinancialDocument>(this.config.apiUrl('/api/financeiro/documentos'), payload))
-    );
-  }
-
-  signFinancialDocument(id: number, payload: SignFinancialDocumentRequest): Observable<FinancialDocument> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<FinancialDocument>(this.config.apiUrl(`/api/financeiro/documentos/${id}/assinaturas`), payload))
-    );
-  }
-
-  financialAudit(): Observable<FinancialAuditEvent[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<FinancialAuditEvent[]>(this.config.apiUrl('/api/financeiro/auditoria')))
-    );
+    return this.lazy(loadFinance, (s) => s.pricingCalculation(payload));
   }
 
   getDreGerencial(query: DreQueryParams = {}): Observable<DreGerencialResponse> {
-    const params = this.buildDreParams(query);
-    return this.getWithOptionalParams<DreGerencialResponse>('/api/financeiro/dre', params);
+    return this.lazy(loadFinance, (s) => s.getDreGerencial(query));
   }
 
   getDreLancamentos(
@@ -663,14 +525,7 @@ export class ApexApiService {
       planoContaId?: number | null;
     } = {}
   ): Observable<DreDrillDownResponse> {
-    const params = this.buildDreParams({
-      ...query,
-      numeroLinha: query.numeroLinha !== undefined && query.numeroLinha !== null ? String(query.numeroLinha) : undefined,
-      codigoLinha: query.codigoLinha ?? undefined,
-      grupoDre: query.grupoDre ?? undefined,
-      planoContaId: query.planoContaId !== undefined && query.planoContaId !== null ? String(query.planoContaId) : undefined
-    });
-    return this.getWithOptionalParams<DreDrillDownResponse>('/api/financeiro/dre/lancamentos', params);
+    return this.lazy(loadFinance, (s) => s.getDreLancamentos(query));
   }
 
   getDreEvolucao(query: {
@@ -681,316 +536,144 @@ export class ApexApiService {
     filialFiltroId?: number | null;
     consolidarFiliais?: boolean;
   } = {}): Observable<DreEvolucaoResponse> {
-    const params = this.buildParams({
-      competenciaInicio: query.competenciaInicio,
-      competenciaFim: query.competenciaFim,
-      meses: query.meses !== undefined ? String(query.meses) : undefined,
-      centroCustoId: query.centroCustoId !== undefined && query.centroCustoId !== null ? String(query.centroCustoId) : undefined,
-      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
-      consolidarFiliais: query.consolidarFiliais
-    });
-    return this.getWithOptionalParams<DreEvolucaoResponse>('/api/financeiro/dre/evolucao', params);
+    return this.lazy(loadFinance, (s) => s.getDreEvolucao(query));
   }
 
   getDreComparativoFiliais(query: DreQueryParams = {}): Observable<DreComparativoFiliaisResponse> {
-    const params = this.buildDreParams(query);
-    return this.getWithOptionalParams<DreComparativoFiliaisResponse>('/api/financeiro/dre/comparativo-filiais', params);
+    return this.lazy(loadFinance, (s) => s.getDreComparativoFiliais(query));
   }
 
   exportarDreCsv(query: DreQueryParams = {}): Observable<string> {
-    let params = this.buildDreParams(query) ?? new HttpParams();
-    params = params.set('formato', 'CSV');
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.get(this.config.apiUrl('/api/financeiro/dre/exportar'), {
-          params,
-          responseType: 'text'
-        })
-      )
-    );
+    return this.lazy(loadFinance, (s) => s.exportarDreCsv(query));
   }
 
   exportarDreJson(query: DreQueryParams = {}): Observable<DreGerencialResponse> {
-    let params = this.buildDreParams(query) ?? new HttpParams();
-    params = params.set('formato', 'JSON');
-    return this.getWithOptionalParams<DreGerencialResponse>('/api/financeiro/dre/exportar', params);
+    return this.lazy(loadFinance, (s) => s.exportarDreJson(query));
   }
 
   getFluxoCaixaPainel(query: FluxoCaixaQueryParams = {}): Observable<FluxoCaixaPainelResponse> {
-    const params = this.buildFluxoCaixaParams(query);
-    return this.getWithOptionalParams<FluxoCaixaPainelResponse>('/api/financeiro/fluxo-caixa', params);
+    return this.lazy(loadFinance, (s) => s.getFluxoCaixaPainel(query));
   }
 
   simularFluxoCaixa(
     payload: FluxoCaixaSimulacaoRequest,
     query: FluxoCaixaQueryParams = {}
   ): Observable<FluxoCaixaCenarioProjecao[]> {
-    const params = this.buildFluxoCaixaParams(query);
-    return this.postWithOptionalParams<FluxoCaixaCenarioProjecao[]>(
-      '/api/financeiro/fluxo-caixa/simular',
-      payload,
-      params
-    );
+    return this.lazy(loadFinance, (s) => s.simularFluxoCaixa(payload, query));
   }
 
   listContasFinanceiras(consolidarFiliais = false): Observable<ContaFinanceiraResponse[]> {
-    const params = this.buildParams({
-      consolidarFiliais: consolidarFiliais ? true : undefined
-    });
-    return this.getWithOptionalParams<ContaFinanceiraResponse[]>('/api/financeiro/fluxo-caixa/contas', params);
+    return this.lazy(loadFinance, (s) => s.listContasFinanceiras(consolidarFiliais));
   }
 
   bootstrapContasFinanceiras(): Observable<ContaFinanceiraResponse[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<ContaFinanceiraResponse[]>(
-          this.config.apiUrl('/api/financeiro/fluxo-caixa/contas/bootstrap'),
-          {}
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.bootstrapContasFinanceiras());
   }
 
   createContaFinanceira(payload: ContaFinanceiraRequest): Observable<ContaFinanceiraResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<ContaFinanceiraResponse>(this.config.apiUrl('/api/financeiro/fluxo-caixa/contas'), payload)
-      ),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.createContaFinanceira(payload));
   }
 
   updateContaFinanceira(id: number, payload: ContaFinanceiraRequest): Observable<ContaFinanceiraResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.put<ContaFinanceiraResponse>(
-          this.config.apiUrl(`/api/financeiro/fluxo-caixa/contas/${id}`),
-          payload
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.updateContaFinanceira(id, payload));
   }
 
   gerarParcelasFluxoCaixa(
     payload: GerarParcelasRequest,
-    idempotencyKey = this.newIdempotencyKey()
+    idempotencyKey?: string
   ): Observable<FluxoCaixaPrevistoItem[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<FluxoCaixaPrevistoItem[]>(
-          this.config.apiUrl('/api/financeiro/fluxo-caixa/parcelas/gerar'),
-          payload,
-          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.gerarParcelasFluxoCaixa(payload, idempotencyKey));
   }
 
   baixarContaReceber(
     id: number,
     payload: BaixaTituloFinanceiroRequest,
-    idempotencyKey = this.newIdempotencyKey()
+    idempotencyKey?: string
   ): Observable<MovimentacaoFinanceiraResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<MovimentacaoFinanceiraResponse>(
-          this.config.apiUrl(`/api/financeiro/fluxo-caixa/contas-receber/${id}/baixar`),
-          payload,
-          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
-        )
-      ),
-      tap(() => {
-        this.invalidate('/api/financeiro');
-        this.invalidate('/api/despesas');
-      })
-    );
+    return this.lazy(loadFinance, (s) => s.baixarContaReceber(id, payload, idempotencyKey));
   }
 
   baixarContaPagar(
     id: number,
     payload: BaixaTituloFinanceiroRequest,
-    idempotencyKey = this.newIdempotencyKey()
+    idempotencyKey?: string
   ): Observable<MovimentacaoFinanceiraResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<MovimentacaoFinanceiraResponse>(
-          this.config.apiUrl(`/api/financeiro/fluxo-caixa/contas-pagar/${id}/baixar`),
-          payload,
-          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.baixarContaPagar(id, payload, idempotencyKey));
   }
 
   transferirEntreContas(
     payload: TransferenciaInternaRequest,
-    idempotencyKey = this.newIdempotencyKey()
+    idempotencyKey?: string
   ): Observable<MovimentacaoFinanceiraResponse[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<MovimentacaoFinanceiraResponse[]>(
-          this.config.apiUrl('/api/financeiro/fluxo-caixa/transferencias'),
-          payload,
-          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.transferirEntreContas(payload, idempotencyKey));
   }
 
   estornarMovimentacaoFinanceira(
     id: number,
     payload: EstornoMovimentacaoRequest,
-    idempotencyKey = this.newIdempotencyKey()
+    idempotencyKey?: string
   ): Observable<MovimentacaoFinanceiraResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<MovimentacaoFinanceiraResponse>(
-          this.config.apiUrl(`/api/financeiro/fluxo-caixa/movimentacoes/${id}/estornar`),
-          payload,
-          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.estornarMovimentacaoFinanceira(id, payload, idempotencyKey));
   }
 
   getConciliacaoFinanceira(contaFinanceiraId?: number | null): Observable<ConciliacaoResumoResponse> {
-    const params = this.buildParams({
-      contaFinanceiraId:
-        contaFinanceiraId !== undefined && contaFinanceiraId !== null ? String(contaFinanceiraId) : undefined
-    });
-    return this.getWithOptionalParams<ConciliacaoResumoResponse>('/api/financeiro/fluxo-caixa/conciliacao', params);
+    return this.lazy(loadFinance, (s) => s.getConciliacaoFinanceira(contaFinanceiraId));
   }
 
   importarExtratoConciliacao(
     payload: ImportacaoExtratoRequest,
-    idempotencyKey = this.newIdempotencyKey()
+    idempotencyKey?: string
   ): Observable<ConciliacaoResumoResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<ConciliacaoResumoResponse>(
-          this.config.apiUrl('/api/financeiro/fluxo-caixa/conciliacao/importar'),
-          payload,
-          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.importarExtratoConciliacao(payload, idempotencyKey));
   }
 
   conciliarManualmente(payload: ConciliacaoManualRequest): Observable<ConciliacaoItemResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<ConciliacaoItemResponse>(
-          this.config.apiUrl('/api/financeiro/fluxo-caixa/conciliacao/conciliar'),
-          payload
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.conciliarManualmente(payload));
   }
 
   getIndicadoresPainel(query: IndicadoresQueryParams = {}): Observable<PainelInteligenciaAdministrativaResponse> {
-    const params = this.buildParams({
-      competencia: query.competencia,
-      dataInicio: query.dataInicio,
-      dataFim: query.dataFim,
-      filialId: query.filialId !== undefined && query.filialId !== null ? String(query.filialId) : undefined,
-      consolidarFiliais: query.consolidarFiliais
-    });
-    return this.getWithOptionalParams<PainelInteligenciaAdministrativaResponse>('/api/financeiro/indicadores', params);
+    return this.lazy(loadFinance, (s) => s.getIndicadoresPainel(query));
   }
 
   getIndicadoresParametros(): Observable<ParametroInteligenciaAdministrativa> {
-    return this.getWithOptionalParams<ParametroInteligenciaAdministrativa>('/api/financeiro/indicadores/parametros');
+    return this.lazy(loadFinance, (s) => s.getIndicadoresParametros());
   }
 
   salvarIndicadoresParametros(
     payload: ParametroInteligenciaAdministrativa
   ): Observable<ParametroInteligenciaAdministrativa> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.put<ParametroInteligenciaAdministrativa>(
-          this.config.apiUrl('/api/financeiro/indicadores/parametros'),
-          payload
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.salvarIndicadoresParametros(payload));
   }
 
   getBalancoPatrimonialGerencial(competencia?: string): Observable<BalancoPatrimonialGerencialResponse> {
-    const params = this.buildParams({ competencia });
-    return this.getWithOptionalParams<BalancoPatrimonialGerencialResponse>(
-      '/api/financeiro/indicadores/balanco-patrimonial',
-      params
-    );
+    return this.lazy(loadFinance, (s) => s.getBalancoPatrimonialGerencial(competencia));
   }
 
   salvarBalancoPatrimonialGerencial(
     payload: BalancoPatrimonialGerencialRequest
   ): Observable<BalancoPatrimonialGerencialResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.put<BalancoPatrimonialGerencialResponse>(
-          this.config.apiUrl('/api/financeiro/indicadores/balanco-patrimonial'),
-          payload
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro'))
-    );
+    return this.lazy(loadFinance, (s) => s.salvarBalancoPatrimonialGerencial(payload));
   }
 
   simularPrecificacaoInteligente(
     payload: SimulacaoPrecificacaoRequest
   ): Observable<SimulacaoPrecificacaoResponse> {
-    return this.postWithOptionalParams<SimulacaoPrecificacaoResponse>(
-      '/api/financeiro/indicadores/precificacao/simular',
-      payload
-    );
+    return this.lazy(loadFinance, (s) => s.simularPrecificacaoInteligente(payload));
   }
 
   aplicarPrecoProdutoAutorizado(payload: AplicarPrecoProdutoRequest): Observable<Produto> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<Produto>(
-          this.config.apiUrl('/api/financeiro/indicadores/precificacao/aplicar-preco'),
-          payload
-        )
-      ),
-      tap(() => {
-        this.invalidate('/api/produtos');
-        this.invalidate('/api/financeiro');
-      })
-    );
+    return this.lazy(loadFinance, (s) => s.aplicarPrecoProdutoAutorizado(payload));
   }
 
   simularInvestimentoIndicadores(
     payload: SimulacaoInvestimentoRequest,
     competencia?: string
   ): Observable<InvestimentosRetornoPainel> {
-    const params = this.buildParams({ competencia });
-    return this.postWithOptionalParams<InvestimentosRetornoPainel>(
-      '/api/financeiro/indicadores/investimentos/simular',
-      payload,
-      params
-    );
+    return this.lazy(loadFinance, (s) => s.simularInvestimentoIndicadores(payload, competencia));
   }
 
-  // =========================================================================
-  // Sublote 5.1 - Orcamento Empresarial
-  // =========================================================================
-
   getOrcamentoOpcoes(anoReferencia?: number): Observable<OrcamentoOpcoesResponse> {
-    const params = this.buildParams({
-      anoReferencia: anoReferencia !== undefined ? String(anoReferencia) : undefined
-    });
-    return this.getWithOptionalParams<OrcamentoOpcoesResponse>('/api/financeiro/orcamentos/opcoes', params);
+    return this.lazy(loadFinance, (s) => s.getOrcamentoOpcoes(anoReferencia));
   }
 
   listarOrcamentos(query: {
@@ -1000,14 +683,7 @@ export class ApexApiService {
     filialFiltroId?: number | null;
     somenteAtivos?: boolean;
   } = {}): Observable<OrcamentoResumo[]> {
-    const params = this.buildParams({
-      anoReferencia: query.anoReferencia !== undefined && query.anoReferencia !== null ? String(query.anoReferencia) : undefined,
-      periodicidade: query.periodicidade ?? undefined,
-      status: query.status ?? undefined,
-      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
-      somenteAtivos: query.somenteAtivos
-    });
-    return this.getWithOptionalParams<OrcamentoResumo[]>('/api/financeiro/orcamentos', params);
+    return this.lazy(loadFinance, (s) => s.listarOrcamentos(query));
   }
 
   getOrcamentoDashboard(query: {
@@ -1018,36 +694,15 @@ export class ApexApiService {
     consolidarFiliais?: boolean;
     centroCustoFiltroId?: number | null;
   } = {}): Observable<OrcamentoDashboardResponse> {
-    const params = this.buildParams({
-      orcamentoId: query.orcamentoId !== undefined && query.orcamentoId !== null ? String(query.orcamentoId) : undefined,
-      anoReferencia: query.anoReferencia !== undefined && query.anoReferencia !== null ? String(query.anoReferencia) : undefined,
-      periodicidade: query.periodicidade ?? undefined,
-      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
-      consolidarFiliais: query.consolidarFiliais,
-      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
-    });
-    return this.getWithOptionalParams<OrcamentoDashboardResponse>('/api/financeiro/orcamentos/dashboard', params);
+    return this.lazy(loadFinance, (s) => s.getOrcamentoDashboard(query));
   }
 
   getOrcamentoDetalhe(id: number, versaoId?: number | null): Observable<OrcamentoDetalheResponse> {
-    const params = this.buildParams({
-      versaoId: versaoId !== undefined && versaoId !== null ? String(versaoId) : undefined
-    });
-    return this.getWithOptionalParams<OrcamentoDetalheResponse>(`/api/financeiro/orcamentos/${id}`, params);
+    return this.lazy(loadFinance, (s) => s.getOrcamentoDetalhe(id, versaoId));
   }
 
   criarOrcamento(payload: CriarOrcamentoRequest): Observable<OrcamentoDetalheResponse> {
-    const idempotencyKey = payload.idempotencyKey ?? this.newIdempotencyKey();
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<OrcamentoDetalheResponse>(
-          this.config.apiUrl('/api/financeiro/orcamentos'),
-          { ...payload, idempotencyKey },
-          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro/orcamentos'))
-    );
+    return this.lazy(loadFinance, (s) => s.criarOrcamento(payload));
   }
 
   atualizarItensOrcamento(
@@ -1055,15 +710,7 @@ export class ApexApiService {
     versaoId: number,
     payload: AtualizarItensOrcamentoRequest
   ): Observable<OrcamentoDetalheResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.put<OrcamentoDetalheResponse>(
-          this.config.apiUrl(`/api/financeiro/orcamentos/${orcamentoId}/versoes/${versaoId}/itens`),
-          payload
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro/orcamentos'))
-    );
+    return this.lazy(loadFinance, (s) => s.atualizarItensOrcamento(orcamentoId, versaoId, payload));
   }
 
   gerarBaseHistoricaOrcamento(
@@ -1071,15 +718,7 @@ export class ApexApiService {
     versaoId: number,
     payload: GerarBaseOrcamentoRequest
   ): Observable<OrcamentoDetalheResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<OrcamentoDetalheResponse>(
-          this.config.apiUrl(`/api/financeiro/orcamentos/${orcamentoId}/versoes/${versaoId}/gerar-base-historica`),
-          payload
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro/orcamentos'))
-    );
+    return this.lazy(loadFinance, (s) => s.gerarBaseHistoricaOrcamento(orcamentoId, versaoId, payload));
   }
 
   transicionarVersaoOrcamento(
@@ -1087,32 +726,14 @@ export class ApexApiService {
     versaoId: number,
     payload: TransicaoOrcamentoRequest
   ): Observable<OrcamentoDetalheResponse> {
-    const idempotencyKey = payload.idempotencyKey ?? this.newIdempotencyKey();
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<OrcamentoDetalheResponse>(
-          this.config.apiUrl(`/api/financeiro/orcamentos/${orcamentoId}/versoes/${versaoId}/transicao`),
-          { ...payload, idempotencyKey },
-          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro/orcamentos'))
-    );
+    return this.lazy(loadFinance, (s) => s.transicionarVersaoOrcamento(orcamentoId, versaoId, payload));
   }
 
   criarNovaVersaoOrcamento(
     orcamentoId: number,
     payload: CriarNovaVersaoOrcamentoRequest = {}
   ): Observable<OrcamentoDetalheResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<OrcamentoDetalheResponse>(
-          this.config.apiUrl(`/api/financeiro/orcamentos/${orcamentoId}/nova-versao`),
-          payload
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro/orcamentos'))
-    );
+    return this.lazy(loadFinance, (s) => s.criarNovaVersaoOrcamento(orcamentoId, payload));
   }
 
   getOrcamentoComparativo(
@@ -1124,16 +745,7 @@ export class ApexApiService {
       centroCustoFiltroId?: number | null;
     } = {}
   ): Observable<OrcamentoComparativoResponse> {
-    const params = this.buildParams({
-      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
-      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
-      consolidarFiliais: query.consolidarFiliais,
-      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
-    });
-    return this.getWithOptionalParams<OrcamentoComparativoResponse>(
-      `/api/financeiro/orcamentos/${orcamentoId}/comparativo`,
-      params
-    );
+    return this.lazy(loadFinance, (s) => s.getOrcamentoComparativo(orcamentoId, query));
   }
 
   exportarOrcamento(
@@ -1146,28 +758,11 @@ export class ApexApiService {
       centroCustoFiltroId?: number | null;
     } = {}
   ): Observable<string> {
-    const params = this.buildParams({
-      formato,
-      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
-      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
-      consolidarFiliais: query.consolidarFiliais,
-      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
-    });
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.get(this.config.apiUrl(`/api/financeiro/orcamentos/${orcamentoId}/exportar`), {
-          params,
-          responseType: 'text'
-        })
-      )
-    );
+    return this.lazy(loadFinance, (s) => s.exportarOrcamento(orcamentoId, formato, query));
   }
 
   getForecastOpcoes(anoExercicio?: number | null): Observable<ForecastOpcoesResponse> {
-    const params = this.buildParams({
-      anoExercicio: anoExercicio !== undefined && anoExercicio !== null ? String(anoExercicio) : undefined
-    });
-    return this.getWithOptionalParams<ForecastOpcoesResponse>('/api/financeiro/forecast/opcoes', params);
+    return this.lazy(loadFinance, (s) => s.getForecastOpcoes(anoExercicio));
   }
 
   listarForecasts(query: {
@@ -1177,14 +772,7 @@ export class ApexApiService {
     filialFiltroId?: number | null;
     somenteAtivos?: boolean;
   } = {}): Observable<ForecastResumo[]> {
-    const params = this.buildParams({
-      anoExercicio: query.anoExercicio !== undefined && query.anoExercicio !== null ? String(query.anoExercicio) : undefined,
-      tipoCenario: query.tipoCenario ?? undefined,
-      status: query.status ?? undefined,
-      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
-      somenteAtivos: query.somenteAtivos
-    });
-    return this.getWithOptionalParams<ForecastResumo[]>('/api/financeiro/forecast', params);
+    return this.lazy(loadFinance, (s) => s.listarForecasts(query));
   }
 
   getForecastDetalhe(
@@ -1196,38 +784,15 @@ export class ApexApiService {
       centroCustoFiltroId?: number | null;
     } = {}
   ): Observable<ForecastDetalheResponse> {
-    const params = this.buildParams({
-      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
-      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
-      consolidarFiliais: query.consolidarFiliais,
-      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
-    });
-    return this.getWithOptionalParams<ForecastDetalheResponse>(`/api/financeiro/forecast/${id}`, params);
+    return this.lazy(loadFinance, (s) => s.getForecastDetalhe(id, query));
   }
 
   simularForecastPrevia(payload: CalcularForecastPreviaRequest): Observable<ForecastProjecaoCalculada> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<ForecastProjecaoCalculada>(
-          this.config.apiUrl('/api/financeiro/forecast/simular-previa'),
-          payload
-        )
-      )
-    );
+    return this.lazy(loadFinance, (s) => s.simularForecastPrevia(payload));
   }
 
   criarForecast(payload: CriarForecastRequest): Observable<ForecastDetalheResponse> {
-    const idempotencyKey = payload.idempotencyKey ?? this.newIdempotencyKey();
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<ForecastDetalheResponse>(
-          this.config.apiUrl('/api/financeiro/forecast'),
-          { ...payload, idempotencyKey },
-          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro/forecast'))
-    );
+    return this.lazy(loadFinance, (s) => s.criarForecast(payload));
   }
 
   atualizarPremissasForecast(
@@ -1235,15 +800,7 @@ export class ApexApiService {
     versaoId: number,
     payload: AtualizarPremissasForecastRequest
   ): Observable<ForecastDetalheResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.put<ForecastDetalheResponse>(
-          this.config.apiUrl(`/api/financeiro/forecast/${forecastId}/versoes/${versaoId}/premissas`),
-          payload
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro/forecast'))
-    );
+    return this.lazy(loadFinance, (s) => s.atualizarPremissasForecast(forecastId, versaoId, payload));
   }
 
   recalcularForecast(
@@ -1251,15 +808,7 @@ export class ApexApiService {
     versaoId: number,
     payload: { version: number; justificativa?: string }
   ): Observable<ForecastDetalheResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<ForecastDetalheResponse>(
-          this.config.apiUrl(`/api/financeiro/forecast/${forecastId}/versoes/${versaoId}/recalcular`),
-          payload
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro/forecast'))
-    );
+    return this.lazy(loadFinance, (s) => s.recalcularForecast(forecastId, versaoId, payload));
   }
 
   publicarVersaoForecast(
@@ -1267,17 +816,7 @@ export class ApexApiService {
     versaoId: number,
     payload: PublicarForecastRequest
   ): Observable<ForecastDetalheResponse> {
-    const idempotencyKey = payload.idempotencyKey ?? this.newIdempotencyKey();
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<ForecastDetalheResponse>(
-          this.config.apiUrl(`/api/financeiro/forecast/${forecastId}/versoes/${versaoId}/publicar`),
-          { ...payload, idempotencyKey },
-          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro/forecast'))
-    );
+    return this.lazy(loadFinance, (s) => s.publicarVersaoForecast(forecastId, versaoId, payload));
   }
 
   arquivarVersaoForecast(
@@ -1285,32 +824,14 @@ export class ApexApiService {
     versaoId: number,
     payload: ArquivarForecastRequest
   ): Observable<ForecastDetalheResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<ForecastDetalheResponse>(
-          this.config.apiUrl(`/api/financeiro/forecast/${forecastId}/versoes/${versaoId}/arquivar`),
-          payload
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro/forecast'))
-    );
+    return this.lazy(loadFinance, (s) => s.arquivarVersaoForecast(forecastId, versaoId, payload));
   }
 
   criarNovaVersaoForecast(
     forecastId: number,
     payload: CriarNovaVersaoForecastRequest = {}
   ): Observable<ForecastDetalheResponse> {
-    const idempotencyKey = payload.idempotencyKey ?? this.newIdempotencyKey();
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.post<ForecastDetalheResponse>(
-          this.config.apiUrl(`/api/financeiro/forecast/${forecastId}/nova-versao`),
-          { ...payload, idempotencyKey },
-          { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }) }
-        )
-      ),
-      tap(() => this.invalidate('/api/financeiro/forecast'))
-    );
+    return this.lazy(loadFinance, (s) => s.criarNovaVersaoForecast(forecastId, payload));
   }
 
   getForecastComparativoCenarios(
@@ -1322,16 +843,7 @@ export class ApexApiService {
       centroCustoFiltroId?: number | null;
     } = {}
   ): Observable<ForecastComparativoCenariosResponse> {
-    const params = this.buildParams({
-      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
-      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
-      consolidarFiliais: query.consolidarFiliais,
-      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
-    });
-    return this.getWithOptionalParams<ForecastComparativoCenariosResponse>(
-      `/api/financeiro/forecast/${forecastId}/comparativo-cenarios`,
-      params
-    );
+    return this.lazy(loadFinance, (s) => s.getForecastComparativoCenarios(forecastId, query));
   }
 
   getForecastComparativoExercicio(
@@ -1344,31 +856,14 @@ export class ApexApiService {
       centroCustoFiltroId?: number | null;
     } = {}
   ): Observable<ForecastComparativoExercicioResponse> {
-    const params = this.buildParams({
-      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
-      orcamentoId: query.orcamentoId !== undefined && query.orcamentoId !== null ? String(query.orcamentoId) : undefined,
-      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
-      consolidarFiliais: query.consolidarFiliais,
-      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
-    });
-    return this.getWithOptionalParams<ForecastComparativoExercicioResponse>(
-      `/api/financeiro/forecast/${forecastId}/comparativo-exercicio`,
-      params
-    );
+    return this.lazy(loadFinance, (s) => s.getForecastComparativoExercicio(forecastId, query));
   }
 
   getForecastAcuracia(
     forecastId: number,
     query: { versaoId?: number | null; linhaDre?: number | null } = {}
   ): Observable<ForecastAcuraciaResponse> {
-    const params = this.buildParams({
-      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
-      linhaDre: query.linhaDre !== undefined && query.linhaDre !== null ? String(query.linhaDre) : undefined
-    });
-    return this.getWithOptionalParams<ForecastAcuraciaResponse>(
-      `/api/financeiro/forecast/${forecastId}/acuracia`,
-      params
-    );
+    return this.lazy(loadFinance, (s) => s.getForecastAcuracia(forecastId, query));
   }
 
   exportarForecast(
@@ -1381,275 +876,39 @@ export class ApexApiService {
       centroCustoFiltroId?: number | null;
     } = {}
   ): Observable<string> {
-    const params = this.buildParams({
-      formato,
-      versaoId: query.versaoId !== undefined && query.versaoId !== null ? String(query.versaoId) : undefined,
-      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
-      consolidarFiliais: query.consolidarFiliais,
-      centroCustoFiltroId: query.centroCustoFiltroId !== undefined && query.centroCustoFiltroId !== null ? String(query.centroCustoFiltroId) : undefined
-    });
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        this.http.get(this.config.apiUrl(`/api/financeiro/forecast/${forecastId}/exportar`), {
-          params,
-          responseType: 'text'
-        })
-      )
-    );
+    return this.lazy(loadFinance, (s) => s.exportarForecast(forecastId, formato, query));
   }
 
-  private buildFluxoCaixaParams(query: FluxoCaixaQueryParams): HttpParams | undefined {
-    return this.buildParams({
-      dataInicio: query.dataInicio,
-      dataFim: query.dataFim,
-      contaFinanceiraId:
-        query.contaFinanceiraId !== undefined && query.contaFinanceiraId !== null
-          ? String(query.contaFinanceiraId)
-          : undefined,
-      centroCustoId:
-        query.centroCustoId !== undefined && query.centroCustoId !== null ? String(query.centroCustoId) : undefined,
-      filialFiltroId:
-        query.filialFiltroId !== undefined && query.filialFiltroId !== null
-          ? String(query.filialFiltroId)
-          : undefined,
-      consolidarFiliais: query.consolidarFiliais
-    });
-  }
+  // --- Fiscal (NF-e / NFC-e) ---
 
-  private buildDreParams(
-    query: DreQueryParams & {
-      numeroLinha?: string | number | null;
-      codigoLinha?: string | null;
-      grupoDre?: string | null;
-      planoContaId?: string | number | null;
-    }
-  ): HttpParams | undefined {
-    return this.buildParams({
-      tipoPeriodo: query.tipoPeriodo,
-      competencia: query.competencia,
-      ano: query.ano !== undefined && query.ano !== null ? String(query.ano) : undefined,
-      trimestre: query.trimestre !== undefined && query.trimestre !== null ? String(query.trimestre) : undefined,
-      semestre: query.semestre !== undefined && query.semestre !== null ? String(query.semestre) : undefined,
-      dataInicio: query.dataInicio,
-      dataFim: query.dataFim,
-      compararPeriodoAnterior: query.compararPeriodoAnterior,
-      competenciaComparacao: query.competenciaComparacao,
-      comparacaoInicio: query.comparacaoInicio,
-      comparacaoFim: query.comparacaoFim,
-      centroCustoId: query.centroCustoId !== undefined && query.centroCustoId !== null ? String(query.centroCustoId) : undefined,
-      filialFiltroId: query.filialFiltroId !== undefined && query.filialFiltroId !== null ? String(query.filialFiltroId) : undefined,
-      consolidarFiliais: query.consolidarFiliais,
-      numeroLinha: query.numeroLinha !== undefined && query.numeroLinha !== null ? String(query.numeroLinha) : undefined,
-      codigoLinha: query.codigoLinha !== undefined && query.codigoLinha !== null ? String(query.codigoLinha) : undefined,
-      grupoDre: query.grupoDre !== undefined && query.grupoDre !== null ? String(query.grupoDre) : undefined,
-      planoContaId: query.planoContaId !== undefined && query.planoContaId !== null ? String(query.planoContaId) : undefined
-    });
-  }
-
-  checkoutVenda(payload: {
-    clienteId: number;
-    usuarioId: number;
-    desconto: number;
-    descontoTipo?: DescontoTipo;
-    descontoPercentual?: number;
-    motivoDesconto?: string;
-    itens: Array<{
-      produtoId: number;
-      quantidade: number;
-      descontoTipo?: DescontoTipo;
-      descontoValor?: number;
-      descontoPercentual?: number;
-    }>;
-    pagamentos?: CheckoutPayment[];
-    observacao?: string;
-    observacaoEntrega?: string;
-    observacaoFinanceira?: string;
-    caixaSessaoId?: number;
-    condicaoPagamentoId?: number;
-    idempotencyKey?: string;
-  }): Observable<Identifiable> {
-    const body = {
-      clienteId: payload.clienteId,
-      usuarioId: this.auth.user()?.usuarioId ?? payload.usuarioId,
-      desconto: payload.desconto,
-      descontoTipo: payload.descontoTipo,
-      descontoPercentual: payload.descontoPercentual,
-      motivoDesconto: payload.motivoDesconto,
-      observacao: payload.observacao,
-      observacaoEntrega: payload.observacaoEntrega,
-      observacaoFinanceira: payload.observacaoFinanceira,
-      caixaSessaoId: payload.caixaSessaoId,
-      condicaoPagamentoId: payload.condicaoPagamentoId,
-      itens: payload.itens.map((item) => ({
-        produtoId: item.produtoId,
-        quantidade: item.quantidade,
-        descontoTipo: item.descontoTipo,
-        descontoValor: item.descontoValor,
-        descontoPercentual: item.descontoPercentual
-      })),
-      pagamentos: (payload.pagamentos ?? []).map((payment) => ({
-        formaPagamentoId: payment.formaPagamentoId,
-        valorPago: payment.valorPago
-      }))
-    };
-    const idempotencyKey = payload.idempotencyKey ?? this.newIdempotencyKey();
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<Identifiable>(this.config.apiUrl('/api/vendas'), body, {
-        headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey })
-      })),
-      tap(() => {
-        this.invalidate('/api/vendas');
-        this.invalidate('/api/caixa');
-        this.invalidate('/api/despesas');
-      })
-    );
-  }
-
-  updateVendaObservacoes(
-    id: number,
-    payload: { observacao?: string; observacaoEntrega?: string; observacaoFinanceira?: string }
-  ): Observable<Venda> {
-    return this.patch<Venda>(`/api/vendas/${id}/observacoes`, payload);
-  }
-
-  private invalidateOperationalSaleData(): void {
-    this.invalidate('/api/vendas');
-    this.invalidate('/api/caixa');
-    this.invalidate('/api/dashboard');
-    this.invalidate('/api/financeiro');
-    this.invalidate('/api/produtos');
-  }
-
-  invoiceEntry(payload: Identifiable, idempotencyKey = this.newIdempotencyKey()): Observable<Identifiable> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<Identifiable>(this.config.apiUrl('/api/nfs/entrada'), payload, {
-        headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey })
-      })),
-      tap(() => this.invalidateOperationalSaleData())
-    );
+  invoiceEntry(payload: Identifiable, idempotencyKey?: string): Observable<Identifiable> {
+    return this.lazy(loadFiscal, (s) => s.invoiceEntry(payload, idempotencyKey));
   }
 
   preAnalisarNfeXmlFile(file: File): Observable<NfeXmlPreview> {
-    const formData = new FormData();
-    formData.append('file', file, file.name);
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<NfeXmlPreview>(this.config.apiUrl('/api/nfs/xml/pre-analisar'), formData))
-    );
+    return this.lazy(loadFiscal, (s) => s.preAnalisarNfeXmlFile(file));
   }
 
   preAnalisarNfeXmlTexto(xml: string): Observable<NfeXmlPreview> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<NfeXmlPreview>(this.config.apiUrl('/api/nfs/xml/pre-analisar'), { xml }))
-    );
+    return this.lazy(loadFiscal, (s) => s.preAnalisarNfeXmlTexto(xml));
   }
 
   efetivarNfeXml(
     payload: NfeXmlEfetivacaoRequest,
-    idempotencyKey = this.newIdempotencyKey()
+    idempotencyKey?: string
   ): Observable<NotaFiscalEntrada> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<NotaFiscalEntrada>(this.config.apiUrl('/api/nfs/xml/efetivar'), payload, {
-        headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey })
-      })),
-      tap(() => {
-        this.invalidateOperationalSaleData();
-        this.invalidate('/api/nfs');
-        this.invalidate('/api/fornecedores');
-      })
-    );
+    return this.lazy(loadFiscal, (s) => s.efetivarNfeXml(payload, idempotencyKey));
   }
 
   listarNfsEntrada(refresh = false): Observable<NotaFiscalEntrada[]> {
-    return this.list<NotaFiscalEntrada>('/api/nfs/entrada', { refresh });
+    return this.lazy(loadFiscal, (s) => s.listarNfsEntrada(refresh));
   }
 
   detalharNfEntrada(id: number): Observable<NotaFiscalEntrada> {
-    return this.getById<NotaFiscalEntrada>('/api/nfs/entrada', id);
+    return this.lazy(loadFiscal, (s) => s.detalharNfEntrada(id));
   }
 
   listarDeParaFornecedor(refresh = false): Observable<ProdutoFornecedor[]> {
-    return this.list<ProdutoFornecedor>('/api/nfs/de-para', { refresh });
-  }
-
-  private buildParams(entries: Record<string, string | boolean | undefined>): HttpParams | undefined {
-    let params = new HttpParams();
-    let hasEntries = false;
-    for (const [key, value] of Object.entries(entries)) {
-      if (value !== undefined && String(value).trim() !== '') {
-        params = params.set(key, typeof value === 'string' ? value.trim() : String(value));
-        hasEntries = true;
-      }
-    }
-    return hasEntries ? params : undefined;
-  }
-
-  private getWithOptionalParams<T>(path: string, params?: HttpParams): Observable<T> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        params
-          ? this.http.get<T>(this.config.apiUrl(path), { params })
-          : this.http.get<T>(this.config.apiUrl(path))
-      )
-    );
-  }
-
-  private postWithOptionalParams<T>(path: string, body: object, params?: HttpParams): Observable<T> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() =>
-        params
-          ? this.http.post<T>(this.config.apiUrl(path), body, { params })
-          : this.http.post<T>(this.config.apiUrl(path), body)
-      )
-    );
-  }
-
-  private invalidate(path: string): void {
-    for (const key of this.listCache.keys()) {
-      const endpoint = key.split('|')[0] ?? key;
-      if (this.endpointMatches(endpoint, path)) {
-        this.listCache.delete(key);
-      }
-    }
-  }
-
-  private endpointMatches(endpoint: string, invalidatedPath: string): boolean {
-    const normalize = (value: string) => {
-      const base = (value.split('?')[0] ?? value).trim();
-      return base.length > 1 && base.endsWith('/') ? base.slice(0, -1) : base;
-    };
-    const normalizedEndpoint = normalize(endpoint);
-    const normalizedPath = normalize(invalidatedPath);
-    return normalizedEndpoint === normalizedPath
-      || normalizedEndpoint.startsWith(`${normalizedPath}/`)
-      || normalizedPath.startsWith(`${normalizedEndpoint}/`);
-  }
-
-  private cacheKey(endpoint: string): string {
-    const user = this.auth.user();
-    const empresa = safeLocalStorage('apex.activeEmpresaId') ?? '1';
-    const filial = safeLocalStorage('apex.activeFilialId') ?? '1';
-    const roles = user?.roles?.join(',') ?? 'publico';
-    return `${endpoint}|${user?.login ?? 'anon'}|${roles}|empresa:${empresa}|filial:${filial}`;
-  }
-
-  private newIdempotencyKey(): string {
-    const browserCrypto = globalThis.crypto as Crypto & { randomUUID?: () => string };
-    if (typeof browserCrypto?.randomUUID === 'function') {
-      return browserCrypto.randomUUID();
-    }
-    const bytes = new Uint8Array(16);
-    if (typeof browserCrypto?.getRandomValues === 'function') {
-      browserCrypto.getRandomValues(bytes);
-      return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-    }
-    return `${Date.now()}-${performance.now()}`;
-  }
-}
-
-function safeLocalStorage(key: string): string | null {
-  try {
-    return globalThis.localStorage?.getItem(key) ?? null;
-  } catch {
-    return null;
+    return this.lazy(loadFiscal, (s) => s.listarDeParaFornecedor(refresh));
   }
 }

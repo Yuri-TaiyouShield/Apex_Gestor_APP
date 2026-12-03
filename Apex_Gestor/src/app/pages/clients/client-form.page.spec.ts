@@ -112,7 +112,7 @@ describe('ClientFormPage', () => {
     component.form.patchValue({
       tipoDocumento: 2,
       nomeRazao: 'Mercado Sol Ltda',
-      cpfCnpj: '12.345.678/0001-99',
+      cpfCnpj: '12.345.678/0001-95',
       telefone: '(61) 3333-4444'
     });
     component.enderecosArray.at(0).patchValue({ cep: '70070-100', cidade: 'Brasília', uf: 'DF' });
@@ -135,7 +135,7 @@ describe('ClientFormPage', () => {
     component.form.patchValue({
       tipoDocumento: 1,
       nomeRazao: 'Ana Souza',
-      cpfCnpj: '12345678901',
+      cpfCnpj: '12345678909',
       telefone: '61999998888'
     });
     component.enderecosArray.at(0).patchValue({ cep: '70070100' });
@@ -148,7 +148,7 @@ describe('ClientFormPage', () => {
     component.form.patchValue({
       tipoDocumento: 1,
       nomeRazao: 'Erro Teste',
-      cpfCnpj: '12345678901',
+      cpfCnpj: '12345678909',
       telefone: '61999998888'
     });
     component.enderecosArray.at(0).patchValue({ cep: '70070100' });
@@ -199,7 +199,7 @@ describe('ClientFormPage', () => {
     createView.component.form.patchValue({
       tipoDocumento: 1,
       nomeRazao: 'Teste Endereco Extra',
-      cpfCnpj: '12345678901',
+      cpfCnpj: '12345678909',
       telefone: '61999990000'
     });
     createView.component.enderecosArray.at(0).patchValue({ cep: '70070100' });

@@ -58,6 +58,63 @@ export function nonBlankValidator(): ValidatorFn {
   };
 }
 
+export function isValidCpf(value: string): boolean {
+  const digits = onlyDigits(value);
+  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) {
+    return false;
+  }
+  const calcDigit = (length: number): number => {
+    let sum = 0;
+    for (let i = 0; i < length; i++) {
+      sum += Number(digits[i]) * (length + 1 - i);
+    }
+    const remainder = sum % 11;
+    return remainder < 2 ? 0 : 11 - remainder;
+  };
+  return calcDigit(9) === Number(digits[9]) && calcDigit(10) === Number(digits[10]);
+}
+
+export function isValidCnpj(value: string): boolean {
+  const digits = onlyDigits(value);
+  if (digits.length !== 14 || /^(\d)\1{13}$/.test(digits)) {
+    return false;
+  }
+  const calcDigit = (weights: readonly number[]): number => {
+    let sum = 0;
+    for (let i = 0; i < weights.length; i++) {
+      sum += Number(digits[i]) * weights[i];
+    }
+    const remainder = sum % 11;
+    return remainder < 2 ? 0 : 11 - remainder;
+  };
+  const d1 = calcDigit([5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  const d2 = calcDigit([6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  return d1 === Number(digits[12]) && d2 === Number(digits[13]);
+}
+
+export function isValidCep(value: string): boolean {
+  const trimmed = value.trim();
+  return /^\d{5}-?\d{3}$/.test(trimmed) || onlyDigits(trimmed).length === 8;
+}
+
+export function isValidPhoneBr(value: string): boolean {
+  const digits = onlyDigits(value);
+  if (digits.length !== 10 && digits.length !== 11) {
+    return false;
+  }
+  if (/^(\d)\1+$/.test(digits)) {
+    return false;
+  }
+  const ddd = Number(digits.slice(0, 2));
+  if (ddd < 11 || ddd > 99) {
+    return false;
+  }
+  if (digits.length === 11 && digits[2] !== '9') {
+    return false;
+  }
+  return true;
+}
+
 export function cpfCnpjValidator(getDocType: () => number): ValidatorFn {
   return (control: AbstractControl): ValidationErrors | null => {
     const raw = String(control.value ?? '').trim();
@@ -67,9 +124,15 @@ export function cpfCnpjValidator(getDocType: () => number): ValidatorFn {
     const digits = onlyDigits(raw);
     const docType = getDocType();
     if (docType === 2) {
-      return digits.length === 14 ? null : { invalidDocument: 'Informe um CNPJ válido com 14 dígitos.' };
+      if (digits.length !== 14) {
+        return { invalidDocument: 'Informe um CNPJ válido com 14 dígitos.' };
+      }
+      return isValidCnpj(digits) ? null : { invalidDocument: 'CNPJ inválido. Verifique os dígitos informados.' };
     }
-    return digits.length === 11 ? null : { invalidDocument: 'Informe um CPF válido com 11 dígitos.' };
+    if (digits.length !== 11) {
+      return { invalidDocument: 'Informe um CPF válido com 11 dígitos.' };
+    }
+    return isValidCpf(digits) ? null : { invalidDocument: 'CPF inválido. Verifique os dígitos informados.' };
   };
 }
 
@@ -86,8 +149,24 @@ export function cepValidator(required: boolean): ValidatorFn {
     if (isMaskedPiiValue(raw)) {
       return null;
     }
-    const digits = onlyDigits(raw);
-    return digits.length === 8 ? null : { invalidCep: 'Informe um CEP com 8 dígitos.' };
+    return /^\d{5}-?\d{3}$/.test(raw) || /^\d{2}\.\d{3}-?\d{3}$/.test(raw)
+      ? null
+      : { invalidCep: 'Informe um CEP válido no formato 00000-000.' };
+  };
+}
+
+export function phoneBrValidator(required = false): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const raw = String(control.value ?? '').trim();
+    if (!raw) {
+      return required ? { required: true } : null;
+    }
+    if (isMaskedPiiValue(raw)) {
+      return null;
+    }
+    return isValidPhoneBr(raw)
+      ? null
+      : { invalidPhone: 'Informe um telefone ou celular válido com DDD.' };
   };
 }
 
@@ -214,7 +293,7 @@ export function readControlError(control: AbstractControl, submittedAttempt: boo
   if (!errors) {
     return null;
   }
-  for (const key of ['server', 'requiredForAddress', 'invalidDocument', 'invalidCep', 'invalidEmail', 'minNumber', 'weakPassword']) {
+  for (const key of ['server', 'requiredForAddress', 'invalidDocument', 'invalidCep', 'invalidPhone', 'invalidEmail', 'minNumber', 'weakPassword']) {
     if (typeof errors[key] === 'string') {
       return errors[key];
     }

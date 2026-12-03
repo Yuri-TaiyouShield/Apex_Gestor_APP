@@ -1,0 +1,176 @@
+<section class="cf-tab-panel">
+  <div class="card">
+    <div class="card__header">
+      <div>
+        <h3>Simulador de Liquidez e Disponibilidade (Sem Alterar o Caixa Realizado)</h3>
+        <p>
+          Simule o impacto de uma nova despesa, investimento, entrada adicional ou antecipação de
+          recebíveis de cartão sobre os cenários de 7 a 90 dias.
+        </p>
+      </div>
+      @if (simulacaoAtiva) {
+        <button type="button" class="btn btn--outline" (click)="limparSimulacao.emit()">
+          Sair do Modo Simulação
+        </button>
+      }
+    </div>
+
+    <form class="cf-stack-form" (ngSubmit)="executarSimulacao.emit()">
+      <div class="cf-form-row">
+        <label class="field">
+          <span>Saída / Despesa Simulada (R$)</span>
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            [(ngModel)]="simulacaoForm.saidaSimuladaAdicional"
+            name="simDespValor"
+          />
+        </label>
+
+        <label class="field">
+          <span>Investimento Planejado (R$)</span>
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            [(ngModel)]="simulacaoForm.investimentoPlanejado"
+            name="simInvValor"
+          />
+        </label>
+
+        <label class="field">
+          <span>Entrada Simulada Adicional (R$)</span>
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            [(ngModel)]="simulacaoForm.entradaSimuladaAdicional"
+            name="simEntValor"
+          />
+        </label>
+
+        <label class="field">
+          <span>Data Base da Simulação</span>
+          <input type="date" [(ngModel)]="simulacaoForm.dataSimulacao" name="simData" />
+        </label>
+      </div>
+
+      <div class="cf-form-row">
+        <label class="field">
+          <span>Taxa de Antecipação Simulada (%)</span>
+          <input
+            type="number"
+            step="0.1"
+            min="0"
+            max="30"
+            [(ngModel)]="simulacaoForm.taxaAntecipacaoSimuladaPercentual"
+            name="simTaxaAnt"
+          />
+        </label>
+
+        <label class="field field--checkbox">
+          <input
+            type="checkbox"
+            [(ngModel)]="simulacaoForm.simularAntecipacaoCartao"
+            name="simAnteciparCartao"
+          />
+          <span>Simular antecipação de todos os recebíveis de cartão abertos</span>
+        </label>
+
+        <button type="submit" class="btn btn--primary">Simular Impacto no Caixa</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card__header">
+      <div>
+        <h3>Projeção de Liquidez por Horizonte (7, 15, 30, 60 e 90 dias) e Cenário</h3>
+        <p>
+          Comparação entre os cenários <strong>Otimista</strong>, <strong>Realista</strong> e
+          <strong>Pessimista</strong>.
+        </p>
+      </div>
+
+      <div class="cf-inline-filters">
+        <select [ngModel]="filtroCenarioProjecao" (ngModelChange)="filtroCenarioChange.emit($event)">
+          <option value="TODOS">Todos os Cenários</option>
+          <option value="REALISTA">Cenário Realista</option>
+          <option value="OTIMISTA">Cenário Otimista</option>
+          <option value="PESSIMISTA">Cenário Pessimista</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="cf-table">
+        <thead>
+          <tr>
+            <th>Cenário</th>
+            <th class="text-right">Partida</th>
+            <th class="text-right">7 dias</th>
+            <th class="text-right">15 dias</th>
+            <th class="text-right">30 dias</th>
+            <th class="text-right">60 dias</th>
+            <th class="text-right">90 dias</th>
+            <th class="text-right">Menor Saldo (Vale)</th>
+            <th class="text-right">Capital de Giro Adicional</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of cenariosFiltrados; track c.codigoCenario) {
+            <tr [class.row-risco]="c.riscoInsuficienciaCaixa">
+              <td>
+                <span
+                  class="badge"
+                  [class.badge--success]="c.codigoCenario === 'OTIMISTA'"
+                  [class.badge--accent]="c.codigoCenario === 'REALISTA'"
+                  [class.badge--warning]="c.codigoCenario === 'PESSIMISTA'"
+                >
+                  {{ c.nomeCenario }}
+                </span>
+                <small class="d-block text-muted">{{ c.premissaExplicacao }}</small>
+              </td>
+              <td class="text-right">{{ formatCurrency(c.saldoAtualPartida) }}</td>
+              <td class="text-right" [class.text-danger]="c.saldoProjetado7Dias < 0">
+                {{ formatCurrency(c.saldoProjetado7Dias) }}
+              </td>
+              <td class="text-right" [class.text-danger]="c.saldoProjetado15Dias < 0">
+                {{ formatCurrency(c.saldoProjetado15Dias) }}
+              </td>
+              <td class="text-right">
+                <strong [class.text-danger]="c.saldoProjetado30Dias < 0">
+                  {{ formatCurrency(c.saldoProjetado30Dias) }}
+                </strong>
+              </td>
+              <td class="text-right" [class.text-danger]="c.saldoProjetado60Dias < 0">
+                {{ formatCurrency(c.saldoProjetado60Dias) }}
+              </td>
+              <td class="text-right" [class.text-danger]="c.saldoProjetado90Dias < 0">
+                {{ formatCurrency(c.saldoProjetado90Dias) }}
+              </td>
+              <td class="text-right">
+                <span [class.text-danger]="c.menorSaldoProjetado < 0">
+                  {{ formatCurrency(c.menorSaldoProjetado) }}
+                </span>
+                @if (c.dataMenorSaldo) {
+                  <small class="d-block text-muted">em {{ c.dataMenorSaldo }}</small>
+                }
+              </td>
+              <td class="text-right">
+                @if (c.necessidadeCapitalGiroAdicional > 0) {
+                  <strong class="text-danger">
+                    {{ formatCurrency(c.necessidadeCapitalGiroAdicional) }}
+                  </strong>
+                } @else {
+                  <span class="text-success">R$ 0,00 (Suficiente)</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>

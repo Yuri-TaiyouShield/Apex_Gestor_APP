@@ -16,6 +16,7 @@ import {
   resolveAuthUserScope,
   saveCrudListState
 } from '../../core/crud-list-state';
+import { formatQuantity } from '../../core/formatters';
 import { Produto } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { DialogService } from '../../core/ui/dialog.service';
@@ -227,9 +228,9 @@ import {
                   }
                   @case ('quantidadeEstoque') {
                     <span class="apex-mono">
-                      {{ row.quantidadeEstoque }} {{ row.unidadeMedida || 'UN' }}
+                      {{ formatStock(row.quantidadeEstoque, row.unidadeMedida || 'UN') }}
                       @if (row.estoqueMinimo !== undefined && row.estoqueMinimo !== null) {
-                        <small class="apex-field-hint"> / mín. {{ row.estoqueMinimo }}</small>
+                        <small class="apex-field-hint"> / mín. {{ formatStock(row.estoqueMinimo) }}</small>
                       }
                     </span>
                   }
@@ -617,6 +618,10 @@ export class ProductsListPage {
 
   formatMoney(value?: number): string {
     return currency(value);
+  }
+
+  formatStock(value?: number, unit?: string): string {
+    return formatQuantity(value ?? 0, { unit, minDecimals: 0, maxDecimals: 4 });
   }
 
   private hydrateInitialState(): void {

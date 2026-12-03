@@ -2,9 +2,10 @@ import { HttpErrorResponse, HttpEvent, HttpRequest } from '@angular/common/http'
 import { Router } from '@angular/router';
 import { EnvironmentInjector, runInInjectionContext } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
 
-import { authInterceptor } from './auth.interceptor';
+import { ApiConfigService } from './api-config.service';
+import { AuthRefreshCoordinator, authInterceptor } from './auth.interceptor';
 import { AuthService } from './auth.service';
 import { LicenseContextService } from './license-context.service';
 import { SessionService } from './session.service';
@@ -178,5 +179,82 @@ describe('authInterceptor', () => {
     } finally {
       delete (window as unknown as { apexDesktop?: unknown }).apexDesktop;
     }
+  });
+
+  it('nunca anexa Authorization, headers de licença ou withCredentials em URLs externas contendo /api/', async () => {
+    configureTestBed({ accessToken: 'token-secret' });
+    configureBackend('ok');
+
+    await firstValueFrom(runInterceptor(new HttpRequest('GET', 'https://evil.example.com/api/v1/steal')));
+
+    expect(captured?.headers.get('Authorization')).toBeNull();
+    expect(captured?.headers.get('X-License-Tenant')).toBeNull();
+    expect(captured?.withCredentials).toBeFalse();
+  });
+
+  it('anexa X-XSRF-TOKEN em requisições mutantes quando cookie XSRF-TOKEN está presente', async () => {
+    document.cookie = 'XSRF-TOKEN=xsrf-abc-123; path=/';
+    try {
+      configureTestBed({ accessToken: 'token-secret' });
+      configureBackend('ok');
+
+      await firstValueFrom(runInterceptor(new HttpRequest('POST', 'http://127.0.0.1:8080/api/produtos', {})));
+
+      expect(captured?.headers.get('X-XSRF-TOKEN')).toBe('xsrf-abc-123');
+      expect(captured?.withCredentials).toBeTrue();
+    } finally {
+      document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    }
+  });
+
+  it('coordena refresh single-flight no 401 e reenvia requisições em fila antes de deslogar', async () => {
+    const refreshSubject = new Subject<{ accessToken: string }>();
+    const refreshSpy = jasmine.createSpy('refresh').and.returnValue(refreshSubject.asObservable());
+    const logout = jasmine.createSpy('logout');
+    const setAccessIssue = jasmine.createSpy('setAccessIssue');
+    const navigate = jasmine.createSpy('navigate').and.resolveTo(true);
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthService, useValue: { accessToken: () => 'expired-token', logout, refresh: refreshSpy } },
+        { provide: ApiConfigService, useValue: { isApiRequest: (url: string) => url.includes('127.0.0.1:8080') } },
+        { provide: LicenseContextService, useValue: { licenseHeaders: () => Promise.resolve({}) } },
+        { provide: SessionService, useValue: { setAccessIssue } },
+        { provide: Router, useValue: { navigate, url: '/products' } },
+        AuthRefreshCoordinator
+      ]
+    });
+
+    const attempts = new Map<string, number>();
+    const next = (req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> => {
+      const count = (attempts.get(req.url) ?? 0) + 1;
+      attempts.set(req.url, count);
+      if (count === 1) {
+        return throwError(() => new HttpErrorResponse({ status: 401 }));
+      }
+      return of({ body: { url: req.url, auth: req.headers.get('Authorization') } } as HttpEvent<unknown>);
+    };
+
+    const req1 = firstValueFrom(
+      runInInjectionContext(TestBed.inject(EnvironmentInjector), () =>
+        authInterceptor(new HttpRequest('GET', 'http://127.0.0.1:8080/api/produtos'), next)
+      )
+    );
+    const req2 = firstValueFrom(
+      runInInjectionContext(TestBed.inject(EnvironmentInjector), () =>
+        authInterceptor(new HttpRequest('GET', 'http://127.0.0.1:8080/api/clientes'), next)
+      )
+    );
+
+    await Promise.resolve();
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
+
+    refreshSubject.next({ accessToken: 'fresh-token-999' });
+    refreshSubject.complete();
+
+    const [res1, res2] = await Promise.all([req1, req2]);
+    expect((res1 as unknown as { body: { auth: string } }).body.auth).toBe('Bearer fresh-token-999');
+    expect((res2 as unknown as { body: { auth: string } }).body.auth).toBe('Bearer fresh-token-999');
+    expect(logout).not.toHaveBeenCalled();
   });
 });
