@@ -1,8 +1,10 @@
+# ATENCAO PRODUCAO: o plano `free` no Render hiberna apos inatividade, nao possui SLA e tem RAM insuficiente para ERP.
+# Para ambientes de producao, utilize no minimo plano pago `starter` ou `standard` (1GB+ RAM) com MySQL gerenciado e TLS.
 services:
   - type: web
     runtime: docker
     name: apex-gestor-api
-    plan: free
+    plan: starter
     region: ohio
     branch: main
     dockerfilePath: ./Apex-Gestordemo/Dockerfile
@@ -18,10 +20,14 @@ services:
         value: validate
       - key: APEX_SECURITY_REQUIRE_AUTH
         value: true
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=40.0 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/heapdump.hprof
       - key: APEX_JWT_SECRET
         sync: false
+      - key: APEX_PRIVACY_HASH_PEPPER
+        sync: false
       - key: APEX_CORS_ALLOWED_ORIGINS
-        value: https://yuri-taiyoushield.github.io
+        sync: false
       - key: DB_URL
         sync: false
       - key: DB_USERNAME

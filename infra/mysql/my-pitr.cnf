@@ -1,0 +1,13 @@
+[mysqld]
+# Configuracao MySQL 8.4 para Point-in-Time Recovery (PITR) e consistencia ACID
+server-id = 1
+log-bin = mysql-bin
+binlog_format = ROW
+binlog_row_image = FULL
+binlog_expire_logs_seconds = 604800
+gtid_mode = ON
+enforce_gtid_consistency = ON
+sync_binlog = 1
+innodb_flush_log_at_trx_commit = 1
+character-set-server = utf8mb4
+collation-server = utf8mb4_unicode_ci

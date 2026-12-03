@@ -45,7 +45,7 @@ jobs:
           node scripts/audit-no-secrets.cjs
           node scripts/audit-spring-data-jpa.cjs
           node --test scripts/infra/apex-infra.test.mjs
-          bash -n apex.sh
+          bash -n apex.sh scripts/*.sh
 
       - name: Test backend (fast profile) and verify zero skips
         run: |
@@ -60,6 +60,21 @@ jobs:
             console.log(JSON.stringify(res));
             if (!res.ok) process.exit(1);
           " "$START_MS"
+
+      - name: Generate JaCoCo coverage report (when plugin configured)
+        working-directory: Apex-Gestordemo
+        run: |
+          if grep -q 'jacoco-maven-plugin' pom.xml; then
+            ./mvnw -B jacoco:report
+          fi
+
+      - name: Upload JaCoCo report
+        if: always() && hashFiles('Apex-Gestordemo/target/site/jacoco/jacoco.xml') != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: backend-ci-jacoco
+          path: Apex-Gestordemo/target/site/jacoco/**
+          if-no-files-found: ignore
 
       - name: Package backend
         working-directory: Apex-Gestordemo
@@ -90,14 +105,17 @@ jobs:
           java-version: "25"
           cache: maven
 
-      - name: Run MySQL 8.4 integration suite and verify zero skips
+      - name: Run full MySQL 8.4 integration suite and verify zero skips
         run: |
           docker info >/dev/null
           START_MS="$(node -e 'console.log(Date.now())')"
-          node scripts/run-maven.cjs -B -Pmysql-integration -Dtest=MySqlOperationalFlowTests test
+          node scripts/run-maven.cjs -B -Pmysql-integration verify
           node --input-type=module -e "
             import { verifySurefireReports } from './scripts/infra/surefire-verifier.mjs';
-            const res = verifySurefireReports('Apex-Gestordemo/target/surefire-reports', {
+            const res = verifySurefireReports([
+              'Apex-Gestordemo/target/surefire-reports',
+              'Apex-Gestordemo/target/failsafe-reports'
+            ], {
               failOnSkipped: true,
               minMtimeMs: Number(process.argv[1]) - 1000,
               requiredSuites: ['MySqlOperationalFlowTests']

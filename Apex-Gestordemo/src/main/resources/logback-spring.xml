@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration scan="false">
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <springProperty scope="context" name="APP_NAME" source="spring.application.name" defaultValue="apex-gestor-api"/>
+
+    <!-- Padrao de mascaramento sem chaves '{}' na regex para evitar conflito com o OptionTokenizer do Logback -->
+    <property name="LOG_MSG_MASKED"
+              value="%replace(%replace(%replace(%replace(%replace(%msg){'(?i)(Bearer\s+)[A-Za-z0-9._~+/-]+=*','$1[REDACTED]'}){'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+','[REDACTED_JWT]'}){'(?i)((?:password|passwd|senha|secret|token|refreshToken|accessToken|authorization|api[_-]?key|private[_-]?key|certificado|csc|pepper)\s*[:=]\s*[&quot;\x27]?)[^\s&quot;\x27,;]+','$1[REDACTED]'}){'\b\d\d\d\.\d\d\d\.\d\d\d-\d\d\b','[REDACTED_CPF]'}){'\b\d\d\.\d\d\d\.\d\d\d/\d\d\d\d-\d\d\b','[REDACTED_CNPJ]'}"/>
+
+    <springProfile name="!prod">
+        <appender name="CONSOLE_DEV" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <charset>UTF-8</charset>
+                <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %highlight(%-5level) [%thread] [%X{traceId:-no-trace}] %cyan(%logger{36}) - ${LOG_MSG_MASKED}%n%wEx</pattern>
+            </encoder>
+        </appender>
+
+        <root level="INFO">
+            <appender-ref ref="CONSOLE_DEV"/>
+        </root>
+    </springProfile>
+
+    <springProfile name="prod">
+        <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+                <timeZone>UTC</timeZone>
+                <includeMdcKeyName>traceId</includeMdcKeyName>
+                <includeMdcKeyName>spanId</includeMdcKeyName>
+                <includeMdcKeyName>empresaId</includeMdcKeyName>
+                <includeMdcKeyName>filialId</includeMdcKeyName>
+                <includeMdcKeyName>userId</includeMdcKeyName>
+                <customFields>{"service":"apex-gestor-api","env":"prod"}</customFields>
+                <jsonGeneratorDecorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
+                    <valueMask>
+                        <value>(?i)Bearer\s+[A-Za-z0-9\-._~+/]+=*</value>
+                        <mask>Bearer [REDACTED]</mask>
+                    </valueMask>
+                    <valueMask>
+                        <value>eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}</value>
+                        <mask>[REDACTED_JWT]</mask>
+                    </valueMask>
+                    <valueMask>
+                        <value>(?i)(?:password|passwd|senha|secret|token|refreshToken|accessToken|authorization|api[-_]?key|private[-_]?key|certificado(?:A1)?|csc|pepper)\s*[:=]\s*["']?[^\s"',;\}]+</value>
+                        <mask>[REDACTED_SECRET]</mask>
+                    </valueMask>
+                    <valueMask>
+                        <value>\b\d{3}\.\d{3}\.\d{3}-\d{2}\b</value>
+                        <mask>[REDACTED_CPF]</mask>
+                    </valueMask>
+                    <valueMask>
+                        <value>\b\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}\b</value>
+                        <mask>[REDACTED_CNPJ]</mask>
+                    </valueMask>
+                    <path>password</path>
+                    <path>senha</path>
+                    <path>token</path>
+                    <path>accessToken</path>
+                    <path>refreshToken</path>
+                    <path>authorization</path>
+                    <path>cpf</path>
+                    <path>cnpj</path>
+                    <pathMask>[REDACTED]</pathMask>
+                </jsonGeneratorDecorator>
+            </encoder>
+        </appender>
+
+        <root level="INFO">
+            <appender-ref ref="CONSOLE_JSON"/>
+        </root>
+    </springProfile>
+</configuration>
