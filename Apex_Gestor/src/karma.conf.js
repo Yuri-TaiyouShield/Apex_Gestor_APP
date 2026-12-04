@@ -31,7 +31,15 @@ module.exports = function (config) {
         { type: 'text-summary' },
         { type: 'lcovonly' },
         { type: 'json-summary' }
-      ]
+      ],
+      check: {
+        global: {
+          statements: 82,
+          branches: 69,
+          functions: 78,
+          lines: 84
+        }
+      }
     },
     reporters: ['progress', 'kjhtml'],
     browsers: ['Chrome'],

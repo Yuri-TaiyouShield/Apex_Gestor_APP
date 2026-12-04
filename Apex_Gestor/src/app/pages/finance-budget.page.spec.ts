@@ -456,4 +456,142 @@ describe('FinanceBudgetPage', () => {
     component.criarNovaVersao();
     expect(api.criarNovaVersaoOrcamento).toHaveBeenCalled();
   });
+
+  it('cobre edicao de itens, base historica, transicoes, exportacao, hierarquia comparativa e helpers', () => {
+    const createObjectUrlSpy = spyOn(URL, 'createObjectURL').and.returnValue('blob:mock');
+    const revokeObjectUrlSpy = spyOn(URL, 'revokeObjectURL');
+    spyOn(HTMLAnchorElement.prototype, 'click').and.stub();
+
+    component.novoForm.periodicidade = 'TRIMESTRAL';
+    component.novoForm.periodoReferencia = 10;
+    component.onPeriodicidadeNovoChange();
+    expect(component.novoForm.periodoReferencia).toBe(4);
+
+    component.novoForm.periodicidade = 'MENSAL';
+    component.novoForm.periodoReferencia = 99;
+    component.onPeriodicidadeNovoChange();
+    expect(component.novoForm.periodoReferencia).toBe(1);
+
+    component.onOrcamentoChange();
+    component.abrirOrcamento(100, 'comparativo');
+    expect(component.aba()).toBe('comparativo');
+
+    component.selecionarVersao(101);
+    expect(api.getOrcamentoDetalhe).toHaveBeenCalledWith(100, 101);
+
+    // Competencia travada & adicionar/atualizar/remover item
+    expect(component.isCompetenciaTravada('')).toBeFalse();
+    expect(component.isCompetenciaTravada('2020-01')).toBeTrue();
+    expect(component.isCompetenciaTravada('2026-10')).toBeTrue();
+    expect(component.isCompetenciaTravada('2099-12')).toBeFalse();
+
+    const prevItemCount = component.itensEditaveis().length;
+    component.novoItem = { planoContaId: 1, centroCustoId: null, filialAlocacaoId: null, competenciaAnoMes: '2020-01', valorOrcado: 100, observacao: '' };
+    component.adicionarItemRascunho();
+    expect(component.erro()).toContain('encerrada');
+
+    component.erro.set(null);
+    component.novoItem = { planoContaId: 0, centroCustoId: null, filialAlocacaoId: null, competenciaAnoMes: '', valorOrcado: 100, observacao: '' };
+    component.adicionarItemRascunho();
+    expect(component.erro()).toContain('Selecione a conta');
+
+    component.erro.set(null);
+    component.novoItem = { planoContaId: 1, centroCustoId: null, filialAlocacaoId: null, competenciaAnoMes: '2099-12', valorOrcado: 500, observacao: 'Nova premissa' };
+    component.adicionarItemRascunho();
+    expect(component.itensEditaveis().length).toBe(prevItemCount + 1);
+    component.novoItem.valorOrcado = 750;
+    component.adicionarItemRascunho();
+    expect(component.itensEditaveis().length).toBe(prevItemCount + 1);
+    component.removerItemRascunho(component.itensEditaveis().length - 1);
+    expect(component.itensEditaveis().length).toBe(prevItemCount);
+
+    api.atualizarItensOrcamento.and.returnValue(of(sampleDetalhe));
+    component.salvarItens();
+    expect(component.mensagemSucesso()).toContain('Itens orçamentários salvos');
+
+    api.gerarBaseHistoricaOrcamento.and.returnValue(of(sampleDetalhe));
+    component.gerarBaseHistorica();
+    expect(component.mensagemSucesso()).toContain('Base histórica carregada');
+
+    component.parecerWorkflow = 'Submeter para revisao';
+    component.transicionar('SUBMETIDO');
+    expect(api.transicionarVersaoOrcamento).toHaveBeenCalled();
+
+    component.exportar('CSV');
+    component.exportar('JSON');
+    expect(createObjectUrlSpy).toHaveBeenCalled();
+    expect(revokeObjectUrlSpy).toHaveBeenCalled();
+
+    api.exportarOrcamento.and.returnValue(throwError(() => ({ error: { message: 'Sem permissao CSV' } })));
+    component.exportar('CSV');
+    expect(component.erro()).toBe('Sem permissao CSV');
+
+    // Helpers & comparativo tree flattening
+    component.comparativo.set({
+      ...sampleComparativo,
+      linhasHierarquicas: [
+        {
+          planoContaId: 1,
+          codigo: '1',
+          nome: 'Receitas',
+          tipoConta: 'RECEITA',
+          sintetica: true,
+          valorOrcado: 1000,
+          valorRealizado: 900,
+          valorComprometidoEmAberto: 0,
+          valorComprometidoTotal: 900,
+          valorProjetado: 950,
+          desvioAbsoluto: -100,
+          desvioPercentual: -10,
+          saldoOrcamentario: -100,
+          percentualExecucao: 90,
+          percentualComprometimento: 90,
+          classificacaoDesvio: 'NEUTRO',
+          statusSemaforo: 'NEUTRO',
+          filhas: [
+            {
+              planoContaId: 2,
+              codigo: '1.01',
+              nome: 'Vendas',
+              tipoConta: 'RECEITA',
+              sintetica: false,
+              valorOrcado: 1000,
+              valorRealizado: 900,
+              valorComprometidoEmAberto: 0,
+              valorComprometidoTotal: 900,
+              valorProjetado: 950,
+              desvioAbsoluto: -100,
+              desvioPercentual: -10,
+              saldoOrcamentario: -100,
+              percentualExecucao: 90,
+              percentualComprometimento: 90,
+              classificacaoDesvio: 'FAVORAVEL',
+              statusSemaforo: 'VERDE',
+              filhas: []
+            }
+          ]
+        }
+      ]
+    });
+    expect(component.linhasComparativasPlanas().length).toBe(2);
+    expect(component.nomeConta(10)).toContain('Vendas PDV');
+    expect(component.nomeConta(999)).toBe('Conta #999');
+    expect(component.nomeCentroCusto(null)).toBe('Geral');
+    expect(component.nomeCentroCusto(99)).toBe('CC #99');
+    expect(component.nomeFilial(null)).toBe('Padrão');
+    expect(component.nomeFilial(99)).toBe('Filial #99');
+    expect(component.badgeStatusTone('SUBMETIDO')).toBe('info');
+    expect(component.badgeStatusTone('REJEITADO')).toBe('danger');
+    expect(component.badgeStatusTone('ARQUIVADO')).toBe('neutral');
+    expect(component.badgeStatusTone('RASCUNHO')).toBe('warning');
+    expect(component.badgeDesvioTone('FAVORAVEL')).toBe('success');
+    expect(component.badgeDesvioTone('DESFAVORAVEL')).toBe('danger');
+    expect(component.badgeDesvioTone('NEUTRO')).toBe('neutral');
+    expect(component.toneParaClassificacao('FAVORAVEL')).toBe('positive');
+    expect(component.toneParaClassificacao('DESFAVORAVEL')).toBe('danger');
+    expect(component.toneParaClassificacao('NEUTRO')).toBe('neutral');
+    expect(component.formatSignedCurrency(10)).toContain('+');
+    expect(component.formatSignedCurrency(-10)).toContain('-');
+    expect(component.formatPercent(null)).toBe('0,00%');
+  });
 });

@@ -210,4 +210,95 @@ describe('ProductsListPage', () => {
     const errView = createListPage(['ROLE_DONO']);
     expect(errView.component.loadErrorMessage()).toBe('Erro ao listar produtos');
   });
+
+  it('cobre ordenacao por todas as colunas, filtros active/inactive/low, paginacao, queryParams, storage e erro ao desativar', async () => {
+    const queryParams$ = new BehaviorSubject<Record<string, string>>({});
+    activeRoles = ['ROLE_DONO'];
+    sessionStorage.clear();
+    sessionStorage.setItem('apex.list.state.products.3', JSON.stringify({
+      q: 'Cimento',
+      status: 'active',
+      extra: {},
+      sortKey: 'valorVenda',
+      sortDir: 'desc',
+      page: 1,
+      pageSize: 8
+    }));
+
+    TestBed.configureTestingModule({
+      imports: [ProductsListPage],
+      providers: [
+        provideRouter([]),
+        { provide: ApexApiService, useValue: apiSpy },
+        { provide: DialogService, useValue: dialogSpy },
+        { provide: ToastService, useValue: toastSpy },
+        { provide: AuthService, useValue: { user: signal({ usuarioId: 3, login: 'dono' }) } },
+        {
+          provide: SessionService,
+          useValue: {
+            hasAnyRole: (required?: readonly ApexRole[]) => !required || required.some((r) => activeRoles.includes(r))
+          }
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            queryParams: queryParams$.asObservable(),
+            snapshot: { queryParams: {}, paramMap: convertToParamMap({}) }
+          }
+        }
+      ]
+    });
+
+    const fixture = TestBed.createComponent(ProductsListPage);
+    fixture.detectChanges();
+    spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    const cmp = fixture.componentInstance;
+
+    expect(cmp.search()).toBe('Cimento');
+    expect(cmp.statusFilter()).toBe('active');
+    expect(cmp.sortKey()).toBe('valorVenda');
+
+    cmp.resetFilters();
+    cmp.setStatusFilter('active');
+    expect(cmp.filteredRows().length).toBe(2);
+    cmp.setStatusFilter('inactive');
+    expect(cmp.filteredRows().map((p) => p.idProduto)).toEqual([3]);
+    cmp.setStatusFilter('all');
+    cmp.setStockStateFilter({ target: { value: 'low' } } as unknown as Event);
+    expect(cmp.filteredRows().map((p) => p.idProduto)).toEqual([2]);
+    cmp.resetFilters();
+
+    for (const key of ['quantidadeEstoque', 'valorVenda', 'status', 'categoria', 'codigoBarras', 'descricao']) {
+      cmp.onSortChange({ key, direction: 'asc' });
+      expect(cmp.filteredRows().length).toBe(3);
+      cmp.onSortChange({ key, direction: 'desc' });
+      expect(cmp.filteredRows().length).toBe(3);
+    }
+
+    cmp.setPageSize(2);
+    cmp.setPage(2);
+    expect(cmp.safePage()).toBe(2);
+    expect(cmp.pagedRows().length).toBe(1);
+
+    await new Promise((r) => setTimeout(r, 10));
+    queryParams$.next({ q: 'Tinta', stockState: 'empty' });
+    expect(cmp.search()).toBe('Tinta');
+    expect(cmp.stockStateFilter()).toBe('empty');
+
+    cmp.ionViewWillEnter();
+    cmp.ionViewWillEnter();
+    expect(apiSpy.list).toHaveBeenCalledTimes(2);
+
+    dialogSpy.confirm.and.resolveTo(false);
+    await cmp.confirmDeactivate(sampleProducts[0]);
+    expect(apiSpy.patch).not.toHaveBeenCalled();
+
+    dialogSpy.confirm.and.resolveTo(true);
+    apiSpy.patch.and.returnValue(throwError(() => ({ status: 400, error: { detail: 'Bloqueado' } })));
+    await cmp.confirmDeactivate(sampleProducts[0]);
+    expect(toastSpy.danger).toHaveBeenCalledWith('Bloqueado');
+
+    await cmp.confirmDeactivate(sampleProducts[2]); // inactive -> no-op
+    cmp.goToDetail({ descricao: 'Sem ID' } as Produto);
+  });
 });

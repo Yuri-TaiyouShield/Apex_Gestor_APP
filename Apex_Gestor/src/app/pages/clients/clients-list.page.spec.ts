@@ -251,4 +251,61 @@ describe('ClientsListPage', () => {
     component.ionViewWillEnter();
     expect(apiSpy.list).toHaveBeenCalledTimes(2);
   });
+
+  it('cobre ordenacao por status/cpfCnpj/nomeRazao, paginacao, storage, formatCityUf e erros de desativacao/permissao', async () => {
+    const { component } = createListPage(['ROLE_DONO'], {
+      q: 'Aurora',
+      status: 'active',
+      uf: 'DF',
+      sort: 'cpfCnpj',
+      dir: 'desc',
+      page: '1',
+      pageSize: '8'
+    });
+    expect(component.search()).toBe('Aurora');
+    expect(component.ufFilter()).toBe('DF');
+    component.resetFilters();
+
+    for (const key of ['status', 'cpfCnpj', 'nomeRazao']) {
+      component.onSortChange({ key, direction: 'asc' });
+      expect(component.filteredRows().length).toBe(3);
+      component.onSortChange({ key, direction: 'desc' });
+      expect(component.filteredRows().length).toBe(3);
+    }
+
+    component.setPageSize(2);
+    component.setPage(2);
+    expect(component.safePage()).toBe(2);
+    expect(component.pagedRows().length).toBe(1);
+
+    // Search by digits >= 3
+    component.setSearch('99999');
+    expect(component.filteredRows().map((c) => c.idCliente)).toEqual([2]);
+    component.setSearch('zzzzzz-inexistente');
+    expect(component.filteredRows().length).toBe(0);
+    component.resetFilters();
+
+    expect(component.formatCityUf({ nomeRazao: 'Sem Endereco' })).toBe('-');
+    expect(component.formatCityUf({ nomeRazao: 'So Cidade', enderecos: [{ cep: '70000-000', cidade: 'Goiânia' }] })).toBe('Goiânia');
+    expect(component.formatCityUf({ nomeRazao: 'So UF', enderecos: [{ cep: '70000-000', estado: 'GO' }] })).toBe('GO');
+    expect(component.formatCityUf({ nomeRazao: 'Vazio', enderecos: [{ cep: '70000-000' }] })).toBe('-');
+
+    component.goToDetail({ nomeRazao: 'Sem ID' });
+    component.goToEdit({ nomeRazao: 'Sem ID' });
+    component.goToEdit(sampleClients[2]); // anonimizado -> bloqueado
+
+    apiSpy.patch.and.returnValue(throwError(() => ({ status: 400, error: { detail: 'Erro ao desativar' } })));
+    await component.confirmToggleStatus(sampleClients[0]);
+    expect(toastSpy.danger).toHaveBeenCalledWith('Erro ao desativar');
+
+    TestBed.resetTestingModule();
+    const vendedor = createListPage(['ROLE_VENDEDOR']);
+    await vendedor.component.confirmToggleStatus(sampleClients[1]);
+    expect(toastSpy.warning).toHaveBeenCalled();
+
+    TestBed.resetTestingModule();
+    const supervisor = createListPage(['ROLE_SUPERVISOR']);
+    await supervisor.component.confirmToggleStatus(sampleClients[0]);
+    expect(toastSpy.warning).toHaveBeenCalledTimes(2);
+  });
 });

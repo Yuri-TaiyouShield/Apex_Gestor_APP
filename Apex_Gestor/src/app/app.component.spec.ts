@@ -28,7 +28,7 @@ import {
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { MenuController } from '@ionic/angular/standalone';
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { AppComponent } from './app.component';
 import { ApexApiService } from './core/apex-api.service';
@@ -366,5 +366,59 @@ describe('AppComponent shell', () => {
     fixture.componentInstance.clearTooltip();
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('.sidebar-tooltip')).toBeNull();
+  });
+
+  it('cobre formatCnpj, toggleNavGroup recolhido, onNavItemClick, editable target e troca de filial', async () => {
+    const cmp = fixture.componentInstance;
+    expect(cmp.formatCnpj('11222333000181')).toBe('11.222.333/0001-81');
+    expect(cmp.formatCnpj('123')).toBe('123');
+    expect(cmp.formatCnpj(null)).toBe('');
+
+    cmp.sidebar.viewportTier.set('desktop');
+    cmp.sidebar.setDesktopCollapsed(true);
+    cmp.toggleNavGroup('gestao');
+    expect(cmp.isGroupExpanded('gestao')).toBeTrue();
+
+    await cmp.onNavItemClick();
+    expect(menu.close).not.toHaveBeenCalled();
+
+    cmp.sidebar.viewportTier.set('mobile');
+    await cmp.onNavItemClick();
+    expect(menu.close).toHaveBeenCalledWith('main-menu');
+
+    // Ctrl+B inside editable target does not toggle sidebar
+    cmp.sidebar.viewportTier.set('desktop');
+    cmp.sidebar.setDesktopCollapsed(false);
+    const inputEl = document.createElement('input');
+    const editableEvt = new KeyboardEvent('keydown', { key: 'b', ctrlKey: true });
+    Object.defineProperty(editableEvt, 'target', { value: inputEl });
+    cmp.handleGlobalKeydown(editableEvt);
+    expect(cmp.sidebar.isCollapsed()).toBeFalse();
+
+    // showItemTooltip when not collapsed / null target
+    cmp.showItemTooltip({ currentTarget: null } as unknown as Event, 'X', 'Y');
+    cmp.sidebar.setDesktopCollapsed(true);
+    cmp.showItemTooltip({ currentTarget: null } as unknown as Event, 'X', 'Y');
+    expect(cmp.activeTooltip()).toBeNull();
+
+    // onBranchSelected guards & trocarFilial call
+    Object.assign(session, { activeEmpresaId: () => 1, activeFilialId: () => 1 });
+    const fakeSelect = { value: '0' } as unknown as HTMLSelectElement;
+    await cmp.onBranchSelected({ target: fakeSelect } as unknown as Event);
+
+    // authenticated branch switch via spy on injected auth
+    const authSvc = TestBed.inject(AuthService) as unknown as {
+      user?: () => { usuarioId: number; login: string };
+      trocarFilial?: jasmine.Spy;
+    };
+    authSvc.user = () => ({ usuarioId: 1, login: 'qa' });
+    authSvc.trocarFilial = jasmine.createSpy('trocarFilial').and.returnValue(of({ filialNome: 'Filial Sul' }));
+    routerMock.url = '/products';
+    await cmp.onBranchSelected({ target: { value: '2' } as unknown as HTMLSelectElement } as unknown as Event);
+    expect(authSvc.trocarFilial).toHaveBeenCalledWith(2);
+
+    authSvc.trocarFilial.and.returnValue(throwError(() => ({ error: { detail: 'Filial invalida' } })));
+    await cmp.onBranchSelected({ target: { value: '3' } as unknown as HTMLSelectElement } as unknown as Event);
+    expect(cmp.switchingFilial()).toBeFalse();
   });
 });

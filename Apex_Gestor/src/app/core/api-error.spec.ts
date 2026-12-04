@@ -31,16 +31,52 @@ describe('api-error', () => {
     ]);
   });
 
-  it('interpreta erro de rede (status 0) com fallback amigavel', () => {
-    const parsed = parseApiError({ status: 0, error: null }, 'Servidor indisponivel.');
+  it('interpreta erro de rede (status 0) com fallback amigavel e header lowercase x-trace-id', () => {
+    const parsed = parseApiError({
+      status: 0,
+      headers: { get: (name: string) => (name === 'x-trace-id' ? 'trace-low' : null) },
+      error: null
+    }, 'Servidor indisponivel.');
     expect(parsed.isNetworkError).toBeTrue();
     expect(parsed.status).toBe(0);
+    expect(parsed.traceId).toBe('trace-low');
     expect(parsed.title).toBe('Sem conexão com o servidor');
     expect(parsed.message).toBe('Servidor indisponivel.');
     expect(parsed.fieldErrors).toEqual({});
   });
 
-  it('suporta payload de filtro de seguranca ou licenca', () => {
+  it('suporta body JSON serializado em string, fieldErrors explicitos e acumulacao por campo', () => {
+    const jsonStringErr = parseApiError({
+      status: 422,
+      error: JSON.stringify({
+        fieldErrors: { 'itens[0].quantidade': 'Quantidade invalida', ' ': 'ignorada' },
+        violations: [
+          'sem-dois-pontos',
+          ': sem-campo',
+          'itens[0].quantidade: Deve ser positiva',
+          'valor:  '
+        ]
+      })
+    });
+    expect(jsonStringErr.title).toBe('Regra de negócio não atendida');
+    expect(jsonStringErr.fieldErrors['itens.0.quantidade']).toBe('Quantidade invalida; Deve ser positiva');
+    expect(jsonStringErr.message).toBe('Quantidade invalida; Deve ser positiva');
+
+    const malformedJson = parseApiError({
+      status: 400,
+      error: '{malformed json}'
+    });
+    expect(malformedJson.message).toBe('{malformed json}');
+
+    const unknownStatus = parseApiError({
+      status: 418,
+      error: 'Erro de texto simples'
+    });
+    expect(unknownStatus.title).toBe('Operação não concluída');
+    expect(unknownStatus.message).toBe('Erro de texto simples');
+  });
+
+  it('suporta payload de filtro de seguranca ou licenca e valores nao-objeto', () => {
     const forbidden = parseApiError({
       status: 403,
       error: { message: 'Permissao CUSTOMER_UPDATE exigida.' }
@@ -55,10 +91,25 @@ describe('api-error', () => {
     });
     expect(unlicensed.status).toBe(402);
     expect(unlicensed.message).toBe('Modulo nao contratado no plano atual.');
+
+    const nonObject = parseApiError('falha desconhecida');
+    expect(nonObject.status).toBe(0);
+    expect(nonObject.isNetworkError).toBeTrue();
+
+    const longText = parseApiError({ status: 400, error: 'x'.repeat(350) }, 'Fallback padrao');
+    expect(longText.message).toBe('Fallback padrao');
   });
 
-  it('normaliza caminhos aninhados de campos', () => {
+  it('normaliza caminhos aninhados de campos e deduplica flattenApiErrorMessages', () => {
     expect(normalizeViolationField(' enderecos[12].logradouro ')).toBe('enderecos.12.logradouro');
+    expect(flattenApiErrorMessages({
+      status: 400,
+      title: 'T',
+      message: 'Erro X',
+      violations: ['Erro X', '  ', 'Campo Y: obrigatorio'],
+      fieldErrors: {},
+      isNetworkError: false
+    })).toEqual(['Erro X', 'Campo Y: obrigatorio']);
   });
 
   it('sanitiza HTML bruto e stacktraces em respostas 5xx sem expor detalhes internos', () => {
