@@ -796,7 +796,7 @@ public class DreGerencialService {
                         if (custoUnit == null || custoUnit.compareTo(BigDecimal.ZERO) <= 0) {
                             itensSemCusto++;
                         } else {
-                            cmvVenda = cmvVenda.add(custoUnit.multiply(BigDecimal.valueOf(item.getQuantidade())));
+                            cmvVenda = cmvVenda.add(custoUnit.multiply(nvl(item.getQuantidade())));
                         }
                     }
                 }
@@ -880,7 +880,7 @@ public class DreGerencialService {
                     for (VendaDevolucaoItem item : dev.getItens()) {
                         BigDecimal custoUnit = consolidacaoService.resolverCustoDevolucao(item, vendaOrigem);
                         if (custoUnit != null && custoUnit.compareTo(BigDecimal.ZERO) > 0 && item.getQuantidade() != null) {
-                            cmvDevolvido = cmvDevolvido.add(custoUnit.multiply(BigDecimal.valueOf(item.getQuantidade())));
+                            cmvDevolvido = cmvDevolvido.add(custoUnit.multiply(item.getQuantidade()));
                         }
                     }
                 }

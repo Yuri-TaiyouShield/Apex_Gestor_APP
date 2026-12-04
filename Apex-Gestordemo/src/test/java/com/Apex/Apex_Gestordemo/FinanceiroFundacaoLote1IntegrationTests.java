@@ -550,7 +550,7 @@ class FinanceiroFundacaoLote1IntegrationTests {
         VendaDevolucaoItem devItem = new VendaDevolucaoItem();
         devItem.setDevolucao(dev);
         devItem.setProdutoOriginalId(prod.getIdProduto());
-        devItem.setQuantidade(1);
+        devItem.setQuantidade(BigDecimal.ONE);
         devItem.setValorUnitario(bd("100.00"));
         devItem.setCustoUnitario(bd("40.00"));
         dev.getItens().add(devItem);
@@ -1265,7 +1265,7 @@ class FinanceiroFundacaoLote1IntegrationTests {
 
         ProdutoRequestDTO crossTenantProd = new ProdutoRequestDTO(
                 "Produto IDOR Categoria", bd("10.00"), barcodeCrossTenant, "INT-IDOR", null,
-                "Marca", "Grupo", null, "UN", "Unidade", null, 5, 1, bd("25.00"),
+                "Marca", "Grupo", null, "UN", "Unidade", null, BigDecimal.valueOf(5), BigDecimal.ONE, bd("25.00"),
                 null, null, null, null, null, null, null, null, null, null, 1,
                 new ProdutoRequestDTO.RefDTO(fornB.getIdFornecedor(), null, null),
                 new ProdutoRequestDTO.RefDTO(null, catPrivadaA.getIdCategoria(), null),
@@ -1765,8 +1765,8 @@ class FinanceiroFundacaoLote1IntegrationTests {
         p.setDescricao(desc);
         p.setCusto(custo);
         p.setValorVenda(valorVenda);
-        p.setQuantidadeEstoque(100);
-        p.setEstoqueMinimo(5);
+        p.setQuantidadeEstoque(BigDecimal.valueOf(100));
+        p.setEstoqueMinimo(BigDecimal.valueOf(5));
         p.setCodigoBarras("789" + String.format("%010d", id));
         p.setCodigoInterno("INT-" + id);
         p.setStatus(1);
@@ -1842,7 +1842,7 @@ class FinanceiroFundacaoLote1IntegrationTests {
         pv.setId(new ProdutoVendaId(prod.getIdProduto(), v.getIdVenda()));
         pv.setVenda(v);
         pv.setProduto(prod);
-        pv.setQuantidade(qtd);
+        pv.setQuantidade(BigDecimal.valueOf(qtd));
         pv.setPrecoUnitario(precoUnit);
         pv.setCustoUnitario(custoUnit);
         pv.setPrecoTotal(total);

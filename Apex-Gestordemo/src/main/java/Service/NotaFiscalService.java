@@ -62,7 +62,12 @@ public class NotaFiscalService {
         }
         BigDecimal totalNF = BigDecimal.ZERO;
         for (ItemNotaFiscal item : nf.getItens()) {
-            BigDecimal totalEntrada = item.getValorCustoUnitario().multiply(BigDecimal.valueOf(item.getQuantidade()));
+            BigDecimal qtdItem = item.getQuantidade() == null ? BigDecimal.ZERO : item.getQuantidade();
+            if (qtdItem.signum() <= 0) {
+                throw new IllegalArgumentException("Quantidade do item da nota fiscal deve ser maior que zero.");
+            }
+            item.setQuantidade(qtdItem.setScale(4, RoundingMode.HALF_UP));
+            BigDecimal totalEntrada = item.getValorCustoUnitario().multiply(item.getQuantidade());
             totalNF = totalNF.add(totalEntrada);
         }
         nf.setValorTotal(totalNF.setScale(2, RoundingMode.HALF_UP));
@@ -75,27 +80,33 @@ public class NotaFiscalService {
         NotaFiscalEntrada salva = nfRepository.save(nf);
         Long usuarioId = privacyGuardService != null ? privacyGuardService.currentUserId(request) : null;
 
-        for (ItemNotaFiscal item : salva.getItens()) {
+        List<ItemNotaFiscal> itensOrdenados = salva.getItens().stream()
+                .sorted(java.util.Comparator.comparing(i -> i.getProduto().getIdProduto()))
+                .toList();
+        for (ItemNotaFiscal item : itensOrdenados) {
             Produto produto = produtoRepository.findByIdProdutoAndEmpresaIdAndFilialId(
                     item.getProduto().getIdProduto(), empresaId, filialId)
                     .orElseThrow(() -> new IllegalArgumentException("Produto nao encontrado no tenant."));
-            int qtdAtual = produto.getQuantidadeEstoque();
-            int qtdNova = item.getQuantidade();
+            BigDecimal qtdAtual = produto.getQuantidadeEstoque() == null
+                    ? BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP)
+                    : produto.getQuantidadeEstoque().setScale(4, RoundingMode.HALF_UP);
+            BigDecimal qtdNova = item.getQuantidade().setScale(4, RoundingMode.HALF_UP);
+            BigDecimal saldoPosterior = qtdAtual.add(qtdNova).setScale(4, RoundingMode.HALF_UP);
             BigDecimal custoAnterior = produto.getCusto() == null ? BigDecimal.ZERO : produto.getCusto();
-            BigDecimal totalEntrada = item.getValorCustoUnitario().multiply(BigDecimal.valueOf(qtdNova));
+            BigDecimal totalEntrada = item.getValorCustoUnitario().multiply(qtdNova);
             BigDecimal custoPosterior;
-            if (qtdAtual <= 0) {
-                custoPosterior = item.getValorCustoUnitario().setScale(2, RoundingMode.HALF_UP);
+            if (qtdAtual.signum() <= 0) {
+                custoPosterior = item.getValorCustoUnitario().setScale(4, RoundingMode.HALF_UP);
             } else {
-                BigDecimal totalEstoque = custoAnterior.multiply(BigDecimal.valueOf(qtdAtual));
+                BigDecimal totalEstoque = custoAnterior.multiply(qtdAtual);
                 custoPosterior = totalEstoque.add(totalEntrada)
-                        .divide(BigDecimal.valueOf(qtdAtual + qtdNova), 2, RoundingMode.HALF_UP);
+                        .divide(saldoPosterior, 4, RoundingMode.HALF_UP);
             }
             produto.setCusto(custoPosterior);
-            produto.setQuantidadeEstoque(qtdAtual + qtdNova);
+            produto.setQuantidadeEstoque(saldoPosterior);
             produtoRepository.save(produto);
             estoqueMovimentacaoService.registrar(produto, TipoMovimentacaoEstoque.ENTRADA, qtdNova,
-                    qtdAtual, qtdAtual + qtdNova, "NotaFiscalEntrada", salva.getIdNfEntrada(),
+                    qtdAtual, saldoPosterior, "NotaFiscalEntrada", salva.getIdNfEntrada(),
                     "Entrada por nota fiscal", usuarioId,
                     item.getValorCustoUnitario(), custoAnterior, custoPosterior,
                     totalEntrada.setScale(2, RoundingMode.HALF_UP));

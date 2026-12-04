@@ -45,7 +45,13 @@ class MySqlSchemaValidationProbeTests {
                 SELECT COUNT(*)
                 FROM flyway_schema_history
                 WHERE success = 1
-                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22')
+                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25')
+                """, Integer.class);
+        Integer v23V25Tables = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM information_schema.tables
+                WHERE table_schema = DATABASE()
+                  AND table_name IN ('unidade_medida', 'produto_unidade_conversao', 'usuario_aud', 'caixa_sessao_aud')
                 """, Integer.class);
         Integer auditRevision = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
@@ -76,7 +82,8 @@ class MySqlSchemaValidationProbeTests {
                   AND table_name IN ('caixa_operacao_filial', 'caixa_terminal', 'usuario_filial', 'produto_fornecedor')
                 """, Integer.class);
 
-        assertThat(migrations).isEqualTo(21);
+        assertThat(migrations).isEqualTo(24);
+        assertThat(v23V25Tables).isEqualTo(4);
         assertThat(auditRevision).isEqualTo(1);
         assertThat(forecastTables).isEqualTo(5);
         assertThat(politicaSodCol).isEqualTo(1);

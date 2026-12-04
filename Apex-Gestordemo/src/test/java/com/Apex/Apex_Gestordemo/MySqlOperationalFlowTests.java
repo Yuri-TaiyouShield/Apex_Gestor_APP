@@ -115,7 +115,7 @@ class MySqlOperationalFlowTests {
         Long conditionId = id("SELECT id_condicao_pagamento FROM condicoes_pagamento WHERE nome='A vista' AND empresa_id=1 LIMIT 1");
         Long cashId = id("SELECT id_forma_pagamento FROM formas_pagamento WHERE nome='Dinheiro' AND empresa_id=1 LIMIT 1");
         Long pixId = id("SELECT id_forma_pagamento FROM formas_pagamento WHERE nome='PIX' AND empresa_id=1 LIMIT 1");
-        Integer stockBefore = jdbc.queryForObject("SELECT quantidade_estoque FROM produtos WHERE id_produto=?", Integer.class, productId);
+        BigDecimal stockBefore = jdbc.queryForObject("SELECT quantidade_estoque FROM produtos WHERE id_produto=?", BigDecimal.class, productId);
 
         String saleBody = json.writeValueAsString(Map.of(
                 "clienteId", clientId, "desconto", 0, "condicaoPagamentoId", conditionId,
@@ -129,8 +129,8 @@ class MySqlOperationalFlowTests {
         JsonNode sale = json.readTree(saleResponse);
         long saleId = sale.get("idVenda").asLong();
         BigDecimal total = sale.get("valorTotal").decimalValue();
-        assertThat(jdbc.queryForObject("SELECT quantidade_estoque FROM produtos WHERE id_produto=?", Integer.class, productId))
-                .isEqualTo(stockBefore);
+        assertThat(jdbc.queryForObject("SELECT quantidade_estoque FROM produtos WHERE id_produto=?", BigDecimal.class, productId))
+                .isEqualByComparingTo(stockBefore);
 
         mvc.perform(post("/api/caixa/abrir").header("Authorization", bearer(cashier))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"valor\":100.00,\"observacao\":\"Tentativa Caixa\"}"))
@@ -153,8 +153,8 @@ class MySqlOperationalFlowTests {
                 .andExpect(jsonPath("$.status").value("FINALIZADA"))
                 .andExpect(jsonPath("$.pagamentos.length()").value(2));
 
-        assertThat(jdbc.queryForObject("SELECT quantidade_estoque FROM produtos WHERE id_produto=?", Integer.class, productId))
-                .isEqualTo(stockBefore - 2);
+        assertThat(jdbc.queryForObject("SELECT quantidade_estoque FROM produtos WHERE id_produto=?", BigDecimal.class, productId))
+                .isEqualByComparingTo(stockBefore.subtract(BigDecimal.valueOf(2)));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM conta_receber WHERE venda_id=? AND status='PAGO'", Integer.class, saleId))
                 .isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT COALESCE(SUM(saldo), 0) FROM conta_receber WHERE venda_id=?", BigDecimal.class, saleId))

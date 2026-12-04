@@ -1,5 +1,10 @@
 package Model;
 
+import java.util.Objects;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+import org.hibernate.proxy.HibernateProxy;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -15,7 +20,6 @@ import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import lombok.Data;
 import org.hibernate.envers.Audited;
 
 /**
@@ -44,9 +48,12 @@ import org.hibernate.envers.Audited;
                         name = "idx_fc_dre_tenant_comp",
                         columnList = "empresa_id, filial_id, competencia_ano_mes")
         })
-@Data
+@Getter
+@Setter
+@ToString(onlyExplicitlyIncluded = true)
 public class ForecastLinhaDreMensal {
 
+    @ToString.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_forecast_linha_dre_mensal")
@@ -160,5 +167,33 @@ public class ForecastLinhaDreMensal {
     private void syncChaves() {
         filialAlocacaoChave = filialAlocacaoId == null ? 0L : filialAlocacaoId;
         centroCustoChave = centroCustoId == null ? 0L : centroCustoId;
+    }
+
+    @Override
+    public final boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (o == null) {
+            return false;
+        }
+        Class<?> oEffectiveClass = o instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : o.getClass();
+        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : this.getClass();
+        if (thisEffectiveClass != oEffectiveClass) {
+            return false;
+        }
+        ForecastLinhaDreMensal that = (ForecastLinhaDreMensal) o;
+        return getIdForecastLinhaDreMensal() != null && Objects.equals(getIdForecastLinhaDreMensal(), that.getIdForecastLinhaDreMensal());
+    }
+
+    @Override
+    public final int hashCode() {
+        return this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
+                : getClass().hashCode();
     }
 }

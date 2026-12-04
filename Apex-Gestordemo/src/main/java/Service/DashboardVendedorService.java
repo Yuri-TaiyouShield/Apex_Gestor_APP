@@ -73,7 +73,11 @@ public class DashboardVendedorService {
     }
 
     private long itens(List<Venda> vendas) {
-        return vendas.stream().flatMap(v -> v.getItens().stream()).mapToLong(ProdutoVenda::getQuantidade).sum();
+        return vendas.stream()
+                .flatMap(v -> v.getItens().stream())
+                .map(i -> i.getQuantidade() != null ? i.getQuantidade() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .longValue();
     }
 
     private VendaStatus status(Venda venda) {

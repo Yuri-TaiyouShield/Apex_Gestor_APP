@@ -599,9 +599,9 @@ class IndicadoresAdministrativosLote4IntegrationTests {
         movDentro.setFilialId(filC);
         movDentro.setProduto(prodA);
         movDentro.setTipo(TipoMovimentacaoEstoque.SAIDA);
-        movDentro.setQuantidade(20);
-        movDentro.setSaldoAnterior(130);
-        movDentro.setSaldoPosterior(110);
+        movDentro.setQuantidade(BigDecimal.valueOf(20));
+        movDentro.setSaldoAnterior(BigDecimal.valueOf(130));
+        movDentro.setSaldoPosterior(BigDecimal.valueOf(110));
         movDentro.setCustoUnitario(new BigDecimal("100.00"));
         movDentro.setValorTotalCusto(new BigDecimal("2000.00"));
         movDentro.setCriadoEm(LocalDateTime.of(2026, 11, 15, 12, 0));
@@ -612,9 +612,9 @@ class IndicadoresAdministrativosLote4IntegrationTests {
         movAposFim.setFilialId(filC);
         movAposFim.setProduto(prodA);
         movAposFim.setTipo(TipoMovimentacaoEstoque.SAIDA);
-        movAposFim.setQuantidade(10);
-        movAposFim.setSaldoAnterior(110);
-        movAposFim.setSaldoPosterior(100);
+        movAposFim.setQuantidade(BigDecimal.valueOf(10));
+        movAposFim.setSaldoAnterior(BigDecimal.valueOf(110));
+        movAposFim.setSaldoPosterior(BigDecimal.valueOf(100));
         movAposFim.setCustoUnitario(new BigDecimal("100.00"));
         movAposFim.setValorTotalCusto(new BigDecimal("1000.00"));
         movAposFim.setCriadoEm(LocalDateTime.of(2026, 12, 5, 12, 0));
@@ -640,7 +640,7 @@ class IndicadoresAdministrativosLote4IntegrationTests {
         VendaDevolucaoItem itemTroca = new VendaDevolucaoItem();
         itemTroca.setDevolucao(troca);
         itemTroca.setProdutoOriginalId(prodA.getIdProduto());
-        itemTroca.setQuantidade(2);
+        itemTroca.setQuantidade(BigDecimal.valueOf(2));
         itemTroca.setValorUnitario(new BigDecimal("180.00"));
         troca.setItens(new ArrayList<>(List.of(itemTroca)));
         vendaDevolucaoRepository.save(troca);
@@ -1007,8 +1007,8 @@ class IndicadoresAdministrativosLote4IntegrationTests {
         p.setDescricao(desc);
         p.setCusto(custo);
         p.setValorVenda(venda);
-        p.setQuantidadeEstoque(estoque);
-        p.setEstoqueMinimo(2);
+        p.setQuantidadeEstoque(BigDecimal.valueOf(estoque));
+        p.setEstoqueMinimo(BigDecimal.valueOf(2));
         p.setStatus(1);
         p.setVersion(0L);
         return produtoRepository.save(p);
@@ -1074,7 +1074,7 @@ class IndicadoresAdministrativosLote4IntegrationTests {
             pv.setId(new ProdutoVendaId(s.produto().getIdProduto(), salva.getIdVenda()));
             pv.setProduto(s.produto());
             pv.setVenda(salva);
-            pv.setQuantidade(s.quantidade());
+            pv.setQuantidade(BigDecimal.valueOf(s.quantidade()));
             pv.setPrecoUnitario(s.precoUnitario());
             pv.setCustoUnitario(s.custoUnitario());
             pv.setPrecoTotal(s.precoUnitario().multiply(BigDecimal.valueOf(s.quantidade())));

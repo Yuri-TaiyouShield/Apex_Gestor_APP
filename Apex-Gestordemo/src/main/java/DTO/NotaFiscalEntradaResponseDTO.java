@@ -46,19 +46,19 @@ public record NotaFiscalEntradaResponseDTO(
             Long idItemNf,
             Long produtoId,
             String produtoDescricao,
-            Integer quantidade,
+            BigDecimal quantidade,
             BigDecimal valorCustoUnitario,
             String codigoFornecedor,
             String unidadeComercial,
             BigDecimal quantidadeComercial,
             BigDecimal fatorConversao,
-            Integer quantidadeEstoqueEfetivada,
+            BigDecimal quantidadeEstoqueEfetivada,
             BigDecimal custoAquisicaoTotal,
             BigDecimal custoUnitarioEfetivo,
             String nivelReconhecimento) {
 
         public ItemDTO(Long idItemNf, Long produtoId, String produtoDescricao,
-                Integer quantidade, BigDecimal valorCustoUnitario) {
+                BigDecimal quantidade, BigDecimal valorCustoUnitario) {
             this(idItemNf, produtoId, produtoDescricao, quantidade, valorCustoUnitario,
                     null, null, null, BigDecimal.ONE, quantidade, null, valorCustoUnitario, null);
         }

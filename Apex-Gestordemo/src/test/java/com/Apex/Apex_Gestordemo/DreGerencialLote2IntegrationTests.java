@@ -1111,8 +1111,8 @@ class DreGerencialLote2IntegrationTests {
         p.setDescricao(desc);
         p.setCusto(custo);
         p.setValorVenda(valorVenda);
-        p.setQuantidadeEstoque(100);
-        p.setEstoqueMinimo(5);
+        p.setQuantidadeEstoque(BigDecimal.valueOf(100));
+        p.setEstoqueMinimo(BigDecimal.valueOf(5));
         p.setCodigoBarras("788" + String.format("%010d", id));
         p.setCodigoInterno("DRE-INT-" + id);
         p.setStatus(1);
@@ -1203,7 +1203,7 @@ class DreGerencialLote2IntegrationTests {
         pv.setId(new ProdutoVendaId(prod.getIdProduto(), v.getIdVenda()));
         pv.setVenda(v);
         pv.setProduto(prod);
-        pv.setQuantidade(qtd);
+        pv.setQuantidade(BigDecimal.valueOf(qtd));
         pv.setPrecoUnitario(precoUnit);
         pv.setCustoUnitario(custoUnit);
         pv.setPrecoTotal(bruto);
@@ -1226,7 +1226,7 @@ class DreGerencialLote2IntegrationTests {
         VendaDevolucaoItem item = new VendaDevolucaoItem();
         item.setDevolucao(dev);
         item.setProdutoOriginalId(prod.getIdProduto());
-        item.setQuantidade(qtd);
+        item.setQuantidade(BigDecimal.valueOf(qtd));
         item.setValorUnitario(valorUnit);
         item.setCustoUnitario(custoUnit);
         dev.getItens().add(item);

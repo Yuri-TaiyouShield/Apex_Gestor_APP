@@ -43,13 +43,23 @@ public record VendaRequestDTO(
 
     public record ItemDTO(
             @NotNull Long produtoId,
-            @Min(1) Integer quantidade,
+            @NotNull @DecimalMin(value = "0.0001") BigDecimal quantidade,
             @Size(max = 20) String descontoTipo,
             @DecimalMin(value = "0.00") BigDecimal descontoValor,
-            @DecimalMin(value = "0.00") BigDecimal descontoPercentual) {
+            @DecimalMin(value = "0.00") BigDecimal descontoPercentual,
+            @Size(max = 10) String unidadeVenda) {
 
-        public ItemDTO(Long produtoId, Integer quantidade) {
-            this(produtoId, quantidade, null, null, null);
+        public ItemDTO(Long produtoId, BigDecimal quantidade) {
+            this(produtoId, quantidade, null, null, null, null);
+        }
+
+        public ItemDTO(
+                Long produtoId,
+                BigDecimal quantidade,
+                String descontoTipo,
+                BigDecimal descontoValor,
+                BigDecimal descontoPercentual) {
+            this(produtoId, quantidade, descontoTipo, descontoValor, descontoPercentual, null);
         }
     }
 

@@ -1,9 +1,13 @@
 package Model;
 
+import java.util.Objects;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+import org.hibernate.proxy.HibernateProxy;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import lombok.Data;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.RelationTargetAuditMode;
 
@@ -12,20 +16,24 @@ import org.hibernate.envers.RelationTargetAuditMode;
 @Table(name = "produtos", indexes = {
     @Index(name = "idx_produtos_status", columnList = "status"),
     @Index(name = "idx_produtos_descricao", columnList = "descricao"),
-    @Index(name = "idx_produtos_codigo_barras", columnList = "codigo_barras")
+    @Index(name = "idx_produtos_codigo_barras", columnList = "codigo_barras"),
+    @Index(name = "idx_produtos_tenant_status", columnList = "empresa_id, filial_id, status")
 })
-@Data
+@Getter
+@Setter
+@ToString(onlyExplicitlyIncluded = true)
 public class Produto {
 
+    @ToString.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_produto")
     private Long idProduto;
     @Column(nullable = false, length = 160)
     private String descricao;
-    @Column(nullable = false, precision = 10, scale = 2)
+    @Column(nullable = false, precision = 15, scale = 4)
     private BigDecimal custo; // Custo Médio
-    @Column(name = "codigo_barras", length = 20)
+    @Column(name = "codigo_barras", length = 32)
     private String codigoBarras;
     @Column(name = "codigo_interno", length = 40)
     private String codigoInterno;
@@ -39,14 +47,26 @@ public class Produto {
     private String subgrupo;
     @Column(name = "unidade_medida", length = 10)
     private String unidadeMedida;
+    @Column(name = "unidade_compra", length = 10)
+    private String unidadeCompra;
+    @Column(name = "unidade_venda", length = 10)
+    private String unidadeVenda;
+    @Column(name = "fator_conversao_compra", nullable = false, precision = 18, scale = 6)
+    private BigDecimal fatorConversaoCompra = BigDecimal.ONE;
+    @Column(name = "permite_venda_fracionada", nullable = false)
+    private boolean permiteVendaFracionada = false;
+    @Column(name = "casas_decimais_quantidade", nullable = false)
+    private int casasDecimaisQuantidade = 0;
     @Column(length = 40)
     private String embalagem;
     @Column(name = "data_aquisicao")
     private LocalDateTime dataAquisicao;
-    @Column(name = "quantidade_estoque", nullable = false)
-    private int quantidadeEstoque;
-    @Column(name = "estoque_minimo", nullable = false)
-    private int estoqueMinimo;
+    @Column(name = "quantidade_estoque", nullable = false, precision = 15, scale = 4)
+    private BigDecimal quantidadeEstoque = BigDecimal.ZERO;
+    @Column(name = "quantidade_reservada", nullable = false, precision = 15, scale = 4)
+    private BigDecimal quantidadeReservada = BigDecimal.ZERO;
+    @Column(name = "estoque_minimo", nullable = false, precision = 15, scale = 4)
+    private BigDecimal estoqueMinimo = BigDecimal.ZERO;
     @Column(name = "valor_venda", nullable = false, precision = 10, scale = 2)
     private BigDecimal valorVenda;
     @Column(precision = 10, scale = 2)
@@ -87,4 +107,32 @@ public class Produto {
     @Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
     @JoinColumn(name = "categoria_id", nullable = false)
     private Categoria categoria;
+
+    @Override
+    public final boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (o == null) {
+            return false;
+        }
+        Class<?> oEffectiveClass = o instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : o.getClass();
+        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : this.getClass();
+        if (thisEffectiveClass != oEffectiveClass) {
+            return false;
+        }
+        Produto that = (Produto) o;
+        return getIdProduto() != null && Objects.equals(getIdProduto(), that.getIdProduto());
+    }
+
+    @Override
+    public final int hashCode() {
+        return this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
+                : getClass().hashCode();
+    }
 }

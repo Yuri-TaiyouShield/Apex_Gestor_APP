@@ -1,7 +1,6 @@
 package DTO;
 
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -19,8 +18,8 @@ public record ProdutoRequestDTO(
         String unidadeMedida,
         String embalagem,
         LocalDateTime dataAquisicao,
-        @Min(0) Integer quantidadeEstoque,
-        @Min(0) Integer estoqueMinimo,
+        @DecimalMin(value = "0.0000") BigDecimal quantidadeEstoque,
+        @DecimalMin(value = "0.0000") BigDecimal estoqueMinimo,
         @NotNull @DecimalMin(value = "0.01") BigDecimal valorVenda,
         @DecimalMin(value = "0.00") BigDecimal margem,
         String localizacao,
@@ -36,7 +35,48 @@ public record ProdutoRequestDTO(
         RefDTO fornecedor,
         RefDTO categoria,
         Long empresaId,
-        Long filialId) {
+        Long filialId,
+        String unidadeCompra,
+        String unidadeVenda,
+        @DecimalMin(value = "0.000001") BigDecimal fatorConversaoCompra,
+        Boolean permiteVendaFracionada,
+        Integer casasDecimaisQuantidade) {
+
+    public ProdutoRequestDTO(
+            String descricao,
+            BigDecimal custo,
+            String codigoBarras,
+            String codigoInterno,
+            String codigoOriginal,
+            String marca,
+            String grupo,
+            String subgrupo,
+            String unidadeMedida,
+            String embalagem,
+            LocalDateTime dataAquisicao,
+            BigDecimal quantidadeEstoque,
+            BigDecimal estoqueMinimo,
+            BigDecimal valorVenda,
+            BigDecimal margem,
+            String localizacao,
+            String situacaoFiscal,
+            String ncm,
+            String cfop,
+            BigDecimal icms,
+            BigDecimal ipi,
+            BigDecimal pis,
+            BigDecimal cofins,
+            String observacoes,
+            Integer status,
+            RefDTO fornecedor,
+            RefDTO categoria,
+            Long empresaId,
+            Long filialId) {
+        this(descricao, custo, codigoBarras, codigoInterno, codigoOriginal, marca, grupo, subgrupo,
+                unidadeMedida, embalagem, dataAquisicao, quantidadeEstoque, estoqueMinimo, valorVenda,
+                margem, localizacao, situacaoFiscal, ncm, cfop, icms, ipi, pis, cofins, observacoes,
+                status, fornecedor, categoria, empresaId, filialId, null, null, null, null, null);
+    }
 
     public record RefDTO(Long idFornecedor, Long idCategoria, Long id) {
         public Long fornecedorId() {

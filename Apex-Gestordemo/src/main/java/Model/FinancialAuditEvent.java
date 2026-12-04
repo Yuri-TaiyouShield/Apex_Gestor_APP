@@ -1,7 +1,11 @@
 package Model;
 
+import java.util.Objects;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+import org.hibernate.proxy.HibernateProxy;
 import jakarta.persistence.*;
-import lombok.Data;
 
 import java.time.LocalDateTime;
 
@@ -11,9 +15,12 @@ import java.time.LocalDateTime;
         @Index(name = "idx_fin_audit_evento_data", columnList = "tipo_evento, criado_em"),
         @Index(name = "idx_fin_audit_ator", columnList = "ator_login")
 })
-@Data
+@Getter
+@Setter
+@ToString(onlyExplicitlyIncluded = true)
 public class FinancialAuditEvent {
 
+    @ToString.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_financial_audit_event")
@@ -51,4 +58,32 @@ public class FinancialAuditEvent {
 
     @Column(name = "filial_id")
     private Long filialId;
+
+    @Override
+    public final boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (o == null) {
+            return false;
+        }
+        Class<?> oEffectiveClass = o instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : o.getClass();
+        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : this.getClass();
+        if (thisEffectiveClass != oEffectiveClass) {
+            return false;
+        }
+        FinancialAuditEvent that = (FinancialAuditEvent) o;
+        return getIdFinancialAuditEvent() != null && Objects.equals(getIdFinancialAuditEvent(), that.getIdFinancialAuditEvent());
+    }
+
+    @Override
+    public final int hashCode() {
+        return this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
+                : getClass().hashCode();
+    }
 }

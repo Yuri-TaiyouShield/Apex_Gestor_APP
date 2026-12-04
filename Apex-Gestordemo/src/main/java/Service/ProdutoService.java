@@ -5,8 +5,10 @@ import Model.TipoMovimentacaoEstoque;
 import Repository.CategoriaRepository;
 import Repository.FornecedorRepository;
 import Repository.ProdutoRepository;
+import com.apexgestor.estoque.UnidadeMedidaConversaoService;
 import jakarta.persistence.EntityNotFoundException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +28,8 @@ public class ProdutoService {
     private AuditTrailService auditTrailService;
     @Autowired
     private EstoqueMovimentacaoService estoqueMovimentacaoService;
+    @Autowired(required = false)
+    private UnidadeMedidaConversaoService unidadeMedidaConversaoService;
 
     public List<Produto> listarTodos() {
         return produtoRepository.findAll();
@@ -100,7 +104,33 @@ public class ProdutoService {
         if (produto.getIdProduto() != null && anterior.isEmpty()) {
             throw new EntityNotFoundException("Produto nao encontrado no escopo da empresa/filial.");
         }
-        int saldoAnterior = anterior.map(Produto::getQuantidadeEstoque).orElse(0);
+        BigDecimal saldoAnterior = anterior.map(Produto::getQuantidadeEstoque)
+                .map(v -> v.setScale(4, RoundingMode.HALF_UP))
+                .orElse(BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP));
+        BigDecimal estoqueNovo = produto.getQuantidadeEstoque() == null
+                ? BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP)
+                : produto.getQuantidadeEstoque().setScale(4, RoundingMode.HALF_UP);
+        if (estoqueNovo.signum() < 0) {
+            throw new IllegalArgumentException("Quantidade em estoque nao pode ser negativa.");
+        }
+        if (unidadeMedidaConversaoService != null && estoqueNovo.signum() > 0) {
+            unidadeMedidaConversaoService.validarQuantidadeParaProduto(
+                    empresaAtual, filialAtual, produto, produto.getUnidadeMedida(), estoqueNovo);
+        }
+        produto.setQuantidadeEstoque(estoqueNovo);
+        BigDecimal estoqueMin = produto.getEstoqueMinimo() == null
+                ? BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP)
+                : produto.getEstoqueMinimo().setScale(4, RoundingMode.HALF_UP);
+        if (estoqueMin.signum() < 0) {
+            throw new IllegalArgumentException("Estoque minimo nao pode ser negativo.");
+        }
+        produto.setEstoqueMinimo(estoqueMin);
+        if (produto.getQuantidadeReservada() == null) {
+            produto.setQuantidadeReservada(BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP));
+        }
+        if (produto.getFatorConversaoCompra() == null || produto.getFatorConversaoCompra().signum() <= 0) {
+            produto.setFatorConversaoCompra(BigDecimal.ONE.setScale(6, RoundingMode.HALF_UP));
+        }
         if (produto.getCusto() == null) {
             produto.setCusto(BigDecimal.ZERO);
         }
@@ -116,11 +146,11 @@ public class ProdutoService {
                 salvo.getIdProduto(),
                 resumoProduto(anterior.orElse(null)),
                 resumoProduto(salvo));
-        if (saldoAnterior != salvo.getQuantidadeEstoque()) {
+        if (saldoAnterior.compareTo(salvo.getQuantidadeEstoque()) != 0) {
             estoqueMovimentacaoService.registrar(
                     salvo,
                     TipoMovimentacaoEstoque.AJUSTE,
-                    Math.abs(salvo.getQuantidadeEstoque() - saldoAnterior),
+                    salvo.getQuantidadeEstoque().subtract(saldoAnterior).abs().setScale(4, RoundingMode.HALF_UP),
                     saldoAnterior,
                     salvo.getQuantidadeEstoque(),
                     "Produto",

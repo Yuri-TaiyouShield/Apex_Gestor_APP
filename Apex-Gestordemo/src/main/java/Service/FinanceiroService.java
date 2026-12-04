@@ -158,7 +158,7 @@ public class FinanceiroService {
             Hibernate.initialize(v.getItens());
             if (v.getItens() != null) {
                 for (ProdutoVenda item : v.getItens()) {
-                    cmvBruto = cmvBruto.add(nvl(item.getCustoUnitario()).multiply(BigDecimal.valueOf(item.getQuantidade())));
+                    cmvBruto = cmvBruto.add(nvl(item.getCustoUnitario()).multiply(nvl(item.getQuantidade())));
                 }
             }
         }
@@ -196,7 +196,7 @@ public class FinanceiroService {
                 for (VendaDevolucaoItem item : dev.getItens()) {
                     BigDecimal custoUnit = resolverCustoDevolucao(item, origem);
                     if (custoUnit != null && custoUnit.compareTo(BigDecimal.ZERO) > 0 && item.getQuantidade() != null) {
-                        cmvDevolvido = cmvDevolvido.add(custoUnit.multiply(BigDecimal.valueOf(item.getQuantidade())));
+                        cmvDevolvido = cmvDevolvido.add(custoUnit.multiply(item.getQuantidade()));
                     }
                 }
             }

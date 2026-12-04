@@ -34,6 +34,7 @@ public interface CaixaSessaoRepository extends JpaRepository<CaixaSessao, Long> 
     List<CaixaSessao> findByOperacaoFilialIdAndEmpresaIdAndFilialIdOrderByAbertoEmDesc(
             Long operacaoFilialId, Long empresaId, Long filialId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<CaixaSessao> findFirstByTerminalIdAndEmpresaIdAndFilialIdAndStatus(
             Long terminalId, Long empresaId, Long filialId, CaixaStatus status);
 

@@ -294,7 +294,7 @@ public class ConsolidacaoCompetenciaService {
                     if (custoUnit == null || custoUnit.compareTo(BigDecimal.ZERO) <= 0) {
                         itensSemCusto++;
                     } else {
-                        cmvBruto = cmvBruto.add(custoUnit.multiply(BigDecimal.valueOf(item.getQuantidade())));
+                        cmvBruto = cmvBruto.add(custoUnit.multiply(nvl(item.getQuantidade())));
                     }
                 }
             }
@@ -361,7 +361,7 @@ public class ConsolidacaoCompetenciaService {
                 for (VendaDevolucaoItem item : dev.getItens()) {
                     BigDecimal custoUnit = resolverCustoDevolucao(item, vendaOrigem);
                     if (custoUnit != null && custoUnit.compareTo(BigDecimal.ZERO) > 0 && item.getQuantidade() != null) {
-                        cmvDevolvido = cmvDevolvido.add(custoUnit.multiply(BigDecimal.valueOf(item.getQuantidade())));
+                        cmvDevolvido = cmvDevolvido.add(custoUnit.multiply(item.getQuantidade()));
                     }
                 }
             }

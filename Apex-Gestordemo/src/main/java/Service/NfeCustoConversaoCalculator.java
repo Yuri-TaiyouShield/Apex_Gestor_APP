@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service;
 public class NfeCustoConversaoCalculator {
 
     public record ResultadoConversaoCusto(
-            int quantidadeEstoqueEntrada,
+            BigDecimal quantidadeEstoqueEntrada,
             BigDecimal fatorConversao,
             BigDecimal custoAquisicaoTotal,
             BigDecimal custoUnitarioEfetivo,
@@ -25,7 +25,7 @@ public class NfeCustoConversaoCalculator {
             BigDecimal valorOutrosItem,
             BigDecimal valorIpiItem,
             BigDecimal valorIcmsStItem,
-            int estoqueAtualProduto,
+            BigDecimal estoqueAtualProduto,
             BigDecimal custoMedioAtualProduto) {
         if (quantidadeComercial == null || quantidadeComercial.signum() <= 0) {
             throw new IllegalArgumentException("Quantidade comercial do item deve ser maior que zero.");
@@ -33,15 +33,9 @@ public class NfeCustoConversaoCalculator {
         if (fatorConversao == null || fatorConversao.signum() <= 0) {
             throw new IllegalArgumentException("Fator de conversao deve ser maior que zero.");
         }
-        BigDecimal fatorNorm = fatorConversao.setScale(4, RoundingMode.HALF_UP);
-        BigDecimal qtdConvertida = quantidadeComercial.multiply(fatorNorm).setScale(4, RoundingMode.HALF_UP);
-        BigDecimal qtdArredondada = qtdConvertida.setScale(0, RoundingMode.HALF_UP);
-        if (qtdConvertida.subtract(qtdArredondada).abs().compareTo(new BigDecimal("0.0001")) > 0) {
-            throw new IllegalArgumentException(
-                    "Quantidade convertida (" + qtdConvertida + ") deve resultar em numero inteiro para controle de estoque.");
-        }
-        int qtdEstoqueEntrada = qtdArredondada.intValueExact();
-        if (qtdEstoqueEntrada <= 0) {
+        BigDecimal fatorNorm = fatorConversao.setScale(6, RoundingMode.HALF_UP);
+        BigDecimal qtdEstoqueEntrada = quantidadeComercial.multiply(fatorNorm).setScale(4, RoundingMode.HALF_UP);
+        if (qtdEstoqueEntrada.signum() <= 0) {
             throw new IllegalArgumentException("Quantidade convertida para estoque deve ser maior que zero.");
         }
 
@@ -58,22 +52,22 @@ public class NfeCustoConversaoCalculator {
         }
 
         BigDecimal custoUnitarioEfetivo = custoTotal.divide(
-                BigDecimal.valueOf(qtdEstoqueEntrada), 4, RoundingMode.HALF_UP);
+                qtdEstoqueEntrada, 4, RoundingMode.HALF_UP);
 
-        BigDecimal custoUnitario2Dec = custoUnitarioEfetivo.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal estoqueAtual = estoqueAtualProduto == null ? BigDecimal.ZERO : estoqueAtualProduto;
         BigDecimal novoCustoMedio;
-        if (estoqueAtualProduto <= 0) {
-            novoCustoMedio = custoUnitario2Dec;
+        if (estoqueAtual.signum() <= 0) {
+            novoCustoMedio = custoUnitarioEfetivo;
         } else {
             BigDecimal custoAtual = custoMedioAtualProduto == null ? BigDecimal.ZERO : custoMedioAtualProduto;
-            BigDecimal totalAtual = custoAtual.multiply(BigDecimal.valueOf(estoqueAtualProduto));
+            BigDecimal totalAtual = custoAtual.multiply(estoqueAtual);
             novoCustoMedio = totalAtual.add(custoTotal)
-                    .divide(BigDecimal.valueOf(estoqueAtualProduto + qtdEstoqueEntrada), 2, RoundingMode.HALF_UP);
+                    .divide(estoqueAtual.add(qtdEstoqueEntrada), 4, RoundingMode.HALF_UP);
         }
 
         return new ResultadoConversaoCusto(
                 qtdEstoqueEntrada,
-                fatorNorm,
+                fatorConversao.setScale(4, RoundingMode.HALF_UP),
                 custoTotal,
                 custoUnitarioEfetivo,
                 novoCustoMedio);

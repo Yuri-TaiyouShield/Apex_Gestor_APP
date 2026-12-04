@@ -1,7 +1,11 @@
 package Model;
 
+import java.util.Objects;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+import org.hibernate.proxy.HibernateProxy;
 import jakarta.persistence.*;
-import lombok.Data;
 import org.hibernate.envers.Audited;
 
 import java.time.LocalDateTime;
@@ -13,9 +17,12 @@ import java.time.LocalDateTime;
         @Index(name = "idx_fin_doc_funcionario", columnList = "funcionario_email"),
         @Index(name = "idx_fin_doc_referencia", columnList = "referencia")
 })
-@Data
+@Getter
+@Setter
+@ToString(onlyExplicitlyIncluded = true)
 public class FinancialDigitalDocument {
 
+    @ToString.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_financial_digital_document")
@@ -80,4 +87,32 @@ public class FinancialDigitalDocument {
 
     @Column(name = "ultimo_erro", length = 255)
     private String ultimoErro;
+
+    @Override
+    public final boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (o == null) {
+            return false;
+        }
+        Class<?> oEffectiveClass = o instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : o.getClass();
+        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : this.getClass();
+        if (thisEffectiveClass != oEffectiveClass) {
+            return false;
+        }
+        FinancialDigitalDocument that = (FinancialDigitalDocument) o;
+        return getIdFinancialDigitalDocument() != null && Objects.equals(getIdFinancialDigitalDocument(), that.getIdFinancialDigitalDocument());
+    }
+
+    @Override
+    public final int hashCode() {
+        return this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
+                : getClass().hashCode();
+    }
 }

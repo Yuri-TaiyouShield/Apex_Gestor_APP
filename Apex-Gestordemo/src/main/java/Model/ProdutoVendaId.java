@@ -1,12 +1,19 @@
 package Model;
 
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
-import lombok.Data;
 import java.io.Serializable;
 
 @Embeddable
-@Data
+@Getter
+@Setter
+@EqualsAndHashCode
+@ToString
 public class ProdutoVendaId implements Serializable {
 
     @Column(name = "produto_id")

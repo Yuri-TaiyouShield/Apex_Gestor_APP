@@ -1,16 +1,23 @@
 package Model;
 
+import java.util.Objects;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+import org.hibernate.proxy.HibernateProxy;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
-import lombok.Data;
 
 @Entity
 @Table(name = "caixa_terminal", uniqueConstraints = {
         @UniqueConstraint(name = "uk_caixa_terminal_filial_cod", columnNames = {"empresa_id", "filial_id", "codigo"})
 })
-@Data
+@Getter
+@Setter
+@ToString(onlyExplicitlyIncluded = true)
 public class CaixaTerminal {
 
+    @ToString.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_caixa_terminal")
@@ -42,5 +49,33 @@ public class CaixaTerminal {
         if (status == 0) {
             status = 1;
         }
+    }
+
+    @Override
+    public final boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (o == null) {
+            return false;
+        }
+        Class<?> oEffectiveClass = o instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : o.getClass();
+        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : this.getClass();
+        if (thisEffectiveClass != oEffectiveClass) {
+            return false;
+        }
+        CaixaTerminal that = (CaixaTerminal) o;
+        return getIdCaixaTerminal() != null && Objects.equals(getIdCaixaTerminal(), that.getIdCaixaTerminal());
+    }
+
+    @Override
+    public final int hashCode() {
+        return this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
+                : getClass().hashCode();
     }
 }

@@ -180,6 +180,7 @@ public class VendaController {
             ProdutoVenda produtoVenda = new ProdutoVenda();
             produtoVenda.setProduto(produto);
             produtoVenda.setQuantidade(item.quantidade());
+            produtoVenda.setUnidadeVenda(item.unidadeVenda());
             produtoVenda.setDescontoTipo(item.descontoTipo());
             produtoVenda.setDescontoValor(item.descontoValor());
             produtoVenda.setDescontoPercentual(item.descontoPercentual());
@@ -285,7 +286,10 @@ public class VendaController {
                             item.getValorBruto(),
                             item.getDescontoTipo(),
                             item.getDescontoPercentual(),
-                            item.getDescontoValor()))
+                            item.getDescontoValor(),
+                            item.getUnidadeVenda(),
+                            item.getFatorConversaoVenda(),
+                            item.getQuantidadeEstoqueBaixada()))
                     .toList();
         } catch (RuntimeException ex) {
             return List.of();

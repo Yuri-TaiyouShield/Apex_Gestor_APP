@@ -83,8 +83,8 @@ class ProdutoServiceTenantScopeTests {
         produto.setCodigoBarras("7891000000999");
         produto.setCusto(BigDecimal.TEN);
         produto.setValorVenda(new BigDecimal("25.00"));
-        produto.setQuantidadeEstoque(5);
-        produto.setEstoqueMinimo(1);
+        produto.setQuantidadeEstoque(BigDecimal.valueOf(5));
+        produto.setEstoqueMinimo(BigDecimal.ONE);
         Categoria categoria = new Categoria();
         categoria.setIdCategoria(1L);
         produto.setCategoria(categoria);

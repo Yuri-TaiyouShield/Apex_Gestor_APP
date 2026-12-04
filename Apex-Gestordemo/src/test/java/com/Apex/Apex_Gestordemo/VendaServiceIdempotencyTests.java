@@ -15,6 +15,7 @@ import Repository.ProdutoRepository;
 import Repository.VendaDevolucaoRepository;
 import Repository.VendaRepository;
 import Service.VendaService;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -87,7 +88,7 @@ class VendaServiceIdempotencyTests {
 
     private VendaDevolucaoRequestDTO request() {
         return new VendaDevolucaoRequestDTO("PARCIAL", "cliente desistiu",
-                List.of(new VendaDevolucaoRequestDTO.ItemDTO(7L, null, 1)));
+                List.of(new VendaDevolucaoRequestDTO.ItemDTO(7L, null, BigDecimal.ONE)));
     }
 
     private VendaDevolucao devolucaoPersistida(Long vendaId, VendaDevolucaoRequestDTO body) {
