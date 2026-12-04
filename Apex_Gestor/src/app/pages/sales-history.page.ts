@@ -18,8 +18,10 @@ import {
 import { catchError, finalize, of } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
-import { SessionService } from '../core/session.service';
+import { HardwareManagerService } from '../core/hardware/hardware-manager.service';
+import { ReceiptPrintDocument } from '../core/hardware/hardware.ports';
 import { Venda, VendaDevolucaoRequest, VendaStatus } from '../core/models';
+import { SessionService } from '../core/session.service';
 import { DialogService } from '../core/ui/dialog.service';
 import { ToastService } from '../core/ui/toast.service';
 import { currency, date } from '../core/view-utils';
@@ -76,6 +78,15 @@ import { currency, date } from '../core/view-utils';
             </div>
             @if (sale.motivoDesconto) {
               <p class="muted-note">Motivo do desconto: {{ sale.motivoDesconto }}</p>
+            }
+
+            <div class="print-row">
+              <ion-button size="small" fill="outline" (click)="reprintSaleReceipt(sale)">
+                Reimprimir Recibo ESC/POS
+              </ion-button>
+            </div>
+            @if (receiptPreview()) {
+              <pre class="receipt-preview" aria-label="Pré-visualização do recibo ESC/POS">{{ receiptPreview() }}</pre>
             }
 
             <section class="subblock">
@@ -136,7 +147,7 @@ import { currency, date } from '../core/view-utils';
     </main></ion-content>
   `,
   styles: [`
-    .filter-bar{align-items:center;background:var(--apex-bg-surface);border:1px solid var(--apex-border);border-radius:8px;display:grid;gap:8px;grid-template-columns:minmax(260px,1fr) 220px auto;margin-bottom:12px;padding:8px}.filter-bar ion-searchbar{padding:0}td small{color:var(--apex-muted);display:block;font-size:.74rem;margin-top:3px}.detail-card{margin-top:12px}.stack{display:grid;gap:12px}.detail-grid{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}.detail-grid span{background:var(--apex-card-muted);border:1px solid var(--apex-border);border-radius:8px;padding:10px}.detail-grid small,.detail-grid strong{display:block}.detail-grid small{color:var(--apex-muted)}.subblock{border:1px solid var(--apex-border);border-radius:10px;display:grid;gap:8px;padding:12px}.payments-list{display:grid;gap:6px}.payment-row{align-items:center;border-bottom:1px solid var(--apex-border);display:flex;justify-content:space-between;padding:6px 0}.payment-row small{color:var(--apex-muted);display:block}.muted-note{color:var(--apex-muted);font-size:.82rem;margin:0}.return-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}@media(max-width:800px){.filter-bar,.detail-grid{grid-template-columns:1fr}}
+    .filter-bar{align-items:center;background:var(--apex-bg-surface);border:1px solid var(--apex-border);border-radius:8px;display:grid;gap:8px;grid-template-columns:minmax(260px,1fr) 220px auto;margin-bottom:12px;padding:8px}.filter-bar ion-searchbar{padding:0}td small{color:var(--apex-muted);display:block;font-size:.74rem;margin-top:3px}.detail-card{margin-top:12px}.stack{display:grid;gap:12px}.detail-grid{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}.detail-grid span{background:var(--apex-card-muted);border:1px solid var(--apex-border);border-radius:8px;padding:10px}.detail-grid small,.detail-grid strong{display:block}.detail-grid small{color:var(--apex-muted)}.subblock{border:1px solid var(--apex-border);border-radius:10px;display:grid;gap:8px;padding:12px}.payments-list{display:grid;gap:6px}.payment-row{align-items:center;border-bottom:1px solid var(--apex-border);display:flex;justify-content:space-between;padding:6px 0}.payment-row small{color:var(--apex-muted);display:block}.muted-note{color:var(--apex-muted);font-size:.82rem;margin:0}.return-actions,.print-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.receipt-preview{background:var(--apex-bg-input);border:1px solid var(--apex-border);border-radius:8px;font-size:.76rem;margin:0;max-height:220px;overflow:auto;padding:10px}@media(max-width:800px){.filter-bar,.detail-grid{grid-template-columns:1fr}}
   `]
 })
 export class SalesHistoryPage {
@@ -144,7 +155,8 @@ export class SalesHistoryPage {
   private readonly session = inject(SessionService);
   private readonly dialog = inject(DialogService);
   private readonly toast = inject(ToastService);
-  readonly sales = signal<Venda[]>([]); readonly selected = signal<Venda | null>(null); readonly loading = signal(false); readonly savingNotes = signal(false); readonly message = signal(''); readonly error = signal(false);
+  private readonly hardware = inject(HardwareManagerService);
+  readonly sales = signal<Venda[]>([]); readonly selected = signal<Venda | null>(null); readonly loading = signal(false); readonly savingNotes = signal(false); readonly message = signal(''); readonly error = signal(false); readonly receiptPreview = signal('');
   readonly money = currency; readonly asDate = date; query = ''; status = '';
   editObservacao = '';
   editObservacaoEntrega = '';
@@ -156,9 +168,37 @@ export class SalesHistoryPage {
   load(): void { this.loading.set(true); this.api.salesHistory(this.query, this.status).pipe(catchError((e) => { this.message.set(e?.error?.detail || 'Não foi possível consultar o histórico.'); this.error.set(true); return of([]); }), finalize(() => this.loading.set(false))).subscribe((value) => { this.sales.set(value); if (!this.error()) this.message.set(`${value.length} venda(s) encontrada(s).`); }); }
   select(sale: Venda): void {
     this.selected.set(sale);
+    this.receiptPreview.set('');
     this.editObservacao = sale.observacao ?? '';
     this.editObservacaoEntrega = sale.observacaoEntrega ?? '';
     this.editObservacaoFinanceira = sale.observacaoFinanceira ?? '';
+  }
+
+  async reprintSaleReceipt(sale: Venda): Promise<void> {
+    const doc: ReceiptPrintDocument = {
+      header: {
+        companyName: this.session.activeFilialNome() || 'Apex Gestor PDV',
+        cnpj: sale.filialCnpj || this.session.activeFilialCnpj() || undefined,
+        title: `REIMPRESSAO ${sale.numeroVenda || '#' + sale.idVenda}`
+      },
+      items: sale.itens.map((item) => ({
+        name: item.descricao,
+        quantity: item.quantidade,
+        unitPrice: item.precoUnitario,
+        total: item.precoTotal
+      })),
+      subtotal: sale.valorBruto ?? (sale.valorTotal + sale.desconto),
+      discount: sale.desconto,
+      total: sale.valorTotal,
+      payments: sale.pagamentos.length > 0
+        ? sale.pagamentos.map((p) => ({ method: p.nome, amount: p.valorPago }))
+        : [{ method: sale.status, amount: sale.valorTotal }],
+      change: sale.troco ?? 0,
+      footer: 'Segunda via · Comprovante nao fiscal'
+    };
+    const res = await this.hardware.printReceipt(doc);
+    this.receiptPreview.set(res.previewText);
+    this.toast.success(res.simulated ? 'Segunda via gerada no simulador ESC/POS.' : 'Segunda via enviada para impressora.');
   }
 
   saveObservations(sale: Venda): void {

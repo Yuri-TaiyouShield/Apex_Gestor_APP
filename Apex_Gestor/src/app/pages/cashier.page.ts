@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   IonButton,
@@ -21,6 +21,8 @@ import { catchError, forkJoin, of } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
 import { roundMoney } from '../core/discount-math';
+import { HardwareManagerService } from '../core/hardware/hardware-manager.service';
+import { ReceiptPrintDocument } from '../core/hardware/hardware.ports';
 import {
   CaixaOperacaoConferencia,
   CaixaSessao,
@@ -30,9 +32,15 @@ import {
   RecebimentoPagamento,
   Venda
 } from '../core/models';
+import { SyncOutboxService } from '../core/offline/sync-outbox.service';
+import { PdvShortcutsService } from '../core/pdv/pdv-shortcuts.service';
 import { SessionService } from '../core/session.service';
+import { DialogService } from '../core/ui/dialog.service';
 import { ToastService } from '../core/ui/toast.service';
 import { currency } from '../core/view-utils';
+import { PdvHardwarePanelComponent } from './pos/pdv-hardware-panel.component';
+import { PdvOutboxDrawerComponent } from './pos/pdv-outbox-drawer.component';
+import { PdvShortcutsBarComponent } from './pos/pdv-shortcuts-bar.component';
 
 interface SplitPaymentLine {
   localId: number;
@@ -80,17 +88,20 @@ const TOP_OWNER_ROLES = [
     IonSelectOption,
     IonCheckbox,
     IonNote,
-    IonIcon
+    IonIcon,
+    PdvShortcutsBarComponent,
+    PdvOutboxDrawerComponent,
+    PdvHardwarePanelComponent
   ],
   template: `
     <ion-content>
       <main class="page cashier-page">
         <header class="page-header">
           <div>
-            <span class="page-kicker">Caixa Hierárquico · Multi-Pagamento</span>
+            <span class="page-kicker">Caixa Hierárquico · Multi-Pagamento · Hardware</span>
             <h1>Frente de Caixa e Conferência</h1>
             <p>
-              Operação controlada por filial e CNPJ. Sessões não fecham automaticamente no logout ou troca de dia.
+              Operação controlada por filial e CNPJ. Atalhos F1/F7/F8/F9/F10, gaveta ESC/POS e fila offline idempotente.
             </p>
           </div>
           <div class="header-badges">
@@ -109,6 +120,10 @@ const TOP_OWNER_ROLES = [
             </ion-button>
           </div>
         </header>
+
+        <app-pdv-shortcuts-bar />
+        <app-pdv-outbox-drawer />
+        <app-pdv-hardware-panel />
 
         @if (feedback()) {
           <div class="apex-banner" [class.is-warning]="feedbackError()" [class.is-info]="!feedbackError()" role="status">
@@ -445,7 +460,7 @@ const TOP_OWNER_ROLES = [
 
                 <div class="inline-row">
                   <ion-button size="small" fill="outline" (click)="addPaymentLine()">
-                    + Adicionar forma de pagamento
+                    + Adicionar forma (F7)
                   </ion-button>
                   <ion-button size="small" fill="outline" (click)="fillRemainingOnLastLine()">
                     Completar restante
@@ -487,7 +502,7 @@ const TOP_OWNER_ROLES = [
                 ></ion-textarea>
 
                 <ion-button expand="block" [disabled]="!canConfirmReceipt() || submitting()" (click)="confirmPayment()">
-                  {{ submitting() ? 'Processando...' : 'Confirmar recebimento' }}
+                  {{ submitting() ? 'Processando...' : 'Confirmar recebimento (F8)' }}
                 </ion-button>
 
                 <div class="inline-row">
@@ -583,7 +598,11 @@ const TOP_OWNER_ROLES = [
 export class CashierPage {
   private readonly api = inject(ApexApiService);
   private readonly toast = inject(ToastService);
+  private readonly dialog = inject(DialogService);
   private readonly destroyRef = inject(DestroyRef);
+  readonly shortcuts = inject(PdvShortcutsService);
+  readonly hardware = inject(HardwareManagerService);
+  readonly outbox = inject(SyncOutboxService);
   readonly session = inject(SessionService);
   readonly money = currency;
 
@@ -647,6 +666,47 @@ export class CashierPage {
     this.destroyRef.onDestroy(() => window.removeEventListener('apex-filial-changed', onFilialChanged));
   }
 
+  @HostListener('window:keydown', ['$event'])
+  handleShortcut(event: KeyboardEvent): void {
+    const action = this.shortcuts.resolveAction(event, { hasOpenModal: Boolean(this.dialog.active()) });
+    if (!action) {
+      return;
+    }
+    switch (action) {
+      case 'HELP':
+        this.shortcuts.toggleHelp();
+        break;
+      case 'PAYMENT_SPLIT':
+        if (this.selectedSale()) {
+          this.addPaymentLine();
+        }
+        break;
+      case 'FINALIZE_SALE':
+        void this.confirmAndPay();
+        break;
+      case 'CASHIER_DRAWER':
+        void this.hardware.openCashDrawer().then((res) => {
+          this.toast.success(res.simulated ? 'Gaveta acionada (simulador ESC/POS).' : 'Gaveta de dinheiro aberta.');
+        });
+        break;
+      case 'REPRINT_RECEIPT':
+        void this.hardware.reprintLastReceipt().then((res) => {
+          if (res) {
+            this.toast.success(res.simulated ? 'Recibo reimpresso (simulador).' : 'Recibo reimpresso.');
+          }
+        });
+        break;
+      case 'CANCEL_SALE':
+        if (this.selectedSale()) {
+          void this.confirmCancelSelection();
+        }
+        break;
+      case 'ESCAPE':
+        this.shortcuts.closeHelp();
+        break;
+    }
+  }
+
   refresh(): void {
     this.loading.set(true);
     forkJoin({
@@ -663,6 +723,9 @@ export class CashierPage {
       this.cashier.set(cashier);
       this.sessoesAbertas.set(sessoesAbertas);
       this.terminais.set(terminais);
+      if (cashier?.terminalCodigo) {
+        this.outbox.setTerminalCodigo(cashier.terminalCodigo);
+      }
       if (!this.terminalIdForOpen && terminais.length > 0) {
         this.terminalIdForOpen = terminais[0].idCaixaTerminal;
       }
@@ -910,6 +973,23 @@ export class CashierPage {
     return true;
   }
 
+  async confirmAndPay(): Promise<void> {
+    if (!this.canConfirmReceipt() || this.submitting()) {
+      return;
+    }
+    const sale = this.selectedSale();
+    const ok = await this.dialog.confirm({
+      title: 'Confirmar recebimento no Caixa?',
+      message: `Venda ${sale?.numeroVenda || '#' + sale?.idVenda} · Total distribuído: ${this.money(this.distributedTotal())}.`,
+      confirmLabel: 'Confirmar recebimento',
+      cancelLabel: 'Revisar',
+      tone: 'primary'
+    });
+    if (ok) {
+      this.confirmPayment();
+    }
+  }
+
   confirmPayment(): void {
     const sale = this.selectedSale();
     if (!sale || !this.canConfirmReceipt() || this.submitting()) return;
@@ -927,14 +1007,27 @@ export class CashierPage {
       observacao: line.observacao.trim() || undefined
     }));
 
-    this.submitting.set(true);
-    this.api.receiveCashierSale(sale.idVenda, {
+    const payload = {
       pagamentos,
       permitirSaldoPendente: this.remainingToPay() > 0 && this.permitirSaldoPendente,
       dataVencimentoSaldo: this.remainingToPay() > 0 && this.permitirSaldoPendente ? this.dataVencimentoSaldo : undefined,
       parcelasSaldoPendente: this.remainingToPay() > 0 && this.permitirSaldoPendente ? this.parcelasSaldoPendente : undefined,
       observacaoRecebimento: this.observacaoRecebimento.trim() || undefined
-    })
+    };
+
+    const methodsById = new Map(this.paymentMethods().map((pm) => [pm.idFormaPagamento, pm]));
+    const isCashOnly = pagamentos.every((p) => {
+      const pm = methodsById.get(p.formaPagamentoId);
+      return pm?.modalidadePadrao === 'DINHEIRO' || (pm?.nome ?? '').toUpperCase().includes('DINHEIRO');
+    });
+
+    if (!this.outbox.isOnline() && isCashOnly) {
+      void this.queueOfflineCashReceipt(sale, payload, methodsById);
+      return;
+    }
+
+    this.submitting.set(true);
+    this.api.receiveCashierSale(sale.idVenda, payload)
       .pipe(catchError((err) => {
         this.submitting.set(false);
         this.showError(err?.error?.detail || 'Não foi possível receber a venda.');
@@ -943,6 +1036,7 @@ export class CashierPage {
       .subscribe((updated) => {
         this.submitting.set(false);
         if (!updated) return;
+        void this.printReceiptForSale(updated, isCashOnly);
         this.selectedSale.set(null);
         this.paymentLines = [];
         this.showSuccess(`Venda ${updated.numeroVenda || ('#' + updated.idVenda)} processada (${updated.status}).`);
@@ -965,6 +1059,106 @@ export class CashierPage {
         this.showSuccess('Venda recusada e devolvida sem cobrança.');
         this.refresh();
       });
+  }
+
+  private async confirmCancelSelection(): Promise<void> {
+    const ok = await this.dialog.confirm({
+      title: 'Limpar seleção atual do Caixa?',
+      message: 'As linhas de pagamento digitadas para esta venda serão descartadas da tela.',
+      confirmLabel: 'Limpar',
+      cancelLabel: 'Manter',
+      tone: 'warning'
+    });
+    if (ok) {
+      this.selectedSale.set(null);
+      this.paymentLines = [];
+    }
+  }
+
+  private async queueOfflineCashReceipt(
+    sale: Venda,
+    payload: {
+      pagamentos: RecebimentoPagamento[];
+      permitirSaldoPendente?: boolean;
+      dataVencimentoSaldo?: string;
+      parcelasSaldoPendente?: number;
+      observacaoRecebimento?: string;
+    },
+    methodsById: Map<number | undefined, FormaPagamento>
+  ): Promise<void> {
+    this.submitting.set(true);
+    try {
+      await this.outbox.enqueueCashierReceipt({
+        targetVendaId: sale.idVenda,
+        expectedCashierSessionId: this.cashier()?.idCaixaSessao ?? null,
+        recebimento: payload,
+        cashOnly: true,
+        autoFlush: false
+      });
+      await this.hardware.printReceipt(this.buildReceiptDoc(sale, payload.pagamentos, methodsById, true));
+      this.selectedSale.set(null);
+      this.paymentLines = [];
+      this.showSuccess(`Recebimento em dinheiro da venda ${sale.numeroVenda || '#' + sale.idVenda} enfileirado offline.`);
+    } catch (err) {
+      this.showError(err instanceof Error ? err.message : 'Falha ao enfileirar recebimento offline.');
+    } finally {
+      this.submitting.set(false);
+    }
+  }
+
+  private async printReceiptForSale(sale: Venda, openDrawer: boolean): Promise<void> {
+    const doc: ReceiptPrintDocument = {
+      header: {
+        companyName: this.session.activeFilialNome() || 'Apex Gestor Caixa',
+        cnpj: sale.filialCnpj || this.session.activeFilialCnpj() || undefined,
+        title: `RECIBO DE VENDA ${sale.numeroVenda || '#' + sale.idVenda}`
+      },
+      items: sale.itens.map((item) => ({
+        name: item.descricao,
+        quantity: item.quantidade,
+        unitPrice: item.precoUnitario,
+        total: item.precoTotal
+      })),
+      subtotal: sale.valorBruto ?? (sale.valorTotal + sale.desconto),
+      discount: sale.desconto,
+      total: sale.valorTotal,
+      payments: sale.pagamentos.map((p) => ({ method: p.nome, amount: p.valorPago })),
+      change: sale.troco ?? 0,
+      footer: 'Comprovante nao fiscal de recebimento',
+      openDrawer
+    };
+    await this.hardware.printReceipt(doc);
+  }
+
+  private buildReceiptDoc(
+    sale: Venda,
+    pagamentos: RecebimentoPagamento[],
+    methodsById: Map<number | undefined, FormaPagamento>,
+    openDrawer: boolean
+  ): ReceiptPrintDocument {
+    return {
+      header: {
+        companyName: this.session.activeFilialNome() || 'Apex Gestor Caixa',
+        cnpj: sale.filialCnpj || this.session.activeFilialCnpj() || undefined,
+        title: `RECIBO OFFLINE ${sale.numeroVenda || '#' + sale.idVenda}`
+      },
+      items: sale.itens.map((item) => ({
+        name: item.descricao,
+        quantity: item.quantidade,
+        unitPrice: item.precoUnitario,
+        total: item.precoTotal
+      })),
+      subtotal: sale.valorBruto ?? (sale.valorTotal + sale.desconto),
+      discount: sale.desconto,
+      total: sale.valorTotal,
+      payments: pagamentos.map((p) => ({
+        method: methodsById.get(p.formaPagamentoId)?.nome ?? 'Dinheiro',
+        amount: p.valor
+      })),
+      change: this.excessAmount(),
+      footer: 'Sincronizacao pendente (Offline-First)',
+      openDrawer
+    };
   }
 
   private showSuccess(msg: string): void {
