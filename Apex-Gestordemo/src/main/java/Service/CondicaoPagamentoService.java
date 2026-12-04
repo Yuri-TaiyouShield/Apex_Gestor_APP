@@ -13,12 +13,19 @@ import org.springframework.stereotype.Service;
 @Service
 public class CondicaoPagamentoService {
 
+    private final CondicaoPagamentoRepository repository;
+    private final TenantScopeService tenantScopeService;
+    private final AuditTrailService auditTrailService;
+
     @Autowired
-    private CondicaoPagamentoRepository repository;
-    @Autowired
-    private TenantScopeService tenantScopeService;
-    @Autowired
-    private AuditTrailService auditTrailService;
+    public CondicaoPagamentoService(
+            CondicaoPagamentoRepository repository,
+            TenantScopeService tenantScopeService,
+            AuditTrailService auditTrailService) {
+        this.repository = repository;
+        this.tenantScopeService = tenantScopeService;
+        this.auditTrailService = auditTrailService;
+    }
 
     public List<CondicaoPagamentoResponseDTO> listar(HttpServletRequest request) {
         return repository.findByEmpresaIdAndFilialIdOrderByNomeAsc(empresaId(request), filialId(request)).stream()

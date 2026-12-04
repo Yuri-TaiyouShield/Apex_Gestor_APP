@@ -17,16 +17,19 @@ import DTO.MovimentacaoFinanceiraResponseDTO;
 import DTO.TransferenciaInternaRequestDTO;
 import Model.StatusConciliacaoFinanceira;
 import Service.AuthorizationService;
+import Service.FilialAccessGuardService;
 import Service.FluxoCaixaService;
 import Service.TenantFeatureGuardService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexFeature;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -42,17 +45,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/financeiro/fluxo-caixa")
+@Tag(name = "Fluxo de Caixa", description = "Painel de fluxo de caixa, projecoes, contas financeiras e conciliacao bancaria")
+@RequestMapping({"/api/financeiro/fluxo-caixa", "/api/v1/financeiro/fluxo-caixa"})
 public class FluxoCaixaController {
 
     private final FluxoCaixaService fluxoCaixaService;
     private final AuthorizationService authorizationService;
     private final TenantScopeService tenantScopeService;
-
-    @Autowired(required = false)
-    private TenantFeatureGuardService tenantFeatureGuardService;
-    @Autowired(required = false)
-    private Service.FilialAccessGuardService filialAccessGuardService;
+    private final TenantFeatureGuardService tenantFeatureGuardService;
+    private final FilialAccessGuardService filialAccessGuardService;
 
     public FluxoCaixaController(
             FluxoCaixaService fluxoCaixaService,
@@ -61,6 +62,22 @@ public class FluxoCaixaController {
         this.fluxoCaixaService = fluxoCaixaService;
         this.authorizationService = authorizationService;
         this.tenantScopeService = tenantScopeService;
+        this.tenantFeatureGuardService = null;
+        this.filialAccessGuardService = null;
+    }
+
+    @Autowired
+    public FluxoCaixaController(
+            FluxoCaixaService fluxoCaixaService,
+            AuthorizationService authorizationService,
+            TenantScopeService tenantScopeService,
+            ObjectProvider<TenantFeatureGuardService> tenantFeatureGuardProvider,
+            ObjectProvider<FilialAccessGuardService> filialAccessGuardProvider) {
+        this.fluxoCaixaService = fluxoCaixaService;
+        this.authorizationService = authorizationService;
+        this.tenantScopeService = tenantScopeService;
+        this.tenantFeatureGuardService = tenantFeatureGuardProvider.getIfAvailable();
+        this.filialAccessGuardService = filialAccessGuardProvider.getIfAvailable();
     }
 
     @GetMapping

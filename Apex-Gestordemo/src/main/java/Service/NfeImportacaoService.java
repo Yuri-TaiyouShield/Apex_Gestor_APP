@@ -31,6 +31,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -47,20 +48,52 @@ public class NfeImportacaoService {
     private static final String AVISO_SEFAZ_MANUAL =
             "Importacao manual de XML: a situacao cadastral ou eventual cancelamento desta NF-e perante a SEFAZ nao foi verificada automaticamente.";
 
-    @Autowired private NfeXmlParserService xmlParserService;
-    @Autowired private NfeCustoConversaoCalculator custoCalculator;
-    @Autowired private NotaFiscalEntradaRepository nfRepository;
-    @Autowired private FornecedorRepository fornecedorRepository;
-    @Autowired private ProdutoRepository produtoRepository;
-    @Autowired private ProdutoFornecedorRepository produtoFornecedorRepository;
-    @Autowired private CategoriaRepository categoriaRepository;
-    @Autowired private FilialRepository filialRepository;
-    @Autowired private ContaPagarRepository contaPagarRepository;
-    @Autowired private EstoqueMovimentacaoService estoqueMovimentacaoService;
-    @Autowired private AuditTrailService auditTrailService;
-    @Autowired private PrivacyGuardService privacyGuardService;
-    @Autowired(required = false) private AuthorizationService authorizationService;
-    @Autowired(required = false) private UnidadeMedidaConversaoService unidadeMedidaConversaoService;
+    private final NfeXmlParserService xmlParserService;
+    private final NfeCustoConversaoCalculator custoCalculator;
+    private final NotaFiscalEntradaRepository nfRepository;
+    private final FornecedorRepository fornecedorRepository;
+    private final ProdutoRepository produtoRepository;
+    private final ProdutoFornecedorRepository produtoFornecedorRepository;
+    private final CategoriaRepository categoriaRepository;
+    private final FilialRepository filialRepository;
+    private final ContaPagarRepository contaPagarRepository;
+    private final EstoqueMovimentacaoService estoqueMovimentacaoService;
+    private final AuditTrailService auditTrailService;
+    private final PrivacyGuardService privacyGuardService;
+    private final AuthorizationService authorizationService;
+    private final UnidadeMedidaConversaoService unidadeMedidaConversaoService;
+
+    @Autowired
+    public NfeImportacaoService(
+            NfeXmlParserService xmlParserService,
+            NfeCustoConversaoCalculator custoCalculator,
+            NotaFiscalEntradaRepository nfRepository,
+            FornecedorRepository fornecedorRepository,
+            ProdutoRepository produtoRepository,
+            ProdutoFornecedorRepository produtoFornecedorRepository,
+            CategoriaRepository categoriaRepository,
+            FilialRepository filialRepository,
+            ContaPagarRepository contaPagarRepository,
+            EstoqueMovimentacaoService estoqueMovimentacaoService,
+            AuditTrailService auditTrailService,
+            PrivacyGuardService privacyGuardService,
+            ObjectProvider<AuthorizationService> authorizationProvider,
+            ObjectProvider<UnidadeMedidaConversaoService> unidadeMedidaConversaoProvider) {
+        this.xmlParserService = xmlParserService;
+        this.custoCalculator = custoCalculator;
+        this.nfRepository = nfRepository;
+        this.fornecedorRepository = fornecedorRepository;
+        this.produtoRepository = produtoRepository;
+        this.produtoFornecedorRepository = produtoFornecedorRepository;
+        this.categoriaRepository = categoriaRepository;
+        this.filialRepository = filialRepository;
+        this.contaPagarRepository = contaPagarRepository;
+        this.estoqueMovimentacaoService = estoqueMovimentacaoService;
+        this.auditTrailService = auditTrailService;
+        this.privacyGuardService = privacyGuardService;
+        this.authorizationService = authorizationProvider == null ? null : authorizationProvider.getIfAvailable();
+        this.unidadeMedidaConversaoService = unidadeMedidaConversaoProvider == null ? null : unidadeMedidaConversaoProvider.getIfAvailable();
+    }
 
     @Transactional(readOnly = true)
     public NfeXmlPreviewResponseDTO preAnalisar(String rawXml, Long empresaId, Long filialId, HttpServletRequest request) {

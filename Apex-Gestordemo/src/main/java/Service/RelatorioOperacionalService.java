@@ -30,16 +30,25 @@ public class RelatorioOperacionalService {
             VendaStatus.TROCA_TOTAL,
             VendaStatus.DEVOLVIDA);
 
+    private final ClienteRepository clienteRepository;
+    private final ProdutoRepository produtoRepository;
+    private final UsuarioRepository usuarioRepository;
+    private final VendaRepository vendaRepository;
+    private final FornecedorRepository fornecedorRepository;
+
     @Autowired
-    private ClienteRepository clienteRepository;
-    @Autowired
-    private ProdutoRepository produtoRepository;
-    @Autowired
-    private UsuarioRepository usuarioRepository;
-    @Autowired
-    private VendaRepository vendaRepository;
-    @Autowired
-    private FornecedorRepository fornecedorRepository;
+    public RelatorioOperacionalService(
+            ClienteRepository clienteRepository,
+            ProdutoRepository produtoRepository,
+            UsuarioRepository usuarioRepository,
+            VendaRepository vendaRepository,
+            FornecedorRepository fornecedorRepository) {
+        this.clienteRepository = clienteRepository;
+        this.produtoRepository = produtoRepository;
+        this.usuarioRepository = usuarioRepository;
+        this.vendaRepository = vendaRepository;
+        this.fornecedorRepository = fornecedorRepository;
+    }
 
     public RelatorioOperacionalDTO clientes(Long empresaId, Long filialId) {
         List<Cliente> clientes = clienteRepository

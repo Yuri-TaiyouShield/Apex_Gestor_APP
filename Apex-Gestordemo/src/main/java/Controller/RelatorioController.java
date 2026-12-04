@@ -9,29 +9,43 @@ import Service.TenantFeatureGuardService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexFeature;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/relatorios")
+@Tag(name = "Relatorios", description = "Relatorios financeiros e operacionais gerenciais")
+@RequestMapping({"/api/relatorios", "/api/v1/relatorios"})
 public class RelatorioController {
 
+    private final FinanceiroService financeiroService;
+    private final RelatorioOperacionalService relatorioOperacionalService;
+    private final TenantScopeService tenantScopeService;
+    private final AuthorizationService authorizationService;
+    private final TenantFeatureGuardService tenantFeatureGuardService;
+
     @Autowired
-    private FinanceiroService financeiroService;
-    @Autowired
-    private RelatorioOperacionalService relatorioOperacionalService;
-    @Autowired
-    private TenantScopeService tenantScopeService;
-    @Autowired
-    private AuthorizationService authorizationService;
-    @Autowired(required = false)
-    private TenantFeatureGuardService tenantFeatureGuardService;
+    public RelatorioController(
+            FinanceiroService financeiroService,
+            RelatorioOperacionalService relatorioOperacionalService,
+            TenantScopeService tenantScopeService,
+            AuthorizationService authorizationService,
+            ObjectProvider<TenantFeatureGuardService> tenantFeatureGuardProvider) {
+        this.financeiroService = financeiroService;
+        this.relatorioOperacionalService = relatorioOperacionalService;
+        this.tenantScopeService = tenantScopeService;
+        this.authorizationService = authorizationService;
+        this.tenantFeatureGuardService = tenantFeatureGuardProvider.getIfAvailable();
+    }
 
     @GetMapping("/financeiro")
+    @Operation(summary = "Gerar relatorio financeiro por periodo")
     public ResponseEntity<RelatorioFinanceiroDTO> getFinanceiro(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,

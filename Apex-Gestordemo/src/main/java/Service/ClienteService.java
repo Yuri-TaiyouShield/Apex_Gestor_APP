@@ -20,10 +20,16 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class ClienteService {
 
+    private final ClienteRepository clienteRepository;
+    private final EnderecoRepository enderecoRepository;
+
     @Autowired
-    private ClienteRepository clienteRepository;
-    @Autowired
-    private EnderecoRepository enderecoRepository;
+    public ClienteService(
+            ClienteRepository clienteRepository,
+            EnderecoRepository enderecoRepository) {
+        this.clienteRepository = clienteRepository;
+        this.enderecoRepository = enderecoRepository;
+    }
 
     public List<Cliente> listarTodos(Long empresaId, Long filialId) {
         requireTenant(empresaId, filialId);

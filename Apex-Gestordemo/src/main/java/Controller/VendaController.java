@@ -14,18 +14,32 @@ import Model.ProdutoVenda;
 import Model.Usuario;
 import Model.Venda;
 import Model.VendaPagamento;
+import Model.VendaStatus;
 import Service.AuditTrailService;
 import Service.AuthorizationService;
 import Service.PrivacyGuardService;
 import Service.TenantScopeService;
 import Service.VendaService;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import com.apexgestor.financeiro.analitico.TenantSpecificationUtils;
+import com.apexgestor.financeiro.analitico.VendaResponseAssembler;
+import com.apexgestor.shared.pagination.PageResponse;
+import com.apexgestor.shared.pagination.PaginationUtils;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,21 +53,38 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/vendas")
+@Tag(name = "Vendas", description = "Fluxo de vendas, envio ao caixa, cancelamentos e devolucoes")
+@RequestMapping({"/api/vendas", "/api/v1/vendas"})
 public class VendaController {
 
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "idVenda", "numeroVenda", "dataVenda", "valorTotal", "statusOperacional");
+
+    private final VendaService vendaService;
+    private final VendaResponseAssembler vendaResponseAssembler;
+    private final AuthorizationService authorizationService;
+    private final AuditTrailService auditTrailService;
+    private final TenantScopeService tenantScopeService;
+    private final PrivacyGuardService privacyGuardService;
+
     @Autowired
-    private VendaService vendaService;
-    @Autowired
-    private AuthorizationService authorizationService;
-    @Autowired
-    private AuditTrailService auditTrailService;
-    @Autowired
-    private TenantScopeService tenantScopeService;
-    @Autowired
-    private PrivacyGuardService privacyGuardService;
+    public VendaController(
+            VendaService vendaService,
+            VendaResponseAssembler vendaResponseAssembler,
+            AuthorizationService authorizationService,
+            AuditTrailService auditTrailService,
+            TenantScopeService tenantScopeService,
+            PrivacyGuardService privacyGuardService) {
+        this.vendaService = vendaService;
+        this.vendaResponseAssembler = vendaResponseAssembler;
+        this.authorizationService = authorizationService;
+        this.auditTrailService = auditTrailService;
+        this.tenantScopeService = tenantScopeService;
+        this.privacyGuardService = privacyGuardService;
+    }
 
     @GetMapping
+    @Operation(summary = "Listar vendas no escopo do usuario e tenant")
     public List<VendaResponseDTO> listarTodos(HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.SALE_CREATE, "Vendas", "listar vendas");
         return filtrarEscopoVendedor(vendaService.listarTodos(empresaId(request), filialId(request)), request).stream()
@@ -61,7 +92,33 @@ public class VendaController {
                 .toList();
     }
 
+    @GetMapping("/paginado")
+    @Operation(summary = "Listar vendas paginadas com filtros e ordenacao")
+    public PageResponse<VendaResponseDTO> listarPaginado(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) LocalDate dataInicio,
+            @RequestParam(required = false) LocalDate dataFim,
+            HttpServletRequest request) {
+        authorizationService.require(request, ApexPermission.SALE_CREATE, "Vendas", "listar vendas paginado");
+        Pageable pageable = PaginationUtils.toPageable(
+                page, size, sort, ALLOWED_SORT_FIELDS, Sort.by(Sort.Direction.DESC, "dataVenda"));
+        Specification<Venda> sellerSpec = sellerScopeSpecification(request);
+        Specification<Venda> statusSpec = vendaStatusSpecification(status);
+        Specification<Venda> spec = TenantSpecificationUtils.combine(
+                TenantSpecificationUtils.byTenant(empresaId(request), filialId(request)),
+                sellerSpec,
+                statusSpec,
+                TenantSpecificationUtils.dateTimeBetween("dataVenda", dataInicio, dataFim),
+                TenantSpecificationUtils.textSearch(q, "numeroVenda", "observacao"));
+        return vendaResponseAssembler.listarPaginado(spec, pageable);
+    }
+
     @GetMapping("/historico")
+    @Operation(summary = "Consultar historico de vendas")
     public List<VendaResponseDTO> historico(@RequestParam(required = false) String q,
             @RequestParam(required = false) String status, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.SALE_HISTORY_VIEW, "Vendas", "consultar historico");
@@ -80,14 +137,13 @@ public class VendaController {
     }
 
     @GetMapping("/{id}")
+    @Operation(summary = "Buscar venda por ID")
     public ResponseEntity<VendaResponseDTO> buscarPorId(@PathVariable Long id, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.SALE_CREATE, "Vendas", "consultar venda");
-        return vendaService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(venda -> {
-                    requireOwnerIfSeller(venda, request);
-                    return ResponseEntity.ok(toResponse(venda));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        Venda venda = vendaService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Venda nao encontrada."));
+        requireOwnerIfSeller(venda, request);
+        return ResponseEntity.ok(toResponse(venda));
     }
 
     @PostMapping
@@ -238,86 +294,30 @@ public class VendaController {
     }
 
     private VendaResponseDTO toResponse(Venda venda) {
-        return new VendaResponseDTO(
-                venda.getIdVenda(),
-                venda.getCliente() == null ? null : venda.getCliente().getIdCliente(),
-                venda.getCliente() == null ? null : venda.getCliente().getNomeRazao(),
-                venda.getUsuario() == null ? null : venda.getUsuario().getIdUsuario(),
-                venda.getUsuario() == null ? null : venda.getUsuario().getNome(),
-                venda.getNumeroVenda(),
-                status(venda),
-                venda.getValorTotal(),
-                venda.getDesconto(),
-                venda.getObservacao(),
-                venda.getEmpresaId(),
-                venda.getFilialId(),
-                venda.getCaixaSessaoId(),
-                venda.getCondicaoPagamentoId(),
-                venda.getFormaPagamentoRealId(),
-                venda.getValorRecebido(),
-                venda.getTroco(),
-                venda.getDiferenca(),
-                venda.getDataVenda(),
-                venda.getEnviadoCaixaEm(),
-                venda.getRecebidoCaixaEm(),
-                venda.getFinalizadoEm(),
-                venda.getMotivoRecusa(),
-                safeItems(venda),
-                safePagamentos(venda),
-                venda.getValorBruto(),
-                venda.getDescontoTipo(),
-                venda.getDescontoPercentual(),
-                venda.getMotivoDesconto(),
-                venda.getObservacaoEntrega(),
-                venda.getObservacaoFinanceira(),
-                venda.getValorPagoParcial(),
-                venda.getValorSaldoPendente());
+        return vendaResponseAssembler.toResponse(venda);
     }
 
-    private List<VendaResponseDTO.ItemDTO> safeItems(Venda venda) {
-        try {
-            return venda.getItens() == null ? List.of() : venda.getItens().stream()
-                    .map(item -> new VendaResponseDTO.ItemDTO(
-                            item.getProduto() == null ? null : item.getProduto().getIdProduto(),
-                            item.getProduto() == null ? null : item.getProduto().getDescricao(),
-                            item.getQuantidade(),
-                            item.getPrecoUnitario(),
-                            item.getPrecoTotal(),
-                            item.getValorBruto(),
-                            item.getDescontoTipo(),
-                            item.getDescontoPercentual(),
-                            item.getDescontoValor(),
-                            item.getUnidadeVenda(),
-                            item.getFatorConversaoVenda(),
-                            item.getQuantidadeEstoqueBaixada()))
-                    .toList();
-        } catch (RuntimeException ex) {
-            return List.of();
+    private Specification<Venda> sellerScopeSpecification(HttpServletRequest request) {
+        boolean vendedorPuro = privacyGuardService.currentRoles(request).contains("ROLE_VENDEDOR")
+                && !authorizationService.can(request, ApexPermission.SALE_CANCEL);
+        Long usuarioId = privacyGuardService.currentUserId(request);
+        if (vendedorPuro && usuarioId != null) {
+            return (root, query, cb) -> cb.equal(root.get("usuario").get("idUsuario"), usuarioId);
         }
+        return null;
     }
 
-    private List<VendaResponseDTO.PagamentoDTO> safePagamentos(Venda venda) {
-        try {
-            return venda.getPagamentos() == null ? List.of() : venda.getPagamentos().stream()
-                    .map(pagamento -> new VendaResponseDTO.PagamentoDTO(
-                            pagamento.getIdVendaPagamento(),
-                            pagamento.getFormaPagamento() == null ? null : pagamento.getFormaPagamento().getIdFormaPagamento(),
-                            pagamento.getFormaPagamento() == null ? null : pagamento.getFormaPagamento().getNome(),
-                            pagamento.getValorPago(),
-                            pagamento.getNumeroParcelas(),
-                            pagamento.getCreditoId(),
-                            pagamento.getStatusPagamento(),
-                            pagamento.getTaxaPercentual(),
-                            pagamento.getValorTaxa(),
-                            pagamento.getValorLiquido(),
-                            pagamento.getBandeira(),
-                            pagamento.getCodigoAutorizacao(),
-                            pagamento.getNsu(),
-                            pagamento.getDataVencimento()))
-                    .toList();
-        } catch (RuntimeException ex) {
-            return List.of();
+    private Specification<Venda> vendaStatusSpecification(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
         }
+        VendaStatus statusEnum;
+        try {
+            statusEnum = VendaStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Status de venda invalido.");
+        }
+        return (root, query, cb) -> cb.equal(root.get("statusOperacional"), statusEnum);
     }
 
     private String resumoVenda(Venda venda) {
@@ -345,12 +345,12 @@ public class VendaController {
                 || (venda.getUsuario() != null && contains(venda.getUsuario().getNome(), termo))) {
             return true;
         }
-        return safeItems(venda).stream().anyMatch(item -> contains(item.descricao(), termo)
+        return toResponse(venda).itens().stream().anyMatch(item -> contains(item.descricao(), termo)
                 || String.valueOf(item.produtoId()).equals(termo)
-                || venda.getItens().stream().anyMatch(raw -> raw.getProduto() != null
+                || (venda.getItens() != null && venda.getItens().stream().anyMatch(raw -> raw.getProduto() != null
                     && raw.getProduto().getIdProduto().equals(item.produtoId())
                     && (contains(raw.getProduto().getCodigoBarras(), termo)
-                        || contains(raw.getProduto().getCodigoInterno(), termo))));
+                        || contains(raw.getProduto().getCodigoInterno(), termo)))));
     }
 
     private void requireOwnerIfSeller(Venda venda, HttpServletRequest request) {

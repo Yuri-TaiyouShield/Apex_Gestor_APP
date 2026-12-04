@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import org.hibernate.Hibernate;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -36,22 +37,61 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class VendaService {
 
-    @Autowired private VendaRepository vendaRepository;
-    @Autowired private ProdutoRepository produtoRepository;
-    @Autowired private ClienteRepository clienteRepository;
-    @Autowired private UsuarioRepository usuarioRepository;
-    @Autowired private FormaPagamentoRepository formaPagamentoRepository;
-    @Autowired private CondicaoPagamentoRepository condicaoPagamentoRepository;
-    @Autowired private VendaPagamentoRepository vendaPagamentoRepository;
-    @Autowired private VendaEventoRepository vendaEventoRepository;
-    @Autowired private VendaDevolucaoRepository vendaDevolucaoRepository;
-    @Autowired private EstoqueMovimentacaoService estoqueMovimentacaoService;
-    @Autowired private CaixaService caixaService;
-    @Autowired private FinanceiroOperacionalService financeiroOperacionalService;
-    @Autowired private CreditoClienteService creditoClienteService;
-    @Autowired private AuditTrailService auditTrailService;
-    @Autowired private PrivacyGuardService privacyGuardService;
-    @Autowired(required = false) private UnidadeMedidaConversaoService unidadeMedidaConversaoService;
+    private VendaRepository vendaRepository;
+    private ProdutoRepository produtoRepository;
+    private ClienteRepository clienteRepository;
+    private UsuarioRepository usuarioRepository;
+    private FormaPagamentoRepository formaPagamentoRepository;
+    private CondicaoPagamentoRepository condicaoPagamentoRepository;
+    private VendaPagamentoRepository vendaPagamentoRepository;
+    private VendaEventoRepository vendaEventoRepository;
+    private VendaDevolucaoRepository vendaDevolucaoRepository;
+    private EstoqueMovimentacaoService estoqueMovimentacaoService;
+    private CaixaService caixaService;
+    private FinanceiroOperacionalService financeiroOperacionalService;
+    private CreditoClienteService creditoClienteService;
+    private AuditTrailService auditTrailService;
+    private PrivacyGuardService privacyGuardService;
+    private UnidadeMedidaConversaoService unidadeMedidaConversaoService;
+
+    public VendaService() {
+    }
+
+    @Autowired
+    public VendaService(
+            VendaRepository vendaRepository,
+            ProdutoRepository produtoRepository,
+            ClienteRepository clienteRepository,
+            UsuarioRepository usuarioRepository,
+            FormaPagamentoRepository formaPagamentoRepository,
+            CondicaoPagamentoRepository condicaoPagamentoRepository,
+            VendaPagamentoRepository vendaPagamentoRepository,
+            VendaEventoRepository vendaEventoRepository,
+            VendaDevolucaoRepository vendaDevolucaoRepository,
+            EstoqueMovimentacaoService estoqueMovimentacaoService,
+            CaixaService caixaService,
+            FinanceiroOperacionalService financeiroOperacionalService,
+            CreditoClienteService creditoClienteService,
+            AuditTrailService auditTrailService,
+            PrivacyGuardService privacyGuardService,
+            ObjectProvider<UnidadeMedidaConversaoService> unidadeMedidaConversaoProvider) {
+        this.vendaRepository = vendaRepository;
+        this.produtoRepository = produtoRepository;
+        this.clienteRepository = clienteRepository;
+        this.usuarioRepository = usuarioRepository;
+        this.formaPagamentoRepository = formaPagamentoRepository;
+        this.condicaoPagamentoRepository = condicaoPagamentoRepository;
+        this.vendaPagamentoRepository = vendaPagamentoRepository;
+        this.vendaEventoRepository = vendaEventoRepository;
+        this.vendaDevolucaoRepository = vendaDevolucaoRepository;
+        this.estoqueMovimentacaoService = estoqueMovimentacaoService;
+        this.caixaService = caixaService;
+        this.financeiroOperacionalService = financeiroOperacionalService;
+        this.creditoClienteService = creditoClienteService;
+        this.auditTrailService = auditTrailService;
+        this.privacyGuardService = privacyGuardService;
+        this.unidadeMedidaConversaoService = unidadeMedidaConversaoProvider == null ? null : unidadeMedidaConversaoProvider.getIfAvailable();
+    }
 
     @Transactional(readOnly = true)
     public List<Venda> listarTodos(Long empresaId, Long filialId) {

@@ -18,13 +18,31 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class FinanceiroOperacionalService {
-    @Autowired private ContaReceberRepository contaReceberRepository;
-    @Autowired private ContaPagarRepository contaPagarRepository;
-    @Autowired private CondicaoPagamentoRepository condicaoPagamentoRepository;
-    @Autowired private FornecedorRepository fornecedorRepository;
-    @Autowired private CategoriaRepository categoriaRepository;
-    @Autowired private FormaPagamentoRepository formaPagamentoRepository;
-    @Autowired private AuditTrailService auditTrailService;
+    private final ContaReceberRepository contaReceberRepository;
+    private final ContaPagarRepository contaPagarRepository;
+    private final CondicaoPagamentoRepository condicaoPagamentoRepository;
+    private final FornecedorRepository fornecedorRepository;
+    private final CategoriaRepository categoriaRepository;
+    private final FormaPagamentoRepository formaPagamentoRepository;
+    private final AuditTrailService auditTrailService;
+
+    @Autowired
+    public FinanceiroOperacionalService(
+            ContaReceberRepository contaReceberRepository,
+            ContaPagarRepository contaPagarRepository,
+            CondicaoPagamentoRepository condicaoPagamentoRepository,
+            FornecedorRepository fornecedorRepository,
+            CategoriaRepository categoriaRepository,
+            FormaPagamentoRepository formaPagamentoRepository,
+            AuditTrailService auditTrailService) {
+        this.contaReceberRepository = contaReceberRepository;
+        this.contaPagarRepository = contaPagarRepository;
+        this.condicaoPagamentoRepository = condicaoPagamentoRepository;
+        this.fornecedorRepository = fornecedorRepository;
+        this.categoriaRepository = categoriaRepository;
+        this.formaPagamentoRepository = formaPagamentoRepository;
+        this.auditTrailService = auditTrailService;
+    }
 
     @Transactional
     public ContaReceber registrarVendaFinalizada(Venda venda, HttpServletRequest request) {

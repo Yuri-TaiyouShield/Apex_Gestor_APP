@@ -13,16 +13,20 @@ import DTO.TransicaoOrcamentoRequestDTO;
 import Model.StatusVersaoOrcamento;
 import Model.TipoPeriodicidadeOrcamento;
 import Service.AuthorizationService;
+import Service.FilialAccessGuardService;
 import Service.OrcamentoEmpresarialService;
 import Service.TenantFeatureGuardService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexFeature;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -41,7 +45,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 @RestController
-@RequestMapping("/api/financeiro/orcamentos")
+@Tag(name = "Orcamento Empresarial", description = "Planejamento orcamentario, versoes, aprovacao e comparativo realizado")
+@RequestMapping({"/api/financeiro/orcamentos", "/api/v1/financeiro/orcamentos"})
 public class OrcamentoEmpresarialController {
 
     private final OrcamentoEmpresarialService orcamentoService;
@@ -49,9 +54,7 @@ public class OrcamentoEmpresarialController {
     private final AuthorizationService authorizationService;
     private final TenantScopeService tenantScopeService;
     private final ObjectMapper objectMapper;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private Service.FilialAccessGuardService filialAccessGuardService;
+    private final FilialAccessGuardService filialAccessGuardService;
 
     public OrcamentoEmpresarialController(
             OrcamentoEmpresarialService orcamentoService,
@@ -64,6 +67,23 @@ public class OrcamentoEmpresarialController {
         this.authorizationService = authorizationService;
         this.tenantScopeService = tenantScopeService;
         this.objectMapper = objectMapper;
+        this.filialAccessGuardService = null;
+    }
+
+    @Autowired
+    public OrcamentoEmpresarialController(
+            OrcamentoEmpresarialService orcamentoService,
+            TenantFeatureGuardService tenantFeatureGuardService,
+            AuthorizationService authorizationService,
+            TenantScopeService tenantScopeService,
+            ObjectMapper objectMapper,
+            ObjectProvider<FilialAccessGuardService> filialAccessGuardProvider) {
+        this.orcamentoService = orcamentoService;
+        this.tenantFeatureGuardService = tenantFeatureGuardService;
+        this.authorizationService = authorizationService;
+        this.tenantScopeService = tenantScopeService;
+        this.objectMapper = objectMapper;
+        this.filialAccessGuardService = filialAccessGuardProvider.getIfAvailable();
     }
 
     @GetMapping("/opcoes")

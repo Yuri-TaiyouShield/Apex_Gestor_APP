@@ -10,6 +10,7 @@ import jakarta.persistence.EntityNotFoundException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,14 +18,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class EstoqueMovimentacaoService {
 
+    private final EstoqueMovimentacaoRepository estoqueMovimentacaoRepository;
+    private final ProdutoRepository produtoRepository;
+    private final AuditTrailService auditTrailService;
+    private final UnidadeMedidaConversaoService unidadeMedidaConversaoService;
+
     @Autowired
-    private EstoqueMovimentacaoRepository estoqueMovimentacaoRepository;
-    @Autowired
-    private ProdutoRepository produtoRepository;
-    @Autowired
-    private AuditTrailService auditTrailService;
-    @Autowired(required = false)
-    private UnidadeMedidaConversaoService unidadeMedidaConversaoService;
+    public EstoqueMovimentacaoService(
+            EstoqueMovimentacaoRepository estoqueMovimentacaoRepository,
+            ProdutoRepository produtoRepository,
+            AuditTrailService auditTrailService,
+            ObjectProvider<UnidadeMedidaConversaoService> unidadeMedidaConversaoProvider) {
+        this.estoqueMovimentacaoRepository = estoqueMovimentacaoRepository;
+        this.produtoRepository = produtoRepository;
+        this.auditTrailService = auditTrailService;
+        this.unidadeMedidaConversaoService = unidadeMedidaConversaoProvider == null ? null : unidadeMedidaConversaoProvider.getIfAvailable();
+    }
 
     public List<EstoqueMovimentacao> listarPorProduto(Long produtoId) {
         return estoqueMovimentacaoRepository.findByProdutoIdProdutoOrderByCriadoEmDesc(produtoId);

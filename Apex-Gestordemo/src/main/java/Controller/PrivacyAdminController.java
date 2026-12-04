@@ -5,6 +5,8 @@ import DTO.LgpdSimulacaoAnonimizacaoDTO;
 import DTO.TitularDataRequestDTO;
 import DTO.TitularDataResponseDTO;
 import Service.DireitosTitularService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.Map;
@@ -19,7 +21,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/privacy")
+@Tag(name = "Privacidade LGPD Admin", description = "Solicitacoes de titulares, exportacao e anonimizacao")
+@RequestMapping({"/api/privacy", "/api/v1/privacy"})
 public class PrivacyAdminController {
 
     private final DireitosTitularService direitosTitularService;
@@ -29,6 +32,7 @@ public class PrivacyAdminController {
     }
 
     @PostMapping({"/admin/requests", "/requests"})
+    @Operation(summary = "Registrar solicitacao de titular LGPD")
     public ResponseEntity<TitularDataResponseDTO> registrarSolicitacao(
             @RequestBody TitularDataRequestDTO request,
             HttpServletRequest httpRequest) {

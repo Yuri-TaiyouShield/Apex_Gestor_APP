@@ -4,6 +4,7 @@ import Model.Menu;
 import Model.Perfil;
 import Repository.MenuRepository;
 import Repository.PerfilRepository;
+import jakarta.persistence.EntityNotFoundException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -14,12 +15,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PerfilService {
 
+    private final PerfilRepository repository;
+    private final MenuRepository menuRepository;
+    private final AuditTrailService auditTrailService;
+
     @Autowired
-    private PerfilRepository repository;
-    @Autowired
-    private MenuRepository menuRepository;
-    @Autowired
-    private AuditTrailService auditTrailService;
+    public PerfilService(
+            PerfilRepository repository,
+            MenuRepository menuRepository,
+            AuditTrailService auditTrailService) {
+        this.repository = repository;
+        this.menuRepository = menuRepository;
+        this.auditTrailService = auditTrailService;
+    }
 
     @Transactional(readOnly = true)
     public List<Perfil> listarTodos() {
@@ -42,7 +50,7 @@ public class PerfilService {
     }
 
     public Perfil desativar(Long id) {
-        Perfil obj = repository.findById(id).orElseThrow(() -> new RuntimeException("Perfil nao encontrado"));
+        Perfil obj = repository.findById(id).orElseThrow(() -> new EntityNotFoundException("Perfil nao encontrado"));
         String anterior = resumoPerfil(obj);
         obj.setStatus(0);
         Perfil salvo = repository.save(obj);
@@ -52,8 +60,8 @@ public class PerfilService {
 
     @Transactional
     public Perfil vincularMenu(Long perfilId, Long menuId) {
-        Perfil perfil = repository.findById(perfilId).orElseThrow(() -> new RuntimeException("Perfil nao encontrado"));
-        Menu menu = menuRepository.findById(menuId).orElseThrow(() -> new RuntimeException("Menu nao encontrado"));
+        Perfil perfil = repository.findById(perfilId).orElseThrow(() -> new EntityNotFoundException("Perfil nao encontrado"));
+        Menu menu = menuRepository.findById(menuId).orElseThrow(() -> new EntityNotFoundException("Menu nao encontrado"));
         if (menu.getPerfis() == null) {
             menu.setPerfis(new HashSet<>());
         }

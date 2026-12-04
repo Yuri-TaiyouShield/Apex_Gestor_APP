@@ -49,9 +49,7 @@ public class FinancialDocumentDeliveryService {
     private final int maxAttempts;
     private final long baseDelaySeconds;
     private final long maxDelaySeconds;
-
-    @Autowired(required = false)
-    private ObjectProvider<FinancialDocumentDeliveryService> selfProvider;
+    private final ObjectProvider<FinancialDocumentDeliveryService> selfProvider;
 
     public FinancialDocumentDeliveryService(
             FinancialDocumentDeliveryOutboxRepository outboxRepository,
@@ -60,6 +58,27 @@ public class FinancialDocumentDeliveryService {
             FinancialDocumentStateMachine stateMachine,
             DataProtectionService dataProtectionService,
             ObjectProvider<RabbitTemplate> rabbitTemplateProvider,
+            boolean rabbitEnabled,
+            String exchange,
+            String routingKey,
+            int maxAttempts,
+            long baseDelaySeconds,
+            long maxDelaySeconds
+    ) {
+        this(outboxRepository, documentRepository, messagingService, stateMachine, dataProtectionService,
+                rabbitTemplateProvider, null, rabbitEnabled, exchange, routingKey,
+                maxAttempts, baseDelaySeconds, maxDelaySeconds);
+    }
+
+    @Autowired
+    public FinancialDocumentDeliveryService(
+            FinancialDocumentDeliveryOutboxRepository outboxRepository,
+            FinancialDigitalDocumentRepository documentRepository,
+            FinancialDocumentMessagingService messagingService,
+            FinancialDocumentStateMachine stateMachine,
+            DataProtectionService dataProtectionService,
+            ObjectProvider<RabbitTemplate> rabbitTemplateProvider,
+            ObjectProvider<FinancialDocumentDeliveryService> selfProvider,
             @Value("${apex.messaging.rabbit.enabled:false}") boolean rabbitEnabled,
             @Value("${apex.messaging.rabbit.exchange:apex.events}") String exchange,
             @Value("${apex.messaging.rabbit.document-routing-key:financial.document.signed}") String routingKey,
@@ -73,6 +92,7 @@ public class FinancialDocumentDeliveryService {
         this.stateMachine = stateMachine;
         this.dataProtectionService = dataProtectionService;
         this.rabbitTemplateProvider = rabbitTemplateProvider;
+        this.selfProvider = selfProvider;
         this.rabbitEnabled = rabbitEnabled;
         this.exchange = exchange;
         this.routingKey = routingKey;

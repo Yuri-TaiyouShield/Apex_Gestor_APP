@@ -34,35 +34,40 @@ public class DireitosTitularService {
 
     private static final int MIN_JUSTIFICATION_LENGTH = 10;
 
-    @Autowired
-    private ClienteRepository clienteRepository;
+    private final ClienteRepository clienteRepository;
+    private final SolicitacaoTitularDadosRepository solicitacaoRepository;
+    private final VendaRepository vendaRepository;
+    private final ContaReceberRepository contaReceberRepository;
+    private final CreditoClienteRepository creditoClienteRepository;
+    private final PrivacyGuardService privacyGuardService;
+    private final AuthorizationService authorizationService;
+    private final TenantScopeService tenantScopeService;
+    private final SegregacaoFuncoesService segregacaoFuncoesService;
+    private final AuditTrailService auditTrailService;
 
     @Autowired
-    private SolicitacaoTitularDadosRepository solicitacaoRepository;
-
-    @Autowired
-    private VendaRepository vendaRepository;
-
-    @Autowired
-    private ContaReceberRepository contaReceberRepository;
-
-    @Autowired
-    private CreditoClienteRepository creditoClienteRepository;
-
-    @Autowired
-    private PrivacyGuardService privacyGuardService;
-
-    @Autowired
-    private AuthorizationService authorizationService;
-
-    @Autowired
-    private TenantScopeService tenantScopeService;
-
-    @Autowired
-    private SegregacaoFuncoesService segregacaoFuncoesService;
-
-    @Autowired
-    private AuditTrailService auditTrailService;
+    public DireitosTitularService(
+            ClienteRepository clienteRepository,
+            SolicitacaoTitularDadosRepository solicitacaoRepository,
+            VendaRepository vendaRepository,
+            ContaReceberRepository contaReceberRepository,
+            CreditoClienteRepository creditoClienteRepository,
+            PrivacyGuardService privacyGuardService,
+            AuthorizationService authorizationService,
+            TenantScopeService tenantScopeService,
+            SegregacaoFuncoesService segregacaoFuncoesService,
+            AuditTrailService auditTrailService) {
+        this.clienteRepository = clienteRepository;
+        this.solicitacaoRepository = solicitacaoRepository;
+        this.vendaRepository = vendaRepository;
+        this.contaReceberRepository = contaReceberRepository;
+        this.creditoClienteRepository = creditoClienteRepository;
+        this.privacyGuardService = privacyGuardService;
+        this.authorizationService = authorizationService;
+        this.tenantScopeService = tenantScopeService;
+        this.segregacaoFuncoesService = segregacaoFuncoesService;
+        this.auditTrailService = auditTrailService;
+    }
 
     @Transactional
     public TitularDataResponseDTO registrarSolicitacao(TitularDataRequestDTO request, HttpServletRequest httpRequest) {

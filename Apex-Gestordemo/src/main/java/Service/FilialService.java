@@ -17,11 +17,25 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class FilialService {
 
-    @Autowired private FilialRepository filialRepository;
-    @Autowired private EmpresaRepository empresaRepository;
-    @Autowired private FilialAccessGuardService filialAccessGuardService;
-    @Autowired private PrivacyGuardService privacyGuardService;
-    @Autowired private AuditTrailService auditTrailService;
+    private final FilialRepository filialRepository;
+    private final EmpresaRepository empresaRepository;
+    private final FilialAccessGuardService filialAccessGuardService;
+    private final PrivacyGuardService privacyGuardService;
+    private final AuditTrailService auditTrailService;
+
+    @Autowired
+    public FilialService(
+            FilialRepository filialRepository,
+            EmpresaRepository empresaRepository,
+            FilialAccessGuardService filialAccessGuardService,
+            PrivacyGuardService privacyGuardService,
+            AuditTrailService auditTrailService) {
+        this.filialRepository = filialRepository;
+        this.empresaRepository = empresaRepository;
+        this.filialAccessGuardService = filialAccessGuardService;
+        this.privacyGuardService = privacyGuardService;
+        this.auditTrailService = auditTrailService;
+    }
 
     @Transactional(readOnly = true)
     public List<FilialResponseDTO> listarAutorizadas(HttpServletRequest request, Long empresaId, Long currentFilialId) {

@@ -17,16 +17,20 @@ import DTO.RecalcularForecastRequestDTO;
 import Model.StatusVersaoForecast;
 import Model.TipoCenarioForecast;
 import Service.AuthorizationService;
+import Service.FilialAccessGuardService;
 import Service.ForecastEstrategicoService;
 import Service.TenantFeatureGuardService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexFeature;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -48,7 +52,8 @@ import tools.jackson.databind.ObjectMapper;
  * Protegido por licenciamento (FINANCIAL_CORE + ADVANCED_FINANCE), RBAC granular e multi-tenancy JWT.
  */
 @RestController
-@RequestMapping("/api/financeiro/forecast")
+@Tag(name = "Forecast Estrategico", description = "Planejamento financeiro, cenarios de forecast, comparativos e acuracia")
+@RequestMapping({"/api/financeiro/forecast", "/api/v1/financeiro/forecast"})
 public class ForecastPlanejamentoController {
 
     private final ForecastEstrategicoService forecastService;
@@ -56,9 +61,7 @@ public class ForecastPlanejamentoController {
     private final TenantFeatureGuardService tenantFeatureGuardService;
     private final AuthorizationService authorizationService;
     private final ObjectMapper objectMapper;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private Service.FilialAccessGuardService filialAccessGuardService;
+    private final FilialAccessGuardService filialAccessGuardService;
 
     public ForecastPlanejamentoController(
             ForecastEstrategicoService forecastService,
@@ -71,6 +74,23 @@ public class ForecastPlanejamentoController {
         this.tenantFeatureGuardService = tenantFeatureGuardService;
         this.authorizationService = authorizationService;
         this.objectMapper = objectMapper;
+        this.filialAccessGuardService = null;
+    }
+
+    @Autowired
+    public ForecastPlanejamentoController(
+            ForecastEstrategicoService forecastService,
+            TenantScopeService tenantScopeService,
+            TenantFeatureGuardService tenantFeatureGuardService,
+            AuthorizationService authorizationService,
+            ObjectMapper objectMapper,
+            ObjectProvider<FilialAccessGuardService> filialAccessGuardProvider) {
+        this.forecastService = forecastService;
+        this.tenantScopeService = tenantScopeService;
+        this.tenantFeatureGuardService = tenantFeatureGuardService;
+        this.authorizationService = authorizationService;
+        this.objectMapper = objectMapper;
+        this.filialAccessGuardService = filialAccessGuardProvider.getIfAvailable();
     }
 
     @GetMapping("/opcoes")

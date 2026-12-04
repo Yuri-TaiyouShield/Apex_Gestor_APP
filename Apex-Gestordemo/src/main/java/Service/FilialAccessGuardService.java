@@ -26,11 +26,25 @@ public class FilialAccessGuardService {
             "ROLE_DONO",
             "ROLE_DONO_GERENTE");
 
-    @Autowired private FilialRepository filialRepository;
-    @Autowired private UsuarioFilialRepository usuarioFilialRepository;
-    @Autowired private UsuarioRepository usuarioRepository;
-    @Autowired private PrivacyGuardService privacyGuardService;
-    @Autowired private AuditTrailService auditTrailService;
+    private final FilialRepository filialRepository;
+    private final UsuarioFilialRepository usuarioFilialRepository;
+    private final UsuarioRepository usuarioRepository;
+    private final PrivacyGuardService privacyGuardService;
+    private final AuditTrailService auditTrailService;
+
+    @Autowired
+    public FilialAccessGuardService(
+            FilialRepository filialRepository,
+            UsuarioFilialRepository usuarioFilialRepository,
+            UsuarioRepository usuarioRepository,
+            PrivacyGuardService privacyGuardService,
+            AuditTrailService auditTrailService) {
+        this.filialRepository = filialRepository;
+        this.usuarioFilialRepository = usuarioFilialRepository;
+        this.usuarioRepository = usuarioRepository;
+        this.privacyGuardService = privacyGuardService;
+        this.auditTrailService = auditTrailService;
+    }
 
     public boolean podeConsolidarMultiCnpj(HttpServletRequest request) {
         if (request == null) {

@@ -24,8 +24,16 @@ public class DashboardVendedorService {
     private static final Set<VendaStatus> CONCLUIDAS = Set.of(
             VendaStatus.FINALIZADA, VendaStatus.TROCA_PARCIAL, VendaStatus.TROCA_TOTAL);
 
-    @Autowired private VendaRepository vendaRepository;
-    @Autowired private MetaVendedorRepository metaVendedorRepository;
+    private final VendaRepository vendaRepository;
+    private final MetaVendedorRepository metaVendedorRepository;
+
+    @Autowired
+    public DashboardVendedorService(
+            VendaRepository vendaRepository,
+            MetaVendedorRepository metaVendedorRepository) {
+        this.vendaRepository = vendaRepository;
+        this.metaVendedorRepository = metaVendedorRepository;
+    }
 
     @Transactional(readOnly = true)
     public DashboardVendedorDTO calcular(Long usuarioId, Long empresaId, Long filialId, boolean verCanceladas) {

@@ -5,17 +5,30 @@ import DTO.DespesaResponseDTO;
 import DTO.PagarDespesaRequestDTO;
 import DTO.TipoDespesaRequestDTO;
 import DTO.TipoDespesaResponseDTO;
+import Model.Despesa;
 import Service.AuthorizationService;
 import Service.DespesaService;
 import Service.TenantFeatureGuardService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexFeature;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import com.apexgestor.financeiro.analitico.DespesaQueryRepository;
+import com.apexgestor.financeiro.analitico.TenantSpecificationUtils;
+import com.apexgestor.shared.pagination.PageResponse;
+import com.apexgestor.shared.pagination.PaginationUtils;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,39 +43,74 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/despesas")
+@Tag(name = "Despesas", description = "Gestao de despesas operacionais e tipos de despesa")
+@RequestMapping({"/api/despesas", "/api/v1/despesas"})
 public class DespesaController {
 
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "idDespesa", "descricao", "valor", "dataVencimento", "dataPagamento", "status");
+
     private final DespesaService despesaService;
+    private final DespesaQueryRepository despesaQueryRepository;
     private final AuthorizationService authorizationService;
     private final TenantScopeService tenantScopeService;
+    private final TenantFeatureGuardService tenantFeatureGuardService;
 
-    @Autowired(required = false)
-    private TenantFeatureGuardService tenantFeatureGuardService;
-
+    @Autowired
     public DespesaController(
             DespesaService despesaService,
+            DespesaQueryRepository despesaQueryRepository,
             AuthorizationService authorizationService,
-            TenantScopeService tenantScopeService) {
+            TenantScopeService tenantScopeService,
+            ObjectProvider<TenantFeatureGuardService> tenantFeatureGuardProvider) {
         this.despesaService = despesaService;
+        this.despesaQueryRepository = despesaQueryRepository;
         this.authorizationService = authorizationService;
         this.tenantScopeService = tenantScopeService;
+        this.tenantFeatureGuardService = tenantFeatureGuardProvider.getIfAvailable();
     }
 
     @GetMapping
+    @Operation(summary = "Listar todas as despesas do tenant")
     public List<DespesaResponseDTO> listar(HttpServletRequest request) {
         requireCoreLicense(request, "listar despesas");
         authorizationService.require(request, ApexPermission.FINANCE_VIEW, "Financeiro", "listar despesas");
         return despesaService.listarTodos(empresaId(request), filialId(request));
     }
 
+    @GetMapping("/paginado")
+    @Operation(summary = "Listar despesas paginadas com filtros e ordenacao")
+    public PageResponse<DespesaResponseDTO> listarPaginado(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate vencimentoInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate vencimentoFim,
+            HttpServletRequest request) {
+        requireCoreLicense(request, "listar despesas paginado");
+        authorizationService.require(request, ApexPermission.FINANCE_VIEW, "Financeiro", "listar despesas paginado");
+        Long empresa = empresaId(request);
+        Long filial = filialId(request);
+        Pageable pageable = PaginationUtils.toPageable(
+                page, size, sort, ALLOWED_SORT_FIELDS, Sort.by(Sort.Direction.DESC, "dataVencimento"));
+        Specification<Despesa> spec = TenantSpecificationUtils.combine(
+                TenantSpecificationUtils.byTenant(empresa, filial),
+                TenantSpecificationUtils.byStatus(status),
+                TenantSpecificationUtils.dateBetween("dataVencimento", vencimentoInicio, vencimentoFim),
+                TenantSpecificationUtils.textSearch(q, "descricao"));
+        return despesaService.listarPaginado(despesaQueryRepository, spec, pageable, empresa, filial);
+    }
+
     @GetMapping("/{id}")
+    @Operation(summary = "Buscar despesa por ID")
     public ResponseEntity<DespesaResponseDTO> buscarPorId(@PathVariable Long id, HttpServletRequest request) {
         requireCoreLicense(request, "consultar despesa");
         authorizationService.require(request, ApexPermission.FINANCE_VIEW, "Financeiro", "consultar despesa");
-        return despesaService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        DespesaResponseDTO dto = despesaService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Despesa nao encontrada."));
+        return ResponseEntity.ok(dto);
     }
 
     @PostMapping

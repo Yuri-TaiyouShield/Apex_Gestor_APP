@@ -10,6 +10,7 @@ import jakarta.persistence.EntityNotFoundException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -17,14 +18,22 @@ import org.springframework.stereotype.Service;
 @Service
 public class UsuarioService {
 
+    private final UsuarioRepository usuarioRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final PerfilRepository perfilRepository;
+    private final JwtSessionDenylistService jwtSessionDenylistService;
+
     @Autowired
-    private UsuarioRepository usuarioRepository;
-    @Autowired
-    private PasswordEncoder passwordEncoder;
-    @Autowired
-    private PerfilRepository perfilRepository;
-    @Autowired(required = false)
-    private JwtSessionDenylistService jwtSessionDenylistService;
+    public UsuarioService(
+            UsuarioRepository usuarioRepository,
+            PasswordEncoder passwordEncoder,
+            PerfilRepository perfilRepository,
+            ObjectProvider<JwtSessionDenylistService> jwtSessionDenylistProvider) {
+        this.usuarioRepository = usuarioRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.perfilRepository = perfilRepository;
+        this.jwtSessionDenylistService = jwtSessionDenylistProvider == null ? null : jwtSessionDenylistProvider.getIfAvailable();
+    }
 
     public List<Usuario> listarTodos(Long empresaId, Long filialId) {
         requireTenant(empresaId, filialId);

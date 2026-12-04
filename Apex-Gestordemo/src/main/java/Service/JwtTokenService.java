@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -28,9 +29,7 @@ public class JwtTokenService {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final byte[] secret;
-
-    @Autowired(required = false)
-    private JwtSessionDenylistService sessionDenylistService;
+    private final JwtSessionDenylistService sessionDenylistService;
 
     @Value("${apex.jwt.issuer:apex-gestor}")
     private String issuer = "apex-gestor";
@@ -38,13 +37,21 @@ public class JwtTokenService {
     @Value("${apex.jwt.audience:apex-api}")
     private String audience = "apex-api";
 
-    public JwtTokenService(@Value("${apex.jwt.secret}") String secret) {
+    public JwtTokenService(String secret) {
+        this(secret, null);
+    }
+
+    @Autowired
+    public JwtTokenService(
+            @Value("${apex.jwt.secret}") String secret,
+            ObjectProvider<JwtSessionDenylistService> sessionDenylistProvider) {
         if (secret == null || secret.isBlank() || secret.length() < 32
                 || secret.chars().anyMatch(Character::isWhitespace)) {
             throw new IllegalStateException(
                     "apex.jwt.secret deve existir, ter ao menos 32 caracteres e nao conter espacos.");
         }
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
+        this.sessionDenylistService = sessionDenylistProvider == null ? null : sessionDenylistProvider.getIfAvailable();
     }
 
     public String issueAccessToken(Long userId,

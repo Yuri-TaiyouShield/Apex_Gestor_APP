@@ -13,10 +13,22 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CreditoClienteService {
-    @Autowired private CreditoClienteRepository creditoRepository;
-    @Autowired private CreditoMovimentacaoRepository movimentacaoRepository;
-    @Autowired private PrivacyGuardService privacyGuardService;
-    @Autowired private AuditTrailService auditTrailService;
+    private final CreditoClienteRepository creditoRepository;
+    private final CreditoMovimentacaoRepository movimentacaoRepository;
+    private final PrivacyGuardService privacyGuardService;
+    private final AuditTrailService auditTrailService;
+
+    @Autowired
+    public CreditoClienteService(
+            CreditoClienteRepository creditoRepository,
+            CreditoMovimentacaoRepository movimentacaoRepository,
+            PrivacyGuardService privacyGuardService,
+            AuditTrailService auditTrailService) {
+        this.creditoRepository = creditoRepository;
+        this.movimentacaoRepository = movimentacaoRepository;
+        this.privacyGuardService = privacyGuardService;
+        this.auditTrailService = auditTrailService;
+    }
 
     public List<CreditoCliente> listarDisponiveis(Long clienteId, Long empresaId, Long filialId) {
         return creditoRepository.findByClienteIdAndEmpresaIdAndFilialIdAndStatusInOrderByCriadoEmAsc(

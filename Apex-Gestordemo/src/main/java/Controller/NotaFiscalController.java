@@ -15,13 +15,26 @@ import Service.NfeImportacaoService;
 import Service.NotaFiscalService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import com.apexgestor.financeiro.analitico.NotaFiscalQueryRepository;
+import com.apexgestor.financeiro.analitico.PaginacaoQueryService;
+import com.apexgestor.financeiro.analitico.TenantSpecificationUtils;
+import com.apexgestor.shared.pagination.PageResponse;
+import com.apexgestor.shared.pagination.PaginationUtils;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -30,25 +43,70 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/api/nfs")
+@Tag(name = "Notas Fiscais", description = "Entrada de notas fiscais, importacao XML NF-e e vinculos de-para")
+@RequestMapping({"/api/nfs", "/api/v1/nfs"})
 public class NotaFiscalController {
-    @Autowired private NotaFiscalService service;
-    @Autowired private NfeImportacaoService nfeImportacaoService;
-    @Autowired private AuthorizationService auth;
-    @Autowired private TenantScopeService tenant;
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "idNfEntrada", "numero", "serie", "dataEmissao", "dataEntrada", "valorTotal");
+
+    private final NotaFiscalService service;
+    private final NfeImportacaoService nfeImportacaoService;
+    private final NotaFiscalQueryRepository notaFiscalQueryRepository;
+    private final PaginacaoQueryService paginacaoQueryService;
+    private final AuthorizationService auth;
+    private final TenantScopeService tenant;
+
+    @Autowired
+    public NotaFiscalController(
+            NotaFiscalService service,
+            NfeImportacaoService nfeImportacaoService,
+            NotaFiscalQueryRepository notaFiscalQueryRepository,
+            PaginacaoQueryService paginacaoQueryService,
+            AuthorizationService auth,
+            TenantScopeService tenant) {
+        this.service = service;
+        this.nfeImportacaoService = nfeImportacaoService;
+        this.notaFiscalQueryRepository = notaFiscalQueryRepository;
+        this.paginacaoQueryService = paginacaoQueryService;
+        this.auth = auth;
+        this.tenant = tenant;
+    }
 
     @GetMapping("/entrada")
+    @Operation(summary = "Listar todas as notas fiscais de entrada")
     public List<NotaFiscalEntradaResponseDTO> listar(HttpServletRequest r) {
         auth.require(r, ApexPermission.STOCK_CHANGE, "NotaFiscal", "listar notas de entrada");
         return service.listar(tenant.empresaId(r), tenant.filialId(r)).stream().map(this::toResponse).toList();
     }
 
+    @GetMapping("/entrada/paginado")
+    @Operation(summary = "Listar notas fiscais de entrada paginadas com filtros e ordenacao")
+    public PageResponse<NotaFiscalEntradaResponseDTO> listarPaginado(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) LocalDate dataInicio,
+            @RequestParam(required = false) LocalDate dataFim,
+            HttpServletRequest r) {
+        auth.require(r, ApexPermission.STOCK_CHANGE, "NotaFiscal", "listar notas de entrada paginado");
+        Pageable pageable = PaginationUtils.toPageable(
+                page, size, sort, ALLOWED_SORT_FIELDS, Sort.by(Sort.Direction.DESC, "dataEntrada"));
+        Specification<NotaFiscalEntrada> spec = TenantSpecificationUtils.combine(
+                TenantSpecificationUtils.byTenant(tenant.empresaId(r), tenant.filialId(r)),
+                TenantSpecificationUtils.dateTimeBetween("dataEntrada", dataInicio, dataFim),
+                TenantSpecificationUtils.textSearch(q, "numero", "serie", "chaveAcesso", "cnpjEmitente"));
+        return paginacaoQueryService.consultar(notaFiscalQueryRepository, spec, pageable, this::toResponse);
+    }
+
     @GetMapping("/entrada/{id}")
+    @Operation(summary = "Buscar nota fiscal de entrada por ID")
     public ResponseEntity<NotaFiscalEntradaResponseDTO> buscarPorId(@PathVariable Long id, HttpServletRequest r) {
         auth.require(r, ApexPermission.STOCK_CHANGE, "NotaFiscal", "consultar nota de entrada");
-        return service.buscarPorId(id, tenant.empresaId(r), tenant.filialId(r))
-                .map(n -> ResponseEntity.ok(toResponse(n)))
-                .orElse(ResponseEntity.notFound().build());
+        NotaFiscalEntrada nota = service.buscarPorId(id, tenant.empresaId(r), tenant.filialId(r))
+                .orElseThrow(() -> new EntityNotFoundException("Nota fiscal de entrada nao encontrada."));
+        return ResponseEntity.ok(toResponse(nota));
     }
 
     @GetMapping("/de-para")

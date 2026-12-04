@@ -1,6 +1,7 @@
 package Service;
 
 import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
@@ -25,8 +26,16 @@ public class DataProtectionService {
     @Value("${apex.privacy.hash-pepper:" + DEFAULT_LOCAL_PEPPER + "}")
     private String pepper = DEFAULT_LOCAL_PEPPER;
 
-    @Autowired(required = false)
-    private Environment environment;
+    private final Environment environment;
+
+    public DataProtectionService() {
+        this.environment = null;
+    }
+
+    @Autowired
+    public DataProtectionService(ObjectProvider<Environment> environmentProvider) {
+        this.environment = environmentProvider == null ? null : environmentProvider.getIfAvailable();
+    }
 
     @PostConstruct
     void validatePepperConfiguration() {

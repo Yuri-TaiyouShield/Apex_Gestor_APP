@@ -2,24 +2,38 @@ package Service;
 
 import Model.GrupoProduto;
 import Repository.GrupoProdutoRepository;
+import com.apexgestor.shared.cache.CacheConfig;
+import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 @Service
 public class GrupoProdutoService {
 
+    private final GrupoProdutoRepository grupoProdutoRepository;
+    private final AuditTrailService auditTrailService;
+
     @Autowired
-    private GrupoProdutoRepository grupoProdutoRepository;
-    @Autowired
-    private AuditTrailService auditTrailService;
+    public GrupoProdutoService(
+            GrupoProdutoRepository grupoProdutoRepository,
+            AuditTrailService auditTrailService) {
+        this.grupoProdutoRepository = grupoProdutoRepository;
+        this.auditTrailService = auditTrailService;
+    }
 
     public List<GrupoProduto> listarTodos() {
         return grupoProdutoRepository.findAll();
     }
 
+    @Cacheable(
+            cacheNames = CacheConfig.CACHE_CONFIG_EMPRESA,
+            key = "T(com.apexgestor.shared.cache.CacheConfig).tenantKey(#empresaId, #filialId, 'gruposProdutos')",
+            condition = "#empresaId != null && #empresaId > 0")
     public List<GrupoProduto> listarTodos(Long empresaId, Long filialId) {
         return grupoProdutoRepository.findVisibleToTenant(empresaId, filialId);
     }
@@ -38,6 +52,10 @@ public class GrupoProdutoService {
         return salvo;
     }
 
+    @CacheEvict(
+            cacheNames = CacheConfig.CACHE_CONFIG_EMPRESA,
+            key = "T(com.apexgestor.shared.cache.CacheConfig).tenantKey(#empresaId, #filialId, 'gruposProdutos')",
+            condition = "#empresaId != null && #empresaId > 0")
     public GrupoProduto salvar(GrupoProduto grupoProduto, Long empresaId, Long filialId) {
         if (grupoProduto.getNome() == null || grupoProduto.getNome().isBlank()) {
             throw new IllegalArgumentException("Nome do grupo de produto e obrigatorio.");
@@ -61,7 +79,7 @@ public class GrupoProdutoService {
 
     public GrupoProduto desativar(Long id) {
         GrupoProduto grupoProduto = grupoProdutoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Grupo de produto nao encontrado"));
+                .orElseThrow(() -> new EntityNotFoundException("Grupo de produto nao encontrado"));
         String anterior = resumo(grupoProduto);
         grupoProduto.setStatus(0);
         GrupoProduto salvo = grupoProdutoRepository.save(grupoProduto);
@@ -69,9 +87,13 @@ public class GrupoProdutoService {
         return salvo;
     }
 
+    @CacheEvict(
+            cacheNames = CacheConfig.CACHE_CONFIG_EMPRESA,
+            key = "T(com.apexgestor.shared.cache.CacheConfig).tenantKey(#empresaId, #filialId, 'gruposProdutos')",
+            condition = "#empresaId != null && #empresaId > 0")
     public GrupoProduto desativar(Long id, Long empresaId, Long filialId) {
         GrupoProduto grupoProduto = buscarPorId(id, empresaId, filialId)
-                .orElseThrow(() -> new RuntimeException("Grupo de produto nao encontrado no escopo da empresa/filial."));
+                .orElseThrow(() -> new EntityNotFoundException("Grupo de produto nao encontrado no escopo da empresa/filial."));
         if (grupoProduto.getEmpresaId() == null) {
             throw new AccessDeniedException("Registros globais do catalogo nao podem ser alterados pelo tenant.");
         }

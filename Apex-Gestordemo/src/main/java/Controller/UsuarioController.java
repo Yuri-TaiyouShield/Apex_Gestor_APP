@@ -11,6 +11,8 @@ import Service.AuthorizationService;
 import Service.TenantScopeService;
 import Service.UsuarioService;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -21,37 +23,55 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/usuarios")
+@Tag(name = "Usuarios", description = "Cadastro e gestao de usuarios do tenant")
+@RequestMapping({"/api/usuarios", "/api/v1/usuarios"})
 public class UsuarioController {
 
-    @Autowired private UsuarioService usuarioService;
-    @Autowired private AuditTrailService auditTrailService;
-    @Autowired private AuthorizationService authorizationService;
-    @Autowired private TenantScopeService tenantScopeService;
-    @Autowired private PerfilRepository perfilRepository;
+    private final UsuarioService usuarioService;
+    private final AuditTrailService auditTrailService;
+    private final AuthorizationService authorizationService;
+    private final TenantScopeService tenantScopeService;
+    private final PerfilRepository perfilRepository;
+
+    @Autowired
+    public UsuarioController(
+            UsuarioService usuarioService,
+            AuditTrailService auditTrailService,
+            AuthorizationService authorizationService,
+            TenantScopeService tenantScopeService,
+            PerfilRepository perfilRepository) {
+        this.usuarioService = usuarioService;
+        this.auditTrailService = auditTrailService;
+        this.authorizationService = authorizationService;
+        this.tenantScopeService = tenantScopeService;
+        this.perfilRepository = perfilRepository;
+    }
 
     @GetMapping
+    @Operation(summary = "Listar usuarios do tenant")
     public List<UsuarioResponseDTO> listarTodos(HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.USER_VIEW, "Usuarios", "listar usuarios");
         return usuarioService.listarTodos(empresaId(request), filialId(request)).stream().map(this::toResponse).toList();
     }
 
     @GetMapping("/{id}")
+    @Operation(summary = "Buscar usuario por ID")
     public ResponseEntity<UsuarioResponseDTO> buscarPorId(@PathVariable Long id, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.USER_VIEW, "Usuarios", "consultar usuario");
-        return usuarioService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(usuario -> ResponseEntity.ok(toResponse(usuario)))
-                .orElse(ResponseEntity.notFound().build());
+        Usuario usuario = usuarioService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Usuario nao encontrado."));
+        return ResponseEntity.ok(toResponse(usuario));
     }
 
     @GetMapping("/login/{login}")
+    @Operation(summary = "Buscar usuario por login")
     public ResponseEntity<UsuarioResponseDTO> buscarPorLogin(@PathVariable String login, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.USER_VIEW, "Usuarios", "consultar usuario por login");
-        return usuarioService.buscarPorLogin(login)
-                .filter(usuario -> java.util.Objects.equals(usuario.getEmpresaId(), empresaId(request))
-                        && java.util.Objects.equals(usuario.getFilialId(), filialId(request)))
-                .map(usuario -> ResponseEntity.ok(toResponse(usuario)))
-                .orElse(ResponseEntity.notFound().build());
+        Usuario usuario = usuarioService.buscarPorLogin(login)
+                .filter(u -> java.util.Objects.equals(u.getEmpresaId(), empresaId(request))
+                        && java.util.Objects.equals(u.getFilialId(), filialId(request)))
+                .orElseThrow(() -> new EntityNotFoundException("Usuario nao encontrado."));
+        return ResponseEntity.ok(toResponse(usuario));
     }
 
     @PostMapping
@@ -77,45 +97,42 @@ public class UsuarioController {
             @Valid @RequestBody UsuarioRequestDTO requestBody,
             HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.USER_MANAGE, "Usuarios", "atualizar usuario");
-        return usuarioService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(existente -> {
-                    authorizationService.validateProtectedTargetUser(request, existente);
-                    validarHierarquiaPerfilDestino(requestBody, request);
-                    String anterior = resumoUsuario(existente);
-                    Usuario salvo = usuarioService.salvar(toEntity(requestBody, existente), empresaId(request), filialId(request));
-                    auditTrailService.registrarPrivacidade(
-                            "USUARIO_ATUALIZADO",
-                            "Usuario",
-                            salvo.getIdUsuario(),
-                            "Usuarios",
-                            anterior,
-                            resumoUsuario(salvo),
-                            request,
-                            "Atualizacao de usuario sem exposicao de senha.");
-                    return ResponseEntity.ok(toResponse(salvo));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        Usuario existente = usuarioService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Usuario nao encontrado."));
+        authorizationService.validateProtectedTargetUser(request, existente);
+        validarHierarquiaPerfilDestino(requestBody, request);
+        String anterior = resumoUsuario(existente);
+        Usuario salvo = usuarioService.salvar(toEntity(requestBody, existente), empresaId(request), filialId(request));
+        auditTrailService.registrarPrivacidade(
+                "USUARIO_ATUALIZADO",
+                "Usuario",
+                salvo.getIdUsuario(),
+                "Usuarios",
+                anterior,
+                resumoUsuario(salvo),
+                request,
+                "Atualizacao de usuario sem exposicao de senha.");
+        return ResponseEntity.ok(toResponse(salvo));
     }
 
     @PatchMapping("/{id}/desativar")
+    @Operation(summary = "Desativar usuario")
     public ResponseEntity<UsuarioResponseDTO> desativar(@PathVariable Long id, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.USER_MANAGE, "Usuarios", "desativar usuario");
-        return usuarioService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(existente -> {
-                    authorizationService.validateProtectedTargetUser(request, existente);
-                    Usuario salvo = usuarioService.desativar(id, empresaId(request), filialId(request));
-                    auditTrailService.registrarPrivacidade(
-                            "USUARIO_DESATIVADO",
-                            "Usuario",
-                            salvo.getIdUsuario(),
-                            "Usuarios",
-                            null,
-                            resumoUsuario(salvo),
-                            request,
-                            "Usuario desativado sem remocao fisica.");
-                    return ResponseEntity.ok(toResponse(salvo));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        Usuario existente = usuarioService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Usuario nao encontrado."));
+        authorizationService.validateProtectedTargetUser(request, existente);
+        Usuario salvo = usuarioService.desativar(id, empresaId(request), filialId(request));
+        auditTrailService.registrarPrivacidade(
+                "USUARIO_DESATIVADO",
+                "Usuario",
+                salvo.getIdUsuario(),
+                "Usuarios",
+                null,
+                resumoUsuario(salvo),
+                request,
+                "Usuario desativado sem remocao fisica.");
+        return ResponseEntity.ok(toResponse(salvo));
     }
 
     private void validarHierarquiaPerfilDestino(UsuarioRequestDTO requestBody, HttpServletRequest request) {

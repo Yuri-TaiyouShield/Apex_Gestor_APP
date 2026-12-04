@@ -8,8 +8,15 @@ import org.springframework.stereotype.Service;
 @Service
 public class TenantScopeService {
 
-    @Autowired
     private PrivacyGuardService privacyGuardService;
+
+    public TenantScopeService() {
+    }
+
+    @Autowired
+    public TenantScopeService(PrivacyGuardService privacyGuardService) {
+        this.privacyGuardService = privacyGuardService;
+    }
 
     public Long empresaId(HttpServletRequest request) {
         Long value = privacyGuardService.currentEmpresaId(request);

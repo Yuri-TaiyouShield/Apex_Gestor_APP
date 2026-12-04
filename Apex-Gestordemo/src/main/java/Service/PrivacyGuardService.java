@@ -10,6 +10,7 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -19,8 +20,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class PrivacyGuardService {
 
-    @Autowired(required = false)
-    private JwtTokenService jwtTokenService;
+    private final JwtTokenService jwtTokenService;
+
+    public PrivacyGuardService() {
+        this.jwtTokenService = null;
+    }
+
+    @Autowired
+    public PrivacyGuardService(ObjectProvider<JwtTokenService> jwtTokenProvider) {
+        this.jwtTokenService = jwtTokenProvider == null ? null : jwtTokenProvider.getIfAvailable();
+    }
 
     /**
      * Perfis com visualizacao de PII cadastral. ADMIN_MASTER e ADVOGADO foram

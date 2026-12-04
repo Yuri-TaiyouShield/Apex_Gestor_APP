@@ -8,6 +8,9 @@ import Service.AuthorizationService;
 import Service.GrupoProdutoService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -17,19 +20,29 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/grupos-produtos")
+@Tag(name = "Grupos de Produtos", description = "Cadastro e gestao de grupos de produtos")
+@RequestMapping({"/api/grupos-produtos", "/api/v1/grupos-produtos"})
 public class GrupoProdutoController {
 
+    private final GrupoProdutoService grupoProdutoService;
+    private final AuthorizationService authorizationService;
+    private final TenantScopeService tenantScopeService;
+    private final AuditTrailService auditTrailService;
+
     @Autowired
-    private GrupoProdutoService grupoProdutoService;
-    @Autowired
-    private AuthorizationService authorizationService;
-    @Autowired
-    private TenantScopeService tenantScopeService;
-    @Autowired
-    private AuditTrailService auditTrailService;
+    public GrupoProdutoController(
+            GrupoProdutoService grupoProdutoService,
+            AuthorizationService authorizationService,
+            TenantScopeService tenantScopeService,
+            AuditTrailService auditTrailService) {
+        this.grupoProdutoService = grupoProdutoService;
+        this.authorizationService = authorizationService;
+        this.tenantScopeService = tenantScopeService;
+        this.auditTrailService = auditTrailService;
+    }
 
     @GetMapping
+    @Operation(summary = "Listar grupos de produtos visiveis no tenant")
     public List<GrupoProdutoResponseDTO> listarTodos(HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_VIEW, "Produtos", "listar grupos de produto");
         return grupoProdutoService.listarTodos(empresaId(request), filialId(request)).stream()
@@ -38,12 +51,12 @@ public class GrupoProdutoController {
     }
 
     @GetMapping("/{id}")
+    @Operation(summary = "Buscar grupo de produto por ID")
     public ResponseEntity<GrupoProdutoResponseDTO> buscarPorId(@PathVariable Long id, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_VIEW, "Produtos", "consultar grupo de produto");
-        return grupoProdutoService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(this::toResponse)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        GrupoProduto grupo = grupoProdutoService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Grupo de produto nao encontrado."));
+        return ResponseEntity.ok(toResponse(grupo));
     }
 
     @PostMapping
@@ -61,31 +74,28 @@ public class GrupoProdutoController {
             @Valid @RequestBody GrupoProdutoRequestDTO body,
             HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_UPDATE, "Produtos", "atualizar grupo de produto");
-        return grupoProdutoService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(existente -> {
-                    String anterior = resumo(existente);
-                    GrupoProduto salvo = grupoProdutoService.salvar(toEntity(id, body, existente.getStatus()), empresaId(request), filialId(request));
-                    auditTrailService.registrarPrivacidade("GRUPO_PRODUTO_ATUALIZADO", "GrupoProduto",
-                            salvo.getIdGrupoProduto(), "Produtos", anterior, resumo(salvo), request,
-                            "Grupo de produto atualizado.");
-                    return ResponseEntity.ok(toResponse(salvo));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        GrupoProduto existente = grupoProdutoService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Grupo de produto nao encontrado."));
+        String anterior = resumo(existente);
+        GrupoProduto salvo = grupoProdutoService.salvar(toEntity(id, body, existente.getStatus()), empresaId(request), filialId(request));
+        auditTrailService.registrarPrivacidade("GRUPO_PRODUTO_ATUALIZADO", "GrupoProduto",
+                salvo.getIdGrupoProduto(), "Produtos", anterior, resumo(salvo), request,
+                "Grupo de produto atualizado.");
+        return ResponseEntity.ok(toResponse(salvo));
     }
 
     @PatchMapping("/{id}/desativar")
+    @Operation(summary = "Desativar grupo de produto")
     public ResponseEntity<GrupoProdutoResponseDTO> desativar(@PathVariable Long id, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_DISABLE, "Produtos", "desativar grupo de produto");
-        return grupoProdutoService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(existente -> {
-                    String anterior = resumo(existente);
-                    GrupoProduto salvo = grupoProdutoService.desativar(id, empresaId(request), filialId(request));
-                    auditTrailService.registrarPrivacidade("GRUPO_PRODUTO_DESATIVADO", "GrupoProduto",
-                            salvo.getIdGrupoProduto(), "Produtos", anterior, resumo(salvo), request,
-                            "Grupo de produto desativado.");
-                    return ResponseEntity.ok(toResponse(salvo));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        GrupoProduto existente = grupoProdutoService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Grupo de produto nao encontrado."));
+        String anterior = resumo(existente);
+        GrupoProduto salvo = grupoProdutoService.desativar(id, empresaId(request), filialId(request));
+        auditTrailService.registrarPrivacidade("GRUPO_PRODUTO_DESATIVADO", "GrupoProduto",
+                salvo.getIdGrupoProduto(), "Produtos", anterior, resumo(salvo), request,
+                "Grupo de produto desativado.");
+        return ResponseEntity.ok(toResponse(salvo));
     }
 
     private GrupoProduto toEntity(Long id, GrupoProdutoRequestDTO body, int fallbackStatus) {

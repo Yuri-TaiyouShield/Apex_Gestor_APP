@@ -9,8 +9,11 @@ import Service.LicenseService;
 import Service.PrivacyGuardService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,25 +22,36 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/licenses")
+@Tag(name = "Licenciamento", description = "Validacao de licencas e entitlements por plano")
+@RequestMapping({"/api/licenses", "/api/v1/licenses"})
 public class LicenseController {
 
     private final LicenseService licenseService;
-
-    @Autowired(required = false)
-    private TenantScopeService tenantScopeService;
-
-    @Autowired(required = false)
-    private AuthorizationService authorizationService;
-
-    @Autowired(required = false)
-    private PrivacyGuardService privacyGuardService;
+    private final TenantScopeService tenantScopeService;
+    private final AuthorizationService authorizationService;
+    private final PrivacyGuardService privacyGuardService;
 
     public LicenseController(LicenseService licenseService) {
         this.licenseService = licenseService;
+        this.tenantScopeService = null;
+        this.authorizationService = null;
+        this.privacyGuardService = null;
+    }
+
+    @Autowired
+    public LicenseController(
+            LicenseService licenseService,
+            ObjectProvider<TenantScopeService> tenantScopeProvider,
+            ObjectProvider<AuthorizationService> authorizationProvider,
+            ObjectProvider<PrivacyGuardService> privacyGuardProvider) {
+        this.licenseService = licenseService;
+        this.tenantScopeService = tenantScopeProvider.getIfAvailable();
+        this.authorizationService = authorizationProvider.getIfAvailable();
+        this.privacyGuardService = privacyGuardProvider.getIfAvailable();
     }
 
     @PostMapping("/validate")
+    @Operation(summary = "Validar licenca de tenant")
     public LicenseValidationResponseDTO validate(@Valid @RequestBody LicenseValidationRequestDTO request) {
         return licenseService.validate(request);
     }
