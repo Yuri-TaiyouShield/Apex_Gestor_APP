@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, ViewChild, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import {
@@ -30,13 +30,23 @@ import {
   discountValueFromPercent,
   roundMoney
 } from '../core/discount-math';
+import { formatQuantity } from '../core/formatters';
+import { HardwareManagerService } from '../core/hardware/hardware-manager.service';
+import { ReceiptPrintDocument } from '../core/hardware/hardware.ports';
 import { Cliente, CondicaoPagamento, DescontoTipo, Produto } from '../core/models';
+import { CatalogCacheService } from '../core/offline/catalog-cache.service';
+import { draftRt } from '../core/offline/pdv-draft-persistence';
+import { SyncOutboxService } from '../core/offline/sync-outbox.service';
 import { PdvDraftStateService } from '../core/pdv-draft-state.service';
+import { PdvShortcutsService, parseQtyBarcodeInput } from '../core/pdv/pdv-shortcuts.service';
 import { SessionService } from '../core/session.service';
 import { DialogService } from '../core/ui/dialog.service';
 import { ToastService } from '../core/ui/toast.service';
 import { currency } from '../core/view-utils';
 import { WorkspaceTabsService } from '../core/workspace-tabs.service';
+import { PdvHardwarePanelComponent } from './pos/pdv-hardware-panel.component';
+import { PdvOutboxDrawerComponent } from './pos/pdv-outbox-drawer.component';
+import { PdvShortcutsBarComponent } from './pos/pdv-shortcuts-bar.component';
 
 interface CartItem {
   produto: Produto;
@@ -45,6 +55,8 @@ interface CartItem {
   descontoPercentual: number;
   descontoValor: number;
 }
+
+const FRACTIONAL_UNITS = new Set<string>(['KG', 'G', 'L', 'ML', 'M', 'CM', 'M2']);
 
 @Component({
   standalone: true,
@@ -65,16 +77,19 @@ interface CartItem {
     IonSelectOption,
     IonInput,
     IonTextarea,
-    IonNote
+    IonNote,
+    PdvShortcutsBarComponent,
+    PdvOutboxDrawerComponent,
+    PdvHardwarePanelComponent
   ],
   template: `
     <ion-content>
       <main class="page pdv-page">
         <header class="page-header">
           <div>
-            <span class="page-kicker">Ponto de Venda Multiaba</span>
+            <span class="page-kicker">Ponto de Venda Multiaba · Offline-First</span>
             <h1>Frente de Loja · Pré-venda</h1>
-            <p>Preserva carrinho, descontos e observações ao alternar abas. Pagamentos são finalizados no Caixa.</p>
+            <p>Persistência local multi-plataforma, atalhos F1–F10, leitura de código/balança e fila com Idempotency-Key.</p>
           </div>
           <div class="pdv-header-badges">
             @if (session.activeFilialNome()) {
@@ -86,25 +101,36 @@ interface CartItem {
                 }
               </span>
             }
+            @if (catalogCache.cachedCount() > 0) {
+              <span class="branch-pill">Cache local: {{ catalogCache.cachedCount() }} itens</span>
+            }
             @if (cart.length > 0) {
               <ion-button fill="outline" color="warning" (click)="confirmClearDraft()">
-                Limpar rascunho
+                Limpar rascunho (Alt+⌫)
               </ion-button>
             }
           </div>
         </header>
 
+        <app-pdv-shortcuts-bar />
+        <app-pdv-outbox-drawer />
+        <app-pdv-hardware-panel (scaleWeightCaptured)="applyScaleWeightToLastItem($event)" />
+
         <section class="pdv-grid">
           <ion-card class="data-card">
             <ion-card-header>
               <ion-card-title>Catálogo disponível</ion-card-title>
-              <ion-card-subtitle>Pesquise por descrição ou código de barras para adicionar ao carrinho.</ion-card-subtitle>
+              <ion-card-subtitle>
+                Use <strong>F2</strong> para buscar ou digite <code>qtd*código</code> (ex: <code>2.5*789...</code>) e pressione Enter.
+              </ion-card-subtitle>
             </ion-card-header>
             <ion-card-content>
               <ion-searchbar
-                placeholder="Buscar produto por descrição ou código..."
+                #barcodeSearchInput
+                placeholder="F2: Buscar descrição, código ou qtd*código..."
                 [(ngModel)]="search"
                 (ngModelChange)="syncDraft()"
+                (keydown.enter)="handleBarcodeEnter()"
               ></ion-searchbar>
 
               <div class="product-list">
@@ -112,7 +138,10 @@ interface CartItem {
                   <div class="product-row">
                     <div>
                       <strong>{{ item.descricao }}</strong>
-                      <span>Estoque: {{ item.quantidadeEstoque }} · {{ money(item.valorVenda) }}</span>
+                      <span>
+                        Estoque: {{ formatQty(item.quantidadeEstoque, item) }} · {{ money(item.valorVenda) }}
+                        @if (item.codigoBarras) { · EAN {{ item.codigoBarras }} }
+                      </span>
                     </div>
                     <ion-button size="small" (click)="addToCart(item)" [disabled]="item.quantidadeEstoque <= 0">
                       Adicionar
@@ -134,7 +163,8 @@ interface CartItem {
               <div class="client-picker-block">
                 <div class="client-picker-row">
                   <ion-input
-                    label="Filtrar cliente"
+                    #clientSearchInput
+                    label="Filtrar cliente (F3)"
                     label-placement="stacked"
                     placeholder="Nome, CPF/CNPJ ou telefone..."
                     [(ngModel)]="clientSearch"
@@ -176,12 +206,21 @@ interface CartItem {
                       <div class="cart-row">
                         <div class="cart-info">
                           <strong>{{ item.produto.descricao }}</strong>
-                          <span>{{ money(item.produto.valorVenda) }} un · Bruto {{ money(calc.gross) }}</span>
+                          <span>{{ money(item.produto.valorVenda) }}/{{ item.produto.unidadeMedida || 'UN' }} · Bruto {{ money(calc.gross) }}</span>
                         </div>
                         <div class="cart-actions">
-                          <ion-button fill="outline" size="small" (click)="updateQty(item, -1)">-</ion-button>
-                          <span class="qty-badge">{{ item.quantidade }}</span>
-                          <ion-button fill="outline" size="small" (click)="updateQty(item, 1)">+</ion-button>
+                          <ion-button fill="outline" size="small" (click)="updateQty(item, -qtyStep(item.produto))">-</ion-button>
+                          <input
+                            class="qty-input"
+                            type="number"
+                            [min]="qtyStep(item.produto)"
+                            [max]="item.produto.quantidadeEstoque"
+                            [step]="qtyStep(item.produto)"
+                            [ngModel]="item.quantidade"
+                            (ngModelChange)="setItemQuantity(item, $event)"
+                            [attr.aria-label]="'Quantidade de ' + item.produto.descricao"
+                          />
+                          <ion-button fill="outline" size="small" (click)="updateQty(item, qtyStep(item.produto))">+</ion-button>
                         </div>
                       </div>
                       <div class="item-discount-row">
@@ -218,12 +257,13 @@ interface CartItem {
 
               <section class="discount-panel">
                 <div class="panel-head">
-                  <strong>Desconto geral da venda</strong>
+                  <strong>Desconto geral da venda (F6)</strong>
                   <small>Calculado sobre o subtotal após descontos dos itens.</small>
                 </div>
                 <div class="discount-inputs">
                   <ion-item>
                     <ion-input
+                      #discountPercentInput
                       type="number"
                       min="0"
                       max="100"
@@ -271,7 +311,8 @@ interface CartItem {
 
               <ion-item>
                 <ion-select
-                  label="Condição comercial combinada"
+                  #paymentConditionSelect
+                  label="Condição comercial combinada (F7)"
                   label-placement="stacked"
                   [(ngModel)]="paymentConditionId"
                   (ngModelChange)="syncDraft()"
@@ -329,9 +370,15 @@ interface CartItem {
                 <div class="summary-total"><span>Total líquido</span><strong>{{ money(saleSummary().finalTotal) }}</strong></div>
               </div>
 
-              <ion-button expand="block" (click)="checkout()" [disabled]="cart.length === 0 || !clientId || submitting()">
-                {{ submitting() ? 'Enviando...' : 'Enviar para o Caixa' }}
-              </ion-button>
+              <div class="checkout-actions">
+                <ion-button expand="block" (click)="checkout()" [disabled]="cart.length === 0 || !clientId || submitting()">
+                  {{ submitting() ? 'Processando...' : (outbox.isOnline() ? 'Enviar para o Caixa (F8)' : 'Enfileirar Pré-venda Offline (F8)') }}
+                </ion-button>
+                <ion-button expand="block" fill="outline" (click)="printDraftReceipt()" [disabled]="cart.length === 0">
+                  <ion-icon slot="start" name="receipt-outline" aria-hidden="true"></ion-icon>
+                  Imprimir Comprovante (F10)
+                </ion-button>
+              </div>
 
               @if (feedback()) {
                 <ion-note [color]="feedbackError() ? 'danger' : 'primary'">{{ feedback() }}</ion-note>
@@ -370,7 +417,7 @@ interface CartItem {
     .cart-info strong { display: block; }
     .cart-info span { color: var(--apex-text-muted); font-size: 0.8rem; }
     .cart-actions { align-items: center; display: flex; gap: 6px; }
-    .qty-badge { font-weight: 700; min-width: 24px; text-align: center; }
+    .qty-input { width: 74px; text-align: center; background: var(--apex-bg-input); border: 1px solid var(--apex-border); border-radius: 8px; padding: 5px 6px; color: var(--apex-text-primary); font-weight: 700; }
     .item-discount-row { align-items: center; display: grid; gap: 8px; grid-template-columns: 1fr 1fr auto; }
     .item-discount-row label { display: grid; font-size: 0.74rem; color: var(--apex-text-muted); gap: 3px; }
     .item-discount-row input {
@@ -388,6 +435,7 @@ interface CartItem {
     .summary-box { border-top: 1px solid var(--apex-border); display: grid; gap: 6px; padding-top: 10px; }
     .summary-box > div { display: flex; justify-content: space-between; font-size: 0.9rem; }
     .summary-total { border-top: 1px dashed var(--apex-border); font-size: 1.05rem; padding-top: 6px; }
+    .checkout-actions { display: grid; gap: 8px; }
     .empty-catalog { color: var(--apex-text-muted); padding: 16px 0; }
     @media (max-width: 1040px) { .pdv-grid { grid-template-columns: 1fr; } }
     @media (max-width: 600px) { .client-picker-row, .discount-inputs, .item-discount-row { grid-template-columns: 1fr; } }
@@ -401,8 +449,17 @@ export class PointOfSalePage {
   private readonly dialog = inject(DialogService);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
+  readonly catalogCache = inject(CatalogCacheService);
+  readonly outbox = inject(SyncOutboxService);
+  readonly shortcuts = inject(PdvShortcutsService);
+  readonly hardware = inject(HardwareManagerService);
   readonly session = inject(SessionService);
   readonly money = currency;
+
+  @ViewChild('barcodeSearchInput', { read: ElementRef }) barcodeSearchEl?: ElementRef<HTMLElement>;
+  @ViewChild('clientSearchInput', { read: ElementRef }) clientSearchEl?: ElementRef<HTMLElement>;
+  @ViewChild('discountPercentInput', { read: ElementRef }) discountInputEl?: ElementRef<HTMLElement>;
+  @ViewChild('paymentConditionSelect', { read: ElementRef }) paymentSelectEl?: ElementRef<HTMLElement>;
 
   readonly products = signal<Produto[]>([]);
   readonly clients = signal<Cliente[]>([]);
@@ -425,8 +482,23 @@ export class PointOfSalePage {
   cart: CartItem[] = [];
 
   constructor() {
+    this.pdvDraft.useRuntime(draftRt);
     this.restoreLocalFromDraft();
+    void this.pdvDraft.hydrateCurrentScope().then(() => {
+      this.restoreLocalFromDraft();
+      if (this.products().length > 0) {
+        this.reconcileCartWithCatalog(this.products());
+      }
+    });
     this.loadCatalogs();
+
+    effect(() => {
+      this.pdvDraft.version();
+      if (this.cart.length === 0 && this.products().length > 0 && this.pdvDraft.getDraft().items.length > 0) {
+        this.restoreLocalFromDraft();
+        this.reconcileCartWithCatalog(this.products());
+      }
+    });
 
     this.workspaceTabs?.entityMutated$
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -439,30 +511,88 @@ export class PointOfSalePage {
 
     const onFilialChanged = () => {
       this.restoreLocalFromDraft();
-      this.loadCatalogs(true);
+      void this.pdvDraft.hydrateCurrentScope().then(() => {
+        this.restoreLocalFromDraft();
+        this.loadCatalogs(true);
+      });
     };
     window.addEventListener('apex-filial-changed', onFilialChanged);
     this.destroyRef.onDestroy(() => window.removeEventListener('apex-filial-changed', onFilialChanged));
   }
 
+  @HostListener('window:keydown', ['$event'])
+  handleShortcut(event: KeyboardEvent): void {
+    const action = this.shortcuts.resolveAction(event, { hasOpenModal: Boolean(this.dialog.active()) });
+    if (!action) {
+      return;
+    }
+    switch (action) {
+      case 'HELP':
+        this.shortcuts.toggleHelp();
+        break;
+      case 'FOCUS_BARCODE':
+        this.focusField(this.barcodeSearchEl);
+        break;
+      case 'SELECT_CLIENT':
+        this.focusField(this.clientSearchEl);
+        break;
+      case 'EDIT_QTY':
+        void this.promptLastItemQuantity();
+        break;
+      case 'APPLY_DISCOUNT':
+        this.focusField(this.discountInputEl);
+        break;
+      case 'PAYMENT_SPLIT':
+        this.focusField(this.paymentSelectEl);
+        break;
+      case 'FINALIZE_SALE':
+        void this.confirmAndCheckout();
+        break;
+      case 'CASHIER_DRAWER':
+        void this.hardware.openCashDrawer().then((res) => {
+          this.toast.success(res.simulated ? 'Gaveta acionada (simulador ESC/POS).' : 'Gaveta aberta.');
+        });
+        break;
+      case 'REPRINT_RECEIPT':
+        void this.printDraftReceipt();
+        break;
+      case 'CANCEL_SALE':
+        void this.confirmClearDraft();
+        break;
+      case 'ESCAPE':
+        this.shortcuts.closeHelp();
+        break;
+    }
+  }
+
   loadCatalogs(forceRefresh = false): void {
     forkJoin({
-      products: this.api.list<Produto>('/api/produtos', { refresh: forceRefresh }),
-      clients: this.api.list<Cliente>('/api/clientes', { refresh: forceRefresh }),
+      products: this.api.list<Produto>('/api/produtos', { refresh: forceRefresh }).pipe(
+        catchError(() => of(null as Produto[] | null))
+      ),
+      clients: this.api.list<Cliente>('/api/clientes', { refresh: forceRefresh }).pipe(
+        catchError(() => of([] as Cliente[]))
+      ),
       conditions: this.api.list<CondicaoPagamento>('/api/condicoes-pagamento', { refresh: forceRefresh }).pipe(
         catchError(() => of([] as CondicaoPagamento[]))
       )
     })
-      .pipe(catchError(() => of({ products: [] as Produto[], clients: [] as Cliente[], conditions: [] as CondicaoPagamento[] })))
-      .subscribe(({ products, clients, conditions }) => {
-        this.products.set(products);
+      .subscribe(async ({ products, clients, conditions }) => {
+        if (products !== null) {
+          this.products.set(products);
+          void this.catalogCache.cacheProducts(products);
+        } else {
+          const cached = await this.catalogCache.listCachedProducts();
+          this.products.set(cached.map((c) => ({ ...c, status: c.status ?? 1 }) as Produto));
+        }
+
         this.clients.set(clients);
         this.conditions.set(conditions);
 
         if (!this.clientId || !clients.some((c) => c.idCliente === this.clientId)) {
           this.clientId = clients[0]?.idCliente ?? null;
         }
-        this.reconcileCartWithCatalog(products);
+        this.reconcileCartWithCatalog(this.products());
       });
   }
 
@@ -484,8 +614,52 @@ export class PointOfSalePage {
     this.workspaceTabs?.openChildTab('/clients/new', {}, { title: 'Novo cliente', icon: 'people-outline' });
   }
 
+  async handleBarcodeEnter(): Promise<void> {
+    const parsed = parseQtyBarcodeInput(this.search);
+    if (!parsed) {
+      return;
+    }
+
+    const scanResult = this.hardware.parseBarcode(parsed.code);
+    let lookupCode = parsed.code;
+    let quantityToAdd = parsed.quantity;
+
+    if (scanResult.isScaleLabel && scanResult.productCode) {
+      lookupCode = scanResult.productCode;
+      if (!parsed.hasExplicitQuantity && scanResult.weightKg && scanResult.weightKg > 0) {
+        quantityToAdd = scanResult.weightKg;
+      }
+    }
+
+    const normalized = lookupCode.toLowerCase();
+    let target = this.products().find(
+      (p) =>
+        (p.status ?? 1) !== 0 &&
+        ((p.codigoBarras ?? '').trim().toLowerCase() === normalized ||
+          (p.codigoInterno ?? '').trim().toLowerCase() === normalized ||
+          String(p.idProduto ?? '') === normalized)
+    );
+
+    if (!target) {
+      const cached = await this.catalogCache.findByCodeOrBarcode(lookupCode);
+      if (cached) {
+        target = { ...cached, status: cached.status ?? 1 } as Produto;
+      }
+    }
+
+    if (!target) {
+      this.toast.danger(`Produto não encontrado para o código "${lookupCode}".`);
+      return;
+    }
+
+    this.addToCart(target, quantityToAdd);
+    this.search = '';
+    this.syncDraft();
+  }
+
   filteredProducts(): Produto[] {
-    const query = this.search.trim().toLowerCase();
+    const parsed = parseQtyBarcodeInput(this.search);
+    const query = (parsed?.code ?? this.search).trim().toLowerCase();
     return this.products().filter(
       (item) =>
         (item.status ?? 1) !== 0 &&
@@ -508,11 +682,36 @@ export class PointOfSalePage {
     );
   }
 
-  addToCart(produto: Produto): void {
+  isFractionalProduct(produto: Produto): boolean {
+    if (produto.permiteFracionado) {
+      return true;
+    }
+    const unit = (produto.unidadeMedida ?? '').trim().toUpperCase();
+    return FRACTIONAL_UNITS.has(unit);
+  }
+
+  qtyStep(produto: Produto): number {
+    return this.isFractionalProduct(produto) ? 0.001 : 1;
+  }
+
+  formatQty(value: number, produto: Produto): string {
+    return formatQuantity(value, {
+      minDecimals: this.isFractionalProduct(produto) ? 3 : 0,
+      maxDecimals: this.isFractionalProduct(produto) ? 3 : 0,
+      unit: produto.unidadeMedida || 'UN'
+    });
+  }
+
+  addToCart(produto: Produto, requestedQty = 1): void {
+    const qty = this.normalizeQtyForProduct(produto, requestedQty);
+    if (qty <= 0) {
+      return;
+    }
     const current = this.cart.find((item) => item.produto.idProduto === produto.idProduto);
     if (current) {
-      if (current.quantidade < produto.quantidadeEstoque) {
-        current.quantidade += 1;
+      const next = this.normalizeQtyForProduct(produto, current.quantidade + qty);
+      if (next <= produto.quantidadeEstoque) {
+        current.quantidade = next;
         this.recalculateItemDiscount(current);
       }
     } else {
@@ -520,7 +719,7 @@ export class PointOfSalePage {
         ...this.cart,
         {
           produto,
-          quantidade: 1,
+          quantidade: Math.min(qty, Math.max(qty, produto.quantidadeEstoque)),
           descontoTipo: 'NENHUM',
           descontoPercentual: 0,
           descontoValor: 0
@@ -532,7 +731,7 @@ export class PointOfSalePage {
   }
 
   updateQty(item: CartItem, delta: number): void {
-    const next = item.quantidade + delta;
+    const next = this.normalizeQtyForProduct(item.produto, item.quantidade + delta);
     if (next <= 0) {
       this.cart = this.cart.filter((row) => row !== item);
     } else if (next <= item.produto.quantidadeEstoque) {
@@ -541,6 +740,26 @@ export class PointOfSalePage {
     }
     this.recalculateSaleDiscountFromType();
     this.syncDraft();
+  }
+
+  setItemQuantity(item: CartItem, raw: number): void {
+    const parsed = this.normalizeQtyForProduct(item.produto, Number(raw));
+    if (parsed <= 0) {
+      return;
+    }
+    item.quantidade = Math.min(parsed, item.produto.quantidadeEstoque);
+    this.recalculateItemDiscount(item);
+    this.recalculateSaleDiscountFromType();
+    this.syncDraft();
+  }
+
+  applyScaleWeightToLastItem(weightKg: number): void {
+    const last = this.cart[this.cart.length - 1];
+    if (!last) {
+      return;
+    }
+    this.setItemQuantity(last, weightKg);
+    this.toast.success(`Peso ${weightKg.toFixed(3)} kg aplicado em ${last.produto.descricao}.`);
   }
 
   itemSummary(item: CartItem) {
@@ -624,40 +843,70 @@ export class PointOfSalePage {
     this.workspaceTabs?.setTabDirtyByPath('/pos', false);
   }
 
+  async confirmAndCheckout(): Promise<void> {
+    if (!this.clientId || this.cart.length === 0 || this.submitting()) {
+      return;
+    }
+    const ok = await this.dialog.confirm({
+      title: 'Confirmar envio da venda?',
+      message: `Total líquido: ${this.money(this.saleSummary().finalTotal)} (${this.cart.length} item(ns)).`,
+      confirmLabel: this.outbox.isOnline() ? 'Enviar ao Caixa' : 'Enfileirar Offline',
+      cancelLabel: 'Revisar',
+      tone: 'primary'
+    });
+    if (ok) {
+      this.checkout();
+    }
+  }
+
   checkout(): void {
     if (!this.clientId || this.cart.length === 0 || this.submitting()) {
       return;
     }
     const summary = this.saleSummary();
+    const idempotencyKey = this.pdvDraft.getDraft().transactionUuid;
+    const payload = {
+      clienteId: this.clientId,
+      usuarioId: this.auth.user()?.usuarioId ?? 0,
+      desconto: this.saleDiscountType === 'PERCENTUAL' ? 0 : summary.saleDiscountValue,
+      descontoTipo: this.saleDiscountType,
+      descontoPercentual: this.saleDiscountType === 'PERCENTUAL' ? summary.saleDiscountPercent : undefined,
+      motivoDesconto: this.motivoDesconto.trim() || undefined,
+      observacao: this.observacao.trim() || undefined,
+      observacaoEntrega: this.observacaoEntrega.trim() || undefined,
+      observacaoFinanceira: this.observacaoFinanceira.trim() || undefined,
+      condicaoPagamentoId: this.paymentConditionId ?? undefined,
+      itens: this.cart.map((item) => {
+        const itemCalc = this.itemSummary(item);
+        return {
+          produtoId: item.produto.idProduto ?? 0,
+          quantidade: item.quantidade,
+          descontoTipo: item.descontoTipo,
+          descontoValor: item.descontoTipo === 'VALOR' ? itemCalc.discountValue : undefined,
+          descontoPercentual: item.descontoTipo === 'PERCENTUAL' ? itemCalc.discountPercent : undefined
+        };
+      }),
+      idempotencyKey
+    };
+
+    if (!this.outbox.isOnline()) {
+      void this.enqueueOfflineSale(payload, idempotencyKey);
+      return;
+    }
+
     this.submitting.set(true);
     this.feedback.set('');
     this.feedbackError.set(false);
 
     this.api
-      .checkoutVenda({
-        clienteId: this.clientId,
-        usuarioId: this.auth.user()?.usuarioId ?? 0,
-        desconto: this.saleDiscountType === 'PERCENTUAL' ? 0 : summary.saleDiscountValue,
-        descontoTipo: this.saleDiscountType,
-        descontoPercentual: this.saleDiscountType === 'PERCENTUAL' ? summary.saleDiscountPercent : undefined,
-        motivoDesconto: this.motivoDesconto.trim() || undefined,
-        observacao: this.observacao.trim() || undefined,
-        observacaoEntrega: this.observacaoEntrega.trim() || undefined,
-        observacaoFinanceira: this.observacaoFinanceira.trim() || undefined,
-        condicaoPagamentoId: this.paymentConditionId ?? undefined,
-        itens: this.cart.map((item) => {
-          const itemCalc = this.itemSummary(item);
-          return {
-            produtoId: item.produto.idProduto ?? 0,
-            quantidade: item.quantidade,
-            descontoTipo: item.descontoTipo,
-            descontoValor: item.descontoTipo === 'VALOR' ? itemCalc.discountValue : undefined,
-            descontoPercentual: item.descontoTipo === 'PERCENTUAL' ? itemCalc.discountPercent : undefined
-          };
-        })
-      })
+      .checkoutVenda(payload)
       .pipe(
         catchError((error) => {
+          const status = Number(error?.status ?? 0);
+          if (status === 0 || status >= 500) {
+            void this.enqueueOfflineSale(payload, idempotencyKey);
+            return of(null);
+          }
           this.feedbackError.set(true);
           this.feedback.set(error?.error?.detail || 'Não foi possível enviar a pré-venda ao Caixa.');
           this.submitting.set(false);
@@ -673,10 +922,46 @@ export class PointOfSalePage {
         this.feedbackError.set(false);
         this.feedback.set(`Pré-venda ${numero} enviada para pagamento no Caixa.`);
         this.toast.success(`Pré-venda ${numero} enviada ao Caixa.`);
+        void this.printDraftReceipt(`Pré-venda ${numero}`);
         this.pdvDraft.clearDraft();
         this.resetFormAfterCheckout();
         this.loadCatalogs(true);
       });
+  }
+
+  async printDraftReceipt(title = 'COMPROVANTE DE PRE-VENDA'): Promise<void> {
+    if (this.cart.length === 0) {
+      const reprinted = await this.hardware.reprintLastReceipt();
+      if (reprinted) {
+        this.toast.success(reprinted.simulated ? 'Último comprovante reimpresso (simulador).' : 'Último comprovante reimpresso.');
+      }
+      return;
+    }
+    const summary = this.saleSummary();
+    const doc: ReceiptPrintDocument = {
+      header: {
+        companyName: this.session.activeFilialNome() || 'Apex Gestor PDV',
+        cnpj: this.session.activeFilialCnpj() || undefined,
+        title
+      },
+      items: this.cart.map((item) => {
+        const calc = this.itemSummary(item);
+        return {
+          name: item.produto.descricao,
+          quantity: item.quantidade,
+          unit: item.produto.unidadeMedida || 'UN',
+          unitPrice: item.produto.valorVenda,
+          total: calc.net
+        };
+      }),
+      subtotal: summary.itemsGross,
+      discount: summary.totalDiscounts,
+      total: summary.finalTotal,
+      payments: [{ method: 'A definir no Caixa', amount: summary.finalTotal }],
+      footer: 'Documento nao fiscal · Conferencia interna'
+    };
+    const result = await this.hardware.printReceipt(doc);
+    this.toast.success(result.simulated ? 'Comprovante ESC/POS gerado no simulador.' : 'Comprovante enviado para impressora.');
   }
 
   syncDraft(): void {
@@ -701,6 +986,91 @@ export class PointOfSalePage {
       }))
     });
     this.workspaceTabs?.setTabDirtyByPath('/pos', this.pdvDraft.hasDirtyDraft());
+  }
+
+  private async enqueueOfflineSale(
+    payload: {
+      clienteId: number;
+      usuarioId: number;
+      desconto: number;
+      descontoTipo: DescontoTipo;
+      descontoPercentual?: number;
+      motivoDesconto?: string;
+      observacao?: string;
+      observacaoEntrega?: string;
+      observacaoFinanceira?: string;
+      condicaoPagamentoId?: number;
+      itens: Array<{
+        produtoId: number;
+        quantidade: number;
+        descontoTipo: DescontoTipo;
+        descontoValor?: number;
+        descontoPercentual?: number;
+      }>;
+    },
+    idempotencyKey: string
+  ): Promise<void> {
+    this.submitting.set(true);
+    try {
+      const record = await this.outbox.enqueueSale({
+        operationType: 'PDV_PRE_VENDA',
+        idempotencyKey,
+        venda: payload,
+        autoFlush: false
+      });
+      this.feedbackError.set(false);
+      this.feedback.set(`Pré-venda salva na fila offline (Chave ${record.idempotencyKey.slice(0, 8)}…).`);
+      this.toast.success('Pré-venda enfileirada no Outbox offline com Idempotency-Key.');
+      await this.printDraftReceipt('PRE-VENDA OFFLINE (NAO FISCAL)');
+      this.pdvDraft.clearDraft();
+      this.resetFormAfterCheckout();
+    } catch (err) {
+      this.feedbackError.set(true);
+      this.feedback.set(err instanceof Error ? err.message : 'Falha ao enfileirar venda offline.');
+    } finally {
+      this.submitting.set(false);
+    }
+  }
+
+  private async promptLastItemQuantity(): Promise<void> {
+    const last = this.cart[this.cart.length - 1];
+    if (!last) {
+      return;
+    }
+    const answer = await this.dialog.prompt({
+      title: `Quantidade · ${last.produto.descricao}`,
+      label: `Informe a quantidade (${last.produto.unidadeMedida || 'UN'})`,
+      initialValue: String(last.quantidade),
+      required: true,
+      confirmLabel: 'Atualizar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!answer) {
+      return;
+    }
+    const parsed = Number(answer.replace(',', '.'));
+    if (Number.isFinite(parsed) && parsed > 0) {
+      this.setItemQuantity(last, parsed);
+    }
+  }
+
+  private focusField(ref?: ElementRef<HTMLElement>): void {
+    const host = ref?.nativeElement;
+    if (!host) {
+      return;
+    }
+    const inner = host.querySelector('input, select, textarea') as HTMLElement | null;
+    (inner ?? host).focus();
+  }
+
+  private normalizeQtyForProduct(produto: Produto, raw: number): number {
+    if (!Number.isFinite(raw) || raw <= 0) {
+      return 0;
+    }
+    if (this.isFractionalProduct(produto)) {
+      return Number(raw.toFixed(3));
+    }
+    return Math.max(1, Math.round(raw));
   }
 
   private itemsNetBeforeSaleDiscount(): number {
