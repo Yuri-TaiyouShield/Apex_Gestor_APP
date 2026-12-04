@@ -420,13 +420,13 @@ public class ObrigacoesAcessoriasService {
         lines.add(spedLine("H001", temEstoque ? "0" : "1"));
         if (temEstoque) {
             BigDecimal totalInv = produtos.stream()
-                    .map(p -> p.getCusto().multiply(BigDecimal.valueOf(p.getQuantidadeEstoque())))
+                    .map(p -> safeDec(p.getCusto()).multiply(safeQty(p.getQuantidadeEstoque())))
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             lines.add(spedLine("H005", dtFim.format(SPED_DATE), fmtDec(totalInv), "01"));
             for (Produto p : produtos) {
                 String cod = nonBlank(p.getCodigoInterno(), String.valueOf(p.getIdProduto()));
-                BigDecimal qtd = BigDecimal.valueOf(p.getQuantidadeEstoque());
-                BigDecimal vlItem = p.getCusto().multiply(qtd);
+                BigDecimal qtd = safeQty(p.getQuantidadeEstoque());
+                BigDecimal vlItem = safeDec(p.getCusto()).multiply(qtd);
                 lines.add(spedLine("H010", cod, nonBlank(p.getUnidadeMedida(), "UN"),
                         fmtQty(qtd), fmtDec(p.getCusto()), fmtDec(vlItem), "0", "", "", "", "0,00"));
             }
@@ -611,11 +611,13 @@ public class ObrigacoesAcessoriasService {
         int count75 = 0;
         for (Produto p : produtos) {
             String cod = nonBlank(p.getCodigoInterno(), String.valueOf(p.getIdProduto()));
+            BigDecimal estoqueQtd = safeQty(p.getQuantidadeEstoque()).max(BigDecimal.ZERO);
+            long estoqueMil = estoqueQtd.multiply(new BigDecimal("1000")).setScale(0, RoundingMode.HALF_UP).longValue();
             lines.add(String.format("74%8s%-14s%013d%013d%1s%-14s%-2s%-45s",
                     dtFim.format(SINTEGRA_DATE),
                     limitPad(cod, 14),
-                    Math.max(0L, p.getQuantidadeEstoque()) * 1000L,
-                    toCents(p.getCusto().multiply(BigDecimal.valueOf(Math.max(0, p.getQuantidadeEstoque())))),
+                    estoqueMil,
+                    toCents(safeDec(p.getCusto()).multiply(estoqueQtd)),
                     "1",
                     padLeft(digitsOnly(filial.getCnpj()), 14, '0'),
                     nonBlank(cfg.getUf(), "SP"),
@@ -825,6 +827,14 @@ public class ObrigacoesAcessoriasService {
     private static String extractReg(String line) {
         int secondPipe = line.indexOf('|', 1);
         return secondPipe > 1 ? line.substring(1, secondPipe) : "";
+    }
+
+    private static BigDecimal safeQty(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private static BigDecimal safeDec(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     private static String fmtDec(BigDecimal value) {

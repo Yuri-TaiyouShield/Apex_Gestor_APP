@@ -912,7 +912,7 @@ public class EmissaoFiscalService {
                             prod.getCfop(),
                             perfil != null ? perfil.getOrigemMercadoria() : 0,
                             nonBlank(prod.getUnidadeMedida(), "UN"),
-                            BigDecimal.valueOf(pv.getQuantidade()),
+                            pv.getQuantidade() != null ? pv.getQuantidade() : BigDecimal.ZERO,
                             pv.getPrecoUnitario(),
                             pv.getDescontoValor(),
                             BigDecimal.ZERO,

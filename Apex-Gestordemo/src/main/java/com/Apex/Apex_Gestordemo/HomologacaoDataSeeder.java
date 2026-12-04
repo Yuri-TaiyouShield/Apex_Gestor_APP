@@ -185,7 +185,8 @@ public class HomologacaoDataSeeder implements ApplicationRunner {
     }
 
     private Fornecedor fornecedor(Empresa empresa, Filial filial) {
-        return fornecedorRepository.findByCnpj("88888888000188").orElseGet(() -> {
+        return fornecedorRepository.findByCnpjAndEmpresaIdAndFilialId(
+                "88888888000188", empresa.getIdEmpresa(), filial.getIdFilial()).orElseGet(() -> {
             Endereco end = endereco("Rua Ficticia do Fornecedor", "200", empresa, filial);
             Fornecedor f = new Fornecedor(); f.setRazaoSocial("Fornecedor HML Dados Ficticios Ltda");
             f.setNomeFantasia("Fornecedor HML"); f.setCnpj("88888888000188"); f.setInscricaoEstadual("ISENTO-HML");
@@ -203,7 +204,8 @@ public class HomologacaoDataSeeder implements ApplicationRunner {
     }
 
     private void cliente(String documento, String nome, String telefone, Empresa empresa, Filial filial) {
-        if (clienteRepository.findByCpfCnpj(documento).isPresent()) return;
+        if (clienteRepository.findByCpfCnpjAndEmpresaIdAndFilialId(
+                documento, empresa.getIdEmpresa(), filial.getIdFilial()).isPresent()) return;
         Cliente c = new Cliente(); c.setNomeRazao(nome); c.setNomeFantasia(nome); c.setTelefone(telefone);
         c.setCelular(telefone); c.setEmail(nome.toLowerCase().replace(' ', '.') + "@example.invalid");
         c.setTipoDocumento(1); c.setCpfCnpj(documento); c.setRgIe("FICTICIO");
