@@ -530,12 +530,13 @@ public class PdvSyncService {
                         "PRODUCT_INACTIVE",
                         "Produto '" + produto.getDescricao() + "' foi inativado antes da sincronizacao.");
             }
-            int qty = reqItem.quantidade() == null ? 0 : reqItem.quantidade();
-            if (qty <= 0 || produto.getQuantidadeEstoque() < qty) {
+            BigDecimal qty = reqItem.quantidade() == null ? BigDecimal.ZERO : reqItem.quantidade();
+            BigDecimal disponivel = produto.getQuantidadeEstoque() == null ? BigDecimal.ZERO : produto.getQuantidadeEstoque();
+            if (qty.compareTo(BigDecimal.ZERO) <= 0 || disponivel.compareTo(qty) < 0) {
                 return DomainExecutionResult.conflict(
                         "INSUFFICIENT_STOCK",
                         "Estoque insuficiente para '" + produto.getDescricao() + "': disponivel="
-                                + produto.getQuantidadeEstoque() + ", solicitado=" + qty + ".");
+                                + disponivel + ", solicitado=" + qty + ".");
             }
         }
 
