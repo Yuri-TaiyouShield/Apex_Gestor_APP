@@ -83,6 +83,7 @@ public class ProdutoController {
         return produtoService.buscarPorId(id, empresaId(request), filialId(request))
                 .map(existente -> {
                     requirePricePermission(request, existente.getValorVenda(), requestBody.valorVenda());
+                    requireStockAdjustPermission(request, existente.getQuantidadeEstoque(), requestBody.quantidadeEstoque());
                     boolean desativandoViaPut = requestBody.status() != null
                             && requestBody.status() == 0
                             && existente.getStatus() != 0;
@@ -140,8 +141,32 @@ public class ProdutoController {
         produto.setUnidadeMedida(request.unidadeMedida());
         produto.setEmbalagem(request.embalagem());
         produto.setDataAquisicao(request.dataAquisicao());
-        produto.setQuantidadeEstoque(request.quantidadeEstoque() == null ? 0 : request.quantidadeEstoque());
-        produto.setEstoqueMinimo(request.estoqueMinimo() == null ? 0 : request.estoqueMinimo());
+        boolean criando = produto.getIdProduto() == null;
+        if (request.quantidadeEstoque() != null) {
+            produto.setQuantidadeEstoque(request.quantidadeEstoque());
+        } else if (criando) {
+            produto.setQuantidadeEstoque(BigDecimal.ZERO);
+        }
+        if (request.estoqueMinimo() != null) {
+            produto.setEstoqueMinimo(request.estoqueMinimo());
+        } else if (criando) {
+            produto.setEstoqueMinimo(BigDecimal.ZERO);
+        }
+        if (request.unidadeCompra() != null) {
+            produto.setUnidadeCompra(request.unidadeCompra());
+        }
+        if (request.unidadeVenda() != null) {
+            produto.setUnidadeVenda(request.unidadeVenda());
+        }
+        if (request.fatorConversaoCompra() != null) {
+            produto.setFatorConversaoCompra(request.fatorConversaoCompra());
+        }
+        if (request.permiteVendaFracionada() != null) {
+            produto.setPermiteVendaFracionada(request.permiteVendaFracionada());
+        }
+        if (request.casasDecimaisQuantidade() != null) {
+            produto.setCasasDecimaisQuantidade(request.casasDecimaisQuantidade());
+        }
         produto.setValorVenda(request.valorVenda());
         produto.setMargem(request.margem());
         produto.setLocalizacao(request.localizacao());
@@ -178,6 +203,16 @@ public class ProdutoController {
         }
     }
 
+    private void requireStockAdjustPermission(HttpServletRequest request, BigDecimal previousStock, BigDecimal nextStock) {
+        if (nextStock == null) {
+            return;
+        }
+        BigDecimal prev = previousStock == null ? BigDecimal.ZERO : previousStock;
+        if (prev.compareTo(nextStock) != 0) {
+            authorizationService.require(request, ApexPermission.STOCK_ADJUST, "Produtos", "ajustar estoque");
+        }
+    }
+
     private ProdutoResponseDTO toResponse(Produto produto, boolean fullAccess) {
         return new ProdutoResponseDTO(
                 produto.getIdProduto(),
@@ -209,7 +244,13 @@ public class ProdutoController {
                 produto.getEmpresaId(),
                 produto.getFilialId(),
                 fornecedorResumo(produto.getFornecedor(), fullAccess),
-                categoriaResumo(produto.getCategoria()));
+                categoriaResumo(produto.getCategoria()),
+                produto.getUnidadeCompra(),
+                produto.getUnidadeVenda(),
+                produto.getFatorConversaoCompra(),
+                produto.isPermiteVendaFracionada(),
+                produto.getCasasDecimaisQuantidade(),
+                produto.getQuantidadeReservada());
     }
 
     private FornecedorResumoDTO fornecedorResumo(Fornecedor fornecedor, boolean fullAccess) {

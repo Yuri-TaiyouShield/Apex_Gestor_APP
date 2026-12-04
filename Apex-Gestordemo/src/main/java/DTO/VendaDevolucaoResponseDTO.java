@@ -12,6 +12,6 @@ public record VendaDevolucaoResponseDTO(
         BigDecimal valorAjuste,
         LocalDateTime criadoEm,
         List<ItemDTO> itens) {
-    public record ItemDTO(Long produtoOriginalId, Long produtoNovoId, Integer quantidade, BigDecimal valorUnitario) {
+    public record ItemDTO(Long produtoOriginalId, Long produtoNovoId, BigDecimal quantidade, BigDecimal valorUnitario) {
     }
 }

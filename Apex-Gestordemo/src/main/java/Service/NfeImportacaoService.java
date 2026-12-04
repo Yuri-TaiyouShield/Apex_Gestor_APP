@@ -10,6 +10,7 @@ import DTO.ProdutoFornecedorResponseDTO;
 import Model.*;
 import Repository.*;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import com.apexgestor.estoque.UnidadeMedidaConversaoService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -27,6 +28,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -36,6 +40,10 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class NfeImportacaoService {
 
+    public static final int MAX_XML_BYTES = 2 * 1024 * 1024;
+    private static final int ESCALA_ESTOQUE = 4;
+    private static final Pattern XXE_DECLARATION_PATTERN =
+            Pattern.compile("<!\\s*(DOCTYPE|ENTITY)\\b", Pattern.CASE_INSENSITIVE);
     private static final String AVISO_SEFAZ_MANUAL =
             "Importacao manual de XML: a situacao cadastral ou eventual cancelamento desta NF-e perante a SEFAZ nao foi verificada automaticamente.";
 
@@ -52,9 +60,11 @@ public class NfeImportacaoService {
     @Autowired private AuditTrailService auditTrailService;
     @Autowired private PrivacyGuardService privacyGuardService;
     @Autowired(required = false) private AuthorizationService authorizationService;
+    @Autowired(required = false) private UnidadeMedidaConversaoService unidadeMedidaConversaoService;
 
     @Transactional(readOnly = true)
     public NfeXmlPreviewResponseDTO preAnalisar(String rawXml, Long empresaId, Long filialId, HttpServletRequest request) {
+        validarXmlSeguro(rawXml);
         NfeXmlParserService.ParsedNfe parsed = xmlParserService.parse(rawXml);
         List<String> avisos = new ArrayList<>();
         List<String> impedimentos = new ArrayList<>();
@@ -204,7 +214,7 @@ public class NfeImportacaoService {
                     outItem,
                     item.valorIpiItem(),
                     item.valorIcmsStItem(),
-                    sugerido == null ? 0 : sugerido.getQuantidadeEstoque(),
+                    sugerido == null ? BigDecimal.ZERO : sugerido.getQuantidadeEstoque(),
                     sugerido == null ? BigDecimal.ZERO : sugerido.getCusto());
 
             itensPreview.add(new NfeXmlItemPreviewDTO(
@@ -307,6 +317,7 @@ public class NfeImportacaoService {
             }
         }
 
+        validarXmlSeguro(body == null ? null : body.xmlOriginal());
         NfeXmlParserService.ParsedNfe parsed = xmlParserService.parse(body.xmlOriginal());
         if (!Objects.equals(parsed.chaveAcesso(), digitsOnly(body.chaveAcesso()))) {
             throw new IllegalArgumentException("Chave de acesso informada nao confere com o XML original.");
@@ -377,6 +388,22 @@ public class NfeImportacaoService {
         BigDecimal somaVProdItens = somarValorProdutosItens(parsed);
         boolean usarRateioCabecalho = deveRatearCabecalho(parsed);
 
+        // Ordenacao deterministica por produtoId para adquirir PESSIMISTIC_WRITE sem deadlocks.
+        Set<Long> produtoIdsOrdenados = new TreeSet<>();
+        for (NfeXmlItemEfetivacaoDTO itemReq : body.itens()) {
+            String acaoTmp = itemReq.acao() == null ? "" : itemReq.acao().trim().toUpperCase(Locale.ROOT);
+            if (!"CRIAR_NOVO".equals(acaoTmp) && !"NOVO".equals(acaoTmp) && itemReq.produtoId() != null) {
+                produtoIdsOrdenados.add(itemReq.produtoId());
+            }
+        }
+        Map<Long, Produto> produtosBloqueados = new LinkedHashMap<>();
+        for (Long pid : produtoIdsOrdenados) {
+            Produto locked = produtoRepository.findByIdProdutoAndEmpresaIdAndFilialId(pid, empresaId, filialId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Produto #" + pid + " nao encontrado na filial ativa."));
+            produtosBloqueados.put(pid, locked);
+        }
+
         for (NfeXmlItemEfetivacaoDTO itemReq : body.itens()) {
             NfeXmlParserService.ParsedItem xmlItem = validarConferenciaComercialItem(itemReq, parsedItensPorNumero);
             ValoresAcessoriosItem xmlAcess = resolverValoresAcessoriosXml(parsed, xmlItem, somaVProdItens, usarRateioCabecalho);
@@ -399,10 +426,11 @@ public class NfeImportacaoService {
                             "Item " + itemReq.numeroItem() + " (" + itemReq.codigoFornecedor()
                                     + ") exige produtoId vinculado.");
                 }
-                produto = produtoRepository.findByIdProdutoAndEmpresaIdAndFilialId(
-                        itemReq.produtoId(), empresaId, filialId)
-                        .orElseThrow(() -> new IllegalArgumentException(
-                                "Produto #" + itemReq.produtoId() + " nao encontrado na filial ativa."));
+                produto = produtosBloqueados.get(itemReq.produtoId());
+                if (produto == null) {
+                    throw new IllegalArgumentException(
+                            "Produto #" + itemReq.produtoId() + " nao encontrado na filial ativa.");
+                }
                 if (itemReq.precoVenda() != null && itemReq.precoVenda().compareTo(BigDecimal.ZERO) > 0) {
                     BigDecimal novoPrecoVenda = itemReq.precoVenda().setScale(2, RoundingMode.HALF_UP);
                     if (produto.getValorVenda() == null || produto.getValorVenda().compareTo(novoPrecoVenda) != 0) {
@@ -428,8 +456,17 @@ public class NfeImportacaoService {
                     produto.getQuantidadeEstoque(),
                     produto.getCusto());
 
-            int saldoAnterior = produto.getQuantidadeEstoque();
-            int saldoPosterior = saldoAnterior + calc.quantidadeEstoqueEntrada();
+            if (unidadeMedidaConversaoService != null) {
+                String unidadeRef = itemReq.unidadeEstoque() != null && !itemReq.unidadeEstoque().isBlank()
+                        ? itemReq.unidadeEstoque()
+                        : produto.getUnidadeMedida();
+                unidadeMedidaConversaoService.validarQuantidadeParaProduto(
+                        empresaId, filialId, produto, unidadeRef, calc.quantidadeEstoqueEntrada());
+            }
+
+            BigDecimal saldoAnterior = nvl(produto.getQuantidadeEstoque()).setScale(ESCALA_ESTOQUE, RoundingMode.HALF_UP);
+            BigDecimal saldoPosterior = saldoAnterior.add(calc.quantidadeEstoqueEntrada())
+                    .setScale(ESCALA_ESTOQUE, RoundingMode.HALF_UP);
             BigDecimal custoAnterior = produto.getCusto() == null ? BigDecimal.ZERO : produto.getCusto();
 
             produto.setCusto(calc.novoCustoMedio());
@@ -656,8 +693,10 @@ public class NfeImportacaoService {
         p.setNcm(limit(itemReq.ncm(), 12));
         p.setCfop(limit(itemReq.cfop(), 12));
         p.setCusto(BigDecimal.ZERO);
-        p.setQuantidadeEstoque(0);
-        p.setEstoqueMinimo(itemReq.estoqueMinimo() != null && itemReq.estoqueMinimo() >= 0 ? itemReq.estoqueMinimo() : 0);
+        p.setQuantidadeEstoque(BigDecimal.ZERO.setScale(ESCALA_ESTOQUE, RoundingMode.HALF_UP));
+        p.setEstoqueMinimo(itemReq.estoqueMinimo() != null && itemReq.estoqueMinimo().signum() >= 0
+                ? itemReq.estoqueMinimo().setScale(ESCALA_ESTOQUE, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(ESCALA_ESTOQUE, RoundingMode.HALF_UP));
         p.setValorVenda(itemReq.precoVenda().setScale(2, RoundingMode.HALF_UP));
         p.setStatus(1);
         p.setDataAquisicao(agora);
@@ -758,6 +797,14 @@ public class NfeImportacaoService {
             Long empresaId,
             Long filialId,
             LocalDateTime agora) {
+        Long categoriaContaPagarIdValidada = null;
+        if (body.categoriaContaPagarId() != null) {
+            categoriaContaPagarIdValidada = categoriaRepository
+                    .findVisibleById(body.categoriaContaPagarId(), empresaId, filialId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Categoria #" + body.categoriaContaPagarId() + " nao encontrada no tenant."))
+                    .getIdCategoria();
+        }
         List<NfeXmlDuplicataDTO> dups = body.duplicatas() != null && !body.duplicatas().isEmpty()
                 ? body.duplicatas()
                 : parsed.duplicatas();
@@ -766,7 +813,7 @@ public class NfeImportacaoService {
         if (dups == null || dups.isEmpty()) {
             ContaPagar cp = new ContaPagar();
             cp.setFornecedorId(fornecedor.getIdFornecedor());
-            cp.setCategoriaId(body.categoriaContaPagarId());
+            cp.setCategoriaId(categoriaContaPagarIdValidada);
             cp.setEmpresaId(empresaId);
             cp.setFilialId(filialId);
             cp.setNfEntradaId(nf.getIdNfEntrada());
@@ -793,7 +840,7 @@ public class NfeImportacaoService {
             }
             ContaPagar cp = new ContaPagar();
             cp.setFornecedorId(fornecedor.getIdFornecedor());
-            cp.setCategoriaId(body.categoriaContaPagarId());
+            cp.setCategoriaId(categoriaContaPagarIdValidada);
             cp.setEmpresaId(empresaId);
             cp.setFilialId(filialId);
             cp.setNfEntradaId(nf.getIdNfEntrada());
@@ -994,6 +1041,21 @@ public class NfeImportacaoService {
         return informado != null && informado.compareTo(nvl(esperadoXml)) != 0;
     }
 
+    public static void validarXmlSeguro(String rawXml) {
+        if (rawXml == null || rawXml.isBlank()) {
+            throw new IllegalArgumentException("Conteudo XML obrigatorio.");
+        }
+        byte[] bytes = rawXml.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_XML_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+                    "Arquivo XML excede o limite de 2 MB.");
+        }
+        if (XXE_DECLARATION_PATTERN.matcher(rawXml).find()) {
+            throw new IllegalArgumentException(
+                    "XML contem declaracao DOCTYPE ou ENTITY nao permitida (protecao XXE).");
+        }
+    }
+
     private record ValoresAcessoriosItem(
             BigDecimal desconto,
             BigDecimal frete,
@@ -1005,9 +1067,9 @@ public class NfeImportacaoService {
 
     private record ItemEstoquePendente(
             Produto produto,
-            int quantidade,
-            int saldoAnterior,
-            int saldoPosterior,
+            BigDecimal quantidade,
+            BigDecimal saldoAnterior,
+            BigDecimal saldoPosterior,
             BigDecimal custoUnitario,
             BigDecimal custoMedioAnterior,
             BigDecimal custoMedioPosterior,

@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -113,7 +114,7 @@ public class CaixaService {
         return toOperacaoConferencia(op);
     }
 
-    @Transactional(isolation = Isolation.SERIALIZABLE)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CaixaOperacaoConferenciaResponseDTO abrirOperacaoFilial(
             CaixaOperacaoAbrirRequestDTO body, HttpServletRequest request) {
         Long empId = empresaId(request);
@@ -137,7 +138,14 @@ public class CaixaService {
         op.setAbertoPor(ator);
         op.setAbertoEm(LocalDateTime.now());
         op.setObservacao(body == null ? null : trimOrNull(body.observacao()));
-        CaixaOperacaoFilial salva = caixaOperacaoFilialRepository.save(op);
+        CaixaOperacaoFilial salva;
+        try {
+            salva = caixaOperacaoFilialRepository.save(op);
+            caixaOperacaoFilialRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ja existe operacao geral de caixa aberta para esta filial.", ex);
+        }
 
         if (auditTrailService != null) {
             auditTrailService.registrarPrivacidade("CAIXA_OPERACAO_FILIAL_ABERTA", "CaixaOperacaoFilial",
@@ -321,12 +329,12 @@ public class CaixaService {
                 .toList();
     }
 
-    @Transactional(isolation = Isolation.SERIALIZABLE)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CaixaSessaoResponseDTO abrir(BigDecimal saldoInicial, HttpServletRequest request) {
         return abrir(new CaixaAbrirSessaoRequestDTO(saldoInicial, BigDecimal.ZERO, null, null, null), request);
     }
 
-    @Transactional(isolation = Isolation.SERIALIZABLE)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CaixaSessaoResponseDTO abrir(CaixaAbrirSessaoRequestDTO body, HttpServletRequest request) {
         Long empId = empresaId(request);
         Long filId = filialId(request);
@@ -405,7 +413,14 @@ public class CaixaService {
         caixa.setTotalSangrias(BigDecimal.ZERO);
         caixa.setObservacaoAbertura(trimOrNull(body == null ? null : body.observacao()));
         caixa.setAbertoEm(LocalDateTime.now());
-        CaixaSessao salvo = caixaSessaoRepository.save(caixa);
+        CaixaSessao salvo;
+        try {
+            salvo = caixaSessaoRepository.save(caixa);
+            caixaSessaoRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ja existe caixa aberto em operacao para este operador ou terminal.", ex);
+        }
 
         registrarMovimento(salvo, "ABERTURA", salvo.getSaldoInicial(),
                 "Fundo de troco inicial" + (salvo.getTerminalNome() != null ? " (" + salvo.getTerminalNome() + ")" : ""),

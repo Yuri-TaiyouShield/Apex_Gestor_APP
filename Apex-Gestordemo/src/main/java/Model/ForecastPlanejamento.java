@@ -1,5 +1,10 @@
 package Model;
 
+import java.util.Objects;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+import org.hibernate.proxy.HibernateProxy;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -12,7 +17,6 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.LocalDateTime;
-import lombok.Data;
 import org.hibernate.envers.Audited;
 
 /**
@@ -32,9 +36,12 @@ import org.hibernate.envers.Audited;
                         columnList = "empresa_id, filial_id, ano_referencia, ativo"),
                 @Index(name = "idx_fc_plan_orc_ref", columnList = "orcamento_referencia_id")
         })
-@Data
+@Getter
+@Setter
+@ToString(onlyExplicitlyIncluded = true)
 public class ForecastPlanejamento {
 
+    @ToString.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_forecast_planejamento")
@@ -117,5 +124,33 @@ public class ForecastPlanejamento {
     @PreUpdate
     void preUpdate() {
         atualizadoEm = LocalDateTime.now();
+    }
+
+    @Override
+    public final boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (o == null) {
+            return false;
+        }
+        Class<?> oEffectiveClass = o instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : o.getClass();
+        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : this.getClass();
+        if (thisEffectiveClass != oEffectiveClass) {
+            return false;
+        }
+        ForecastPlanejamento that = (ForecastPlanejamento) o;
+        return getIdForecastPlanejamento() != null && Objects.equals(getIdForecastPlanejamento(), that.getIdForecastPlanejamento());
+    }
+
+    @Override
+    public final int hashCode() {
+        return this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
+                : getClass().hashCode();
     }
 }

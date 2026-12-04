@@ -1,11 +1,12 @@
 package DTO;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.util.List;
 
 public record VendaDevolucaoRequestDTO(
@@ -15,6 +16,6 @@ public record VendaDevolucaoRequestDTO(
     public record ItemDTO(
             @NotNull Long produtoOriginalId,
             Long produtoNovoId,
-            @NotNull @Min(1) Integer quantidade) {
+            @NotNull @DecimalMin("0.0001") BigDecimal quantidade) {
     }
 }

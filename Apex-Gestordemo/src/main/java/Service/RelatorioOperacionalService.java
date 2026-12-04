@@ -52,11 +52,15 @@ public class RelatorioOperacionalService {
         List<Produto> ativosList = produtos.stream().filter((produto) -> produto.getStatus() == 1).toList();
         long ativos = ativosList.size();
         long estoqueBaixo = ativosList.stream()
-                .filter((produto) -> produto.getQuantidadeEstoque() <= produto.getEstoqueMinimo())
+                .filter((produto) -> {
+                    BigDecimal qtd = produto.getQuantidadeEstoque() != null ? produto.getQuantidadeEstoque() : BigDecimal.ZERO;
+                    BigDecimal min = produto.getEstoqueMinimo() != null ? produto.getEstoqueMinimo() : BigDecimal.ZERO;
+                    return qtd.compareTo(min) <= 0;
+                })
                 .count();
         BigDecimal valorEstoque = ativosList.stream()
                 .map((produto) -> (produto.getCusto() != null ? produto.getCusto() : BigDecimal.ZERO)
-                        .multiply(BigDecimal.valueOf(produto.getQuantidadeEstoque())))
+                        .multiply(produto.getQuantidadeEstoque() != null ? produto.getQuantidadeEstoque() : BigDecimal.ZERO))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         List<String> alertas = new ArrayList<>();
         if (estoqueBaixo > 0) {

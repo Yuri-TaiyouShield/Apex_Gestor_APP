@@ -76,18 +76,35 @@ public record VendaResponseDTO(
     public record ItemDTO(
             Long produtoId,
             String descricao,
-            Integer quantidade,
+            BigDecimal quantidade,
             BigDecimal precoUnitario,
             BigDecimal precoTotal,
             BigDecimal valorBruto,
             String descontoTipo,
             BigDecimal descontoPercentual,
-            BigDecimal descontoValor) {
+            BigDecimal descontoValor,
+            String unidadeVenda,
+            BigDecimal fatorConversaoVenda,
+            BigDecimal quantidadeEstoqueBaixada) {
 
-        public ItemDTO(Long produtoId, String descricao, Integer quantidade, BigDecimal precoUnitario,
+        public ItemDTO(Long produtoId, String descricao, BigDecimal quantidade, BigDecimal precoUnitario,
                 BigDecimal precoTotal) {
             this(produtoId, descricao, quantidade, precoUnitario, precoTotal, precoTotal, "VALOR", BigDecimal.ZERO,
-                    BigDecimal.ZERO);
+                    BigDecimal.ZERO, null, BigDecimal.ONE, quantidade);
+        }
+
+        public ItemDTO(
+                Long produtoId,
+                String descricao,
+                BigDecimal quantidade,
+                BigDecimal precoUnitario,
+                BigDecimal precoTotal,
+                BigDecimal valorBruto,
+                String descontoTipo,
+                BigDecimal descontoPercentual,
+                BigDecimal descontoValor) {
+            this(produtoId, descricao, quantidade, precoUnitario, precoTotal, valorBruto, descontoTipo,
+                    descontoPercentual, descontoValor, null, BigDecimal.ONE, quantidade);
         }
     }
 

@@ -5,6 +5,7 @@ import DTO.VendaDevolucaoRequestDTO;
 import DTO.VendaObservacoesRequestDTO;
 import Model.*;
 import Repository.*;
+import com.apexgestor.estoque.UnidadeMedidaConversaoService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -14,12 +15,16 @@ import java.security.NoSuchAlgorithmException;
 import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -46,6 +51,7 @@ public class VendaService {
     @Autowired private CreditoClienteService creditoClienteService;
     @Autowired private AuditTrailService auditTrailService;
     @Autowired private PrivacyGuardService privacyGuardService;
+    @Autowired(required = false) private UnidadeMedidaConversaoService unidadeMedidaConversaoService;
 
     @Transactional(readOnly = true)
     public List<Venda> listarTodos(Long empresaId, Long filialId) {
@@ -161,21 +167,28 @@ public class VendaService {
         venda.setDesconto(BigDecimal.ZERO);
         Venda salva = vendaRepository.save(venda);
 
+        for (ProdutoVenda recebido : itensRecebidos) {
+            if (recebido.getProduto() == null || recebido.getProduto().getIdProduto() == null
+                    || recebido.getQuantidade() == null || recebido.getQuantidade().signum() <= 0) {
+                throw new IllegalArgumentException("Item de venda invalido.");
+            }
+        }
+        // Ordenacao deterministica por produtoId elimina deadlock AB-BA ao adquirir PESSIMISTIC_WRITE.
+        itensRecebidos.sort(Comparator.comparing(item -> item.getProduto().getIdProduto()));
+
         BigDecimal subtotalBrutoItens = BigDecimal.ZERO;
         BigDecimal subtotalLiquidoItens = BigDecimal.ZERO;
         BigDecimal totalDescontoItens = BigDecimal.ZERO;
         for (ProdutoVenda recebido : itensRecebidos) {
-            if (recebido.getProduto() == null || recebido.getProduto().getIdProduto() == null
-                    || recebido.getQuantidade() <= 0) {
-                throw new IllegalArgumentException("Item de venda invalido.");
-            }
             Produto produto = produtoRepository.findByIdProdutoAndEmpresaIdAndFilialId(
                     recebido.getProduto().getIdProduto(), empresaId, filialId)
                     .orElseThrow(() -> new IllegalArgumentException("Produto nao encontrado no escopo da empresa/filial."));
-            validarProdutoParaVenda(produto, recebido.getQuantidade());
+            ConversaoVendaItem conv = resolverConversaoVenda(empresaId, filialId, produto,
+                    recebido.getUnidadeVenda(), recebido.getQuantidade());
+            validarProdutoParaVenda(produto, conv.quantidadeEstoque());
 
-            BigDecimal brutoItem = produto.getValorVenda()
-                    .multiply(BigDecimal.valueOf(recebido.getQuantidade()))
+            BigDecimal brutoItem = conv.precoUnitario()
+                    .multiply(conv.quantidadeVendida())
                     .setScale(2, RoundingMode.HALF_UP);
             DescontoCalculoHelper.ResultadoDesconto descItem = DescontoCalculoHelper.calcular(
                     brutoItem,
@@ -187,9 +200,16 @@ public class VendaService {
             item.setVenda(salva);
             item.setProduto(produto);
             item.setId(new ProdutoVendaId(produto.getIdProduto(), salva.getIdVenda()));
-            item.setQuantidade(recebido.getQuantidade());
-            item.setCustoUnitario(produto.getCusto() != null ? produto.getCusto() : BigDecimal.ZERO);
-            item.setPrecoUnitario(produto.getValorVenda());
+            item.setQuantidade(conv.quantidadeVendida());
+            item.setUnidadeVenda(conv.unidadeVenda());
+            item.setFatorConversaoVenda(conv.fatorConversao());
+            item.setQuantidadeEstoqueBaixada(conv.quantidadeEstoque());
+            BigDecimal custoBase = produto.getCusto() != null ? produto.getCusto() : BigDecimal.ZERO;
+            BigDecimal custoItem = conv.fatorConversao().compareTo(BigDecimal.ONE) == 0
+                    ? custoBase
+                    : custoBase.multiply(conv.fatorConversao()).setScale(4, RoundingMode.HALF_UP);
+            item.setCustoUnitario(custoItem);
+            item.setPrecoUnitario(conv.precoUnitario());
             item.setValorBruto(descItem.valorBruto());
             item.setDescontoTipo(descItem.tipo());
             item.setDescontoPercentual(descItem.descontoPercentual());
@@ -590,37 +610,74 @@ public class VendaService {
                 ? venda.getValorTotal().divide(somaLiquidaItens, 6, RoundingMode.HALF_UP)
                 : BigDecimal.ONE;
 
-        int totalVendido = venda.getItens().stream().mapToInt(ProdutoVenda::getQuantidade).sum();
-        int totalOperado = 0;
+        // Pre-aquisicao ordenada de locks pessimistas em produto_id evita deadlocks em devolucao/troca concorrente.
+        Set<Long> produtoIdsOrdenados = new TreeSet<>();
+        for (VendaDevolucaoRequestDTO.ItemDTO itemBody : body.itens()) {
+            produtoIdsOrdenados.add(itemBody.produtoOriginalId());
+            if (tipo == TipoDevolucao.TROCA && itemBody.produtoNovoId() != null) {
+                produtoIdsOrdenados.add(itemBody.produtoNovoId());
+            }
+        }
+        Map<Long, Produto> produtosBloqueados = new LinkedHashMap<>();
+        for (Long pid : produtoIdsOrdenados) {
+            Produto p = produtoRepository.findByIdProdutoAndEmpresaIdAndFilialId(pid, empresaId, filialId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Produto #" + pid + " nao encontrado no escopo da empresa/filial."));
+            produtosBloqueados.put(pid, p);
+        }
+
+        BigDecimal totalVendido = venda.getItens().stream()
+                .map(i -> nvl(i.getQuantidade()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(4, RoundingMode.HALF_UP);
+        BigDecimal totalOperado = BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
         for (VendaDevolucaoRequestDTO.ItemDTO itemBody : body.itens()) {
             ProdutoVenda itemVenda = venda.getItens().stream()
                     .filter(item -> item.getProduto().getIdProduto().equals(itemBody.produtoOriginalId()))
                     .findFirst().orElseThrow(() -> new IllegalArgumentException("Produto nao pertence a venda original."));
-            int jaDevolvido = devolucoesExistentes
+            BigDecimal qtdSolicitada = itemBody.quantidade().setScale(4, RoundingMode.HALF_UP);
+            BigDecimal jaDevolvido = devolucoesExistentes
                     .stream().flatMap(d -> d.getItens().stream())
                     .filter(i -> i.getProdutoOriginalId().equals(itemBody.produtoOriginalId()))
-                    .mapToInt(VendaDevolucaoItem::getQuantidade).sum();
-            if (jaDevolvido + itemBody.quantidade() > itemVenda.getQuantidade()) {
+                    .map(i -> nvl(i.getQuantidade()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .setScale(4, RoundingMode.HALF_UP);
+            if (jaDevolvido.add(qtdSolicitada).compareTo(nvl(itemVenda.getQuantidade())) > 0) {
                 throw new IllegalArgumentException("Quantidade devolvida supera a quantidade vendida.");
             }
-            Produto original = produtoRepository.findByIdProdutoAndEmpresaIdAndFilialId(
-                    itemBody.produtoOriginalId(), empresaId, filialId).orElseThrow();
-            movimentarEstoque(original, itemBody.quantidade(), true, vendaId,
+            Produto original = produtosBloqueados.get(itemBody.produtoOriginalId());
+            BigDecimal fatorOriginal = itemVenda.getFatorConversaoVenda() != null
+                    && itemVenda.getFatorConversaoVenda().signum() > 0
+                    ? itemVenda.getFatorConversaoVenda()
+                    : BigDecimal.ONE;
+            BigDecimal qtdEstoqueDevolvida = qtdSolicitada.multiply(fatorOriginal).setScale(4, RoundingMode.HALF_UP);
+            if (unidadeMedidaConversaoService != null) {
+                String unidadeRef = itemVenda.getUnidadeVenda() != null
+                        ? itemVenda.getUnidadeVenda() : original.getUnidadeMedida();
+                unidadeMedidaConversaoService.validarQuantidadeParaProduto(
+                        empresaId, filialId, original, unidadeRef, qtdSolicitada);
+            }
+            movimentarEstoque(original, qtdEstoqueDevolvida, true, vendaId,
                     TipoMovimentacaoEstoque.DEVOLUCAO, "Entrada por troca/devolucao");
             if (tipo == TipoDevolucao.TROCA) {
                 if (itemBody.produtoNovoId() == null) {
                     throw new IllegalArgumentException("Produto novo e obrigatorio em troca.");
                 }
-                Produto novo = produtoRepository.findByIdProdutoAndEmpresaIdAndFilialId(
-                        itemBody.produtoNovoId(), empresaId, filialId)
-                        .orElseThrow(() -> new IllegalArgumentException("Produto novo nao encontrado no tenant."));
-                validarProdutoParaVenda(novo, itemBody.quantidade());
-                movimentarEstoque(novo, itemBody.quantidade(), false, vendaId,
+                Produto novo = produtosBloqueados.get(itemBody.produtoNovoId());
+                if (novo == null) {
+                    throw new IllegalArgumentException("Produto novo nao encontrado no tenant.");
+                }
+                if (unidadeMedidaConversaoService != null) {
+                    unidadeMedidaConversaoService.validarQuantidadeParaProduto(
+                            empresaId, filialId, novo, novo.getUnidadeMedida(), qtdSolicitada);
+                }
+                validarProdutoParaVenda(novo, qtdSolicitada);
+                movimentarEstoque(novo, qtdSolicitada, false, vendaId,
                         TipoMovimentacaoEstoque.TROCA_SAIDA, "Saida por troca de produto");
             }
-            BigDecimal precoUnitarioEfetivo = itemVenda.getQuantidade() > 0 && itemVenda.getPrecoTotal() != null
+            BigDecimal precoUnitarioEfetivo = nvl(itemVenda.getQuantidade()).signum() > 0 && itemVenda.getPrecoTotal() != null
                     ? itemVenda.getPrecoTotal()
-                            .divide(BigDecimal.valueOf(itemVenda.getQuantidade()), 4, RoundingMode.HALF_UP)
+                            .divide(itemVenda.getQuantidade(), 4, RoundingMode.HALF_UP)
                             .multiply(fatorLiquidoVenda)
                             .setScale(2, RoundingMode.HALF_UP)
                     : itemVenda.getPrecoUnitario();
@@ -628,25 +685,26 @@ public class VendaService {
             item.setDevolucao(devolucao);
             item.setProdutoOriginalId(itemBody.produtoOriginalId());
             item.setProdutoNovoId(itemBody.produtoNovoId());
-            item.setQuantidade(itemBody.quantidade());
+            item.setQuantidade(qtdSolicitada);
             item.setValorUnitario(precoUnitarioEfetivo);
             item.setCustoUnitario(itemVenda.getCustoUnitario() != null ? itemVenda.getCustoUnitario() : original.getCusto());
             devolucao.getItens().add(item);
             devolucao.setValorAjuste(devolucao.getValorAjuste().add(
-                    precoUnitarioEfetivo.multiply(BigDecimal.valueOf(itemBody.quantidade()))).setScale(2, RoundingMode.HALF_UP));
-            totalOperado += itemBody.quantidade();
+                    precoUnitarioEfetivo.multiply(qtdSolicitada)).setScale(2, RoundingMode.HALF_UP));
+            totalOperado = totalOperado.add(qtdSolicitada).setScale(4, RoundingMode.HALF_UP);
         }
+        boolean devolucaoIntegral = totalOperado.compareTo(totalVendido) == 0;
         VendaDevolucao salva = vendaDevolucaoRepository.save(devolucao);
         VendaStatus novoStatus = tipo == TipoDevolucao.TROCA
-                ? (totalOperado == totalVendido ? VendaStatus.TROCA_TOTAL : VendaStatus.TROCA_PARCIAL)
-                : (totalOperado == totalVendido ? VendaStatus.DEVOLVIDA : VendaStatus.TROCA_PARCIAL);
+                ? (devolucaoIntegral ? VendaStatus.TROCA_TOTAL : VendaStatus.TROCA_PARCIAL)
+                : (devolucaoIntegral ? VendaStatus.DEVOLVIDA : VendaStatus.TROCA_PARCIAL);
         venda.setTipoDevolucao(tipo);
         venda.setMotivoDevolucao(motivo);
         transicionar(venda, novoStatus, tipo == TipoDevolucao.TROCA ? "TROCA_REGISTRADA" : "DEVOLUCAO_REGISTRADA",
                 motivo, request);
         if (tipo != TipoDevolucao.TROCA) {
             financeiroOperacionalService.ajustarPorDevolucao(
-                    venda, devolucao.getValorAjuste(), totalOperado == totalVendido, false);
+                    venda, devolucao.getValorAjuste(), devolucaoIntegral, false);
         }
         if (tipo != TipoDevolucao.TROCA) {
             creditoClienteService.gerarPorDevolucao(venda, salva, request);
@@ -661,37 +719,86 @@ public class VendaService {
     }
 
     private void baixarEstoque(Venda venda) {
-        for (ProdutoVenda item : venda.getItens()) {
+        List<ProdutoVenda> itensOrdenados = new ArrayList<>(venda.getItens());
+        itensOrdenados.sort(Comparator.comparing(item -> item.getProduto().getIdProduto()));
+        for (ProdutoVenda item : itensOrdenados) {
             Produto produto = produtoRepository.findByIdProdutoAndEmpresaIdAndFilialId(
                     item.getProduto().getIdProduto(), venda.getEmpresaId(), venda.getFilialId()).orElseThrow();
-            validarProdutoParaVenda(produto, item.getQuantidade());
-            movimentarEstoque(produto, item.getQuantidade(), false, venda.getIdVenda(),
+            BigDecimal qtdEstoque = item.getQuantidadeEstoqueBaixada() != null
+                    && item.getQuantidadeEstoqueBaixada().signum() > 0
+                    ? item.getQuantidadeEstoqueBaixada()
+                    : item.getQuantidade();
+            validarProdutoParaVenda(produto, qtdEstoque);
+            movimentarEstoque(produto, qtdEstoque, false, venda.getIdVenda(),
                     TipoMovimentacaoEstoque.SAIDA, "Saida automatica na finalizacao pelo caixa");
         }
     }
 
     private void devolverEstoque(Venda venda, TipoMovimentacaoEstoque tipo, String motivo) {
-        for (ProdutoVenda item : venda.getItens()) {
+        List<ProdutoVenda> itensOrdenados = new ArrayList<>(venda.getItens());
+        itensOrdenados.sort(Comparator.comparing(item -> item.getProduto().getIdProduto()));
+        for (ProdutoVenda item : itensOrdenados) {
             Produto produto = produtoRepository.findByIdProdutoAndEmpresaIdAndFilialId(
                     item.getProduto().getIdProduto(), venda.getEmpresaId(), venda.getFilialId()).orElseThrow();
-            movimentarEstoque(produto, item.getQuantidade(), true, venda.getIdVenda(), tipo, motivo);
+            BigDecimal qtdEstoque = item.getQuantidadeEstoqueBaixada() != null
+                    && item.getQuantidadeEstoqueBaixada().signum() > 0
+                    ? item.getQuantidadeEstoqueBaixada()
+                    : item.getQuantidade();
+            movimentarEstoque(produto, qtdEstoque, true, venda.getIdVenda(), tipo, motivo);
         }
     }
 
-    private void movimentarEstoque(Produto produto, int quantidade, boolean entrada, Long vendaId,
+    private void movimentarEstoque(Produto produto, BigDecimal quantidade, boolean entrada, Long vendaId,
             TipoMovimentacaoEstoque tipo, String motivo) {
-        int anterior = produto.getQuantidadeEstoque();
-        int posterior = entrada ? anterior + quantidade : anterior - quantidade;
-        if (posterior < 0) {
+        BigDecimal qtdNorm = nvl(quantidade).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal anterior = nvl(produto.getQuantidadeEstoque()).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal posterior = (entrada ? anterior.add(qtdNorm) : anterior.subtract(qtdNorm))
+                .setScale(4, RoundingMode.HALF_UP);
+        if (posterior.signum() < 0) {
             throw new IllegalArgumentException("Estoque insuficiente para concluir a operacao.");
         }
         produto.setQuantidadeEstoque(posterior);
         produtoRepository.save(produto);
-        estoqueMovimentacaoService.registrar(produto, tipo, quantidade, anterior, posterior,
+        estoqueMovimentacaoService.registrar(produto, tipo, qtdNorm, anterior, posterior,
                 "Venda", vendaId, motivo);
     }
 
-    private void validarProdutoParaVenda(Produto produto, int quantidade) {
+    private ConversaoVendaItem resolverConversaoVenda(
+            Long empresaId, Long filialId, Produto produto, String unidadeSolicitada, BigDecimal quantidade) {
+        String unidadeNorm = unidadeSolicitada != null && !unidadeSolicitada.isBlank()
+                ? unidadeSolicitada.trim().toUpperCase(Locale.ROOT)
+                : (produto.getUnidadeVenda() != null && !produto.getUnidadeVenda().isBlank()
+                        ? produto.getUnidadeVenda().trim().toUpperCase(Locale.ROOT)
+                        : (produto.getUnidadeMedida() != null ? produto.getUnidadeMedida().trim().toUpperCase(Locale.ROOT) : "UN"));
+        if (unidadeMedidaConversaoService != null) {
+            var res = unidadeMedidaConversaoService.converterParaEstoqueBase(
+                    empresaId, filialId, produto, unidadeNorm, "VENDA", quantidade);
+            BigDecimal preco = res.precoVendaEspecifico() != null ? res.precoVendaEspecifico() : produto.getValorVenda();
+            return new ConversaoVendaItem(
+                    res.quantidadeOrigem(),
+                    res.unidadeOrigem(),
+                    res.fatorConversao(),
+                    res.quantidadeBase(),
+                    preco);
+        }
+        BigDecimal qtdNorm = quantidade.setScale(4, RoundingMode.HALF_UP);
+        return new ConversaoVendaItem(
+                qtdNorm,
+                unidadeNorm,
+                BigDecimal.ONE.setScale(6, RoundingMode.HALF_UP),
+                qtdNorm,
+                produto.getValorVenda());
+    }
+
+    private record ConversaoVendaItem(
+            BigDecimal quantidadeVendida,
+            String unidadeVenda,
+            BigDecimal fatorConversao,
+            BigDecimal quantidadeEstoque,
+            BigDecimal precoUnitario) {
+    }
+
+    private void validarProdutoParaVenda(Produto produto, BigDecimal quantidade) {
         if (produto.getStatus() != 1) {
             throw new IllegalArgumentException("Produto inativo nao pode ser vendido.");
         }
@@ -703,7 +810,7 @@ public class VendaService {
         if (produto.getValorVenda() == null || produto.getValorVenda().compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("Produto exige valor de venda valido.");
         }
-        if (produto.getQuantidadeEstoque() < quantidade) {
+        if (nvl(produto.getQuantidadeEstoque()).compareTo(nvl(quantidade)) < 0) {
             throw new IllegalArgumentException("Estoque insuficiente para o produto " + produto.getDescricao() + ".");
         }
     }
@@ -834,7 +941,7 @@ public class VendaService {
         }
         for (VendaDevolucaoRequestDTO.ItemDTO item : body.itens()) {
             if (item == null || item.produtoOriginalId() == null
-                    || item.quantidade() == null || item.quantidade() < 1) {
+                    || item.quantidade() == null || item.quantidade().signum() <= 0) {
                 throw new IllegalArgumentException(
                         "Cada item da devolucao exige produto original e quantidade positiva.");
             }

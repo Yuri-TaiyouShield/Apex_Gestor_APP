@@ -33,7 +33,7 @@ public record NfeXmlItemEfetivacaoDTO(
         Long categoriaId,
         @DecimalMin("0.01") BigDecimal precoVenda,
         @Size(max = 45) String marca,
-        Integer estoqueMinimo,
+        @DecimalMin("0.0000") BigDecimal estoqueMinimo,
         String nivelReconhecimento,
         Boolean confirmarAtualizacaoDePara) {
 }

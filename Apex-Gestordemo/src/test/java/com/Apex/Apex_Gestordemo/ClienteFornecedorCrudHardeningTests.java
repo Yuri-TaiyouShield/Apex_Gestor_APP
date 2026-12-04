@@ -271,8 +271,8 @@ class ClienteFornecedorCrudHardeningTests {
         produto.setCodigoBarras("789" + empresaId);
         produto.setCusto(new BigDecimal("12.00"));
         produto.setValorVenda(new BigDecimal("25.50"));
-        produto.setQuantidadeEstoque(10);
-        produto.setEstoqueMinimo(2);
+        produto.setQuantidadeEstoque(BigDecimal.valueOf(10));
+        produto.setEstoqueMinimo(BigDecimal.valueOf(2));
         produto.setStatus(1);
         produto.setEmpresaId(empresaId);
         produto.setFilialId(filialId);

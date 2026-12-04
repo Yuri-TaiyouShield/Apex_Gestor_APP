@@ -1,9 +1,11 @@
 package Model;
 
-import jakarta.persistence.*;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
+import java.util.Objects;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.proxy.HibernateProxy;
+import jakarta.persistence.*;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
 import org.hibernate.envers.RelationTargetAuditMode;
@@ -23,9 +25,12 @@ import java.util.List;
     @Index(name = "idx_venda_tenant_data_status", columnList = "empresa_id, filial_id, data_venda, status"),
     @Index(name = "idx_venda_classificacao", columnList = "empresa_id, filial_id, plano_conta_id, centro_custo_id")
 })
-@Data
+@Getter
+@Setter
+@ToString(onlyExplicitlyIncluded = true)
 public class Venda {
 
+    @ToString.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_venda")
@@ -124,12 +129,36 @@ public class Venda {
     @Column(name = "centro_custo_id")
     private Long centroCustoId;
     @OneToMany(mappedBy = "venda", cascade = CascadeType.ALL, orphanRemoval = true)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private List<ProdutoVenda> itens;
     @OneToMany(mappedBy = "venda", cascade = CascadeType.ALL, orphanRemoval = true)
     @NotAudited
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private List<VendaPagamento> pagamentos;
+
+    @Override
+    public final boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (o == null) {
+            return false;
+        }
+        Class<?> oEffectiveClass = o instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : o.getClass();
+        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : this.getClass();
+        if (thisEffectiveClass != oEffectiveClass) {
+            return false;
+        }
+        Venda that = (Venda) o;
+        return getIdVenda() != null && Objects.equals(getIdVenda(), that.getIdVenda());
+    }
+
+    @Override
+    public final int hashCode() {
+        return this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
+                : getClass().hashCode();
+    }
 }

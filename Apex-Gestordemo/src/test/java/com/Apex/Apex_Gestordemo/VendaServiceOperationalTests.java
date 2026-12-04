@@ -51,7 +51,7 @@ class VendaServiceOperationalTests {
         produto.setDescricao("Produto testavel");
         produto.setCodigoBarras("7890000000001");
         produto.setStatus(1);
-        produto.setQuantidadeEstoque(10);
+        produto.setQuantidadeEstoque(BigDecimal.valueOf(10));
         produto.setCusto(new BigDecimal("4.00"));
         produto.setValorVenda(new BigDecimal("10.00"));
         produto.setEmpresaId(1L);
@@ -79,8 +79,8 @@ class VendaServiceOperationalTests {
         assertThat(criada.getStatusOperacional()).isEqualTo(VendaStatus.AGUARDANDO_CAIXA);
         assertThat(criada.getNumeroVenda()).isEqualTo("V-2-00000011");
         assertThat(criada.getValorTotal()).isEqualByComparingTo("20.00");
-        assertThat(produto.getQuantidadeEstoque()).isEqualTo(10);
-        verify(estoqueMovimentacaoService, never()).registrar(any(), any(), anyInt(), anyInt(), anyInt(), any(), any(), any());
+        assertThat(produto.getQuantidadeEstoque()).isEqualByComparingTo("10");
+        verify(estoqueMovimentacaoService, never()).registrar(any(), any(), any(BigDecimal.class), any(BigDecimal.class), any(BigDecimal.class), any(), any(), any());
         verify(vendaEventoRepository).save(argThat(e -> "ENVIADA_CAIXA".equals(e.getEvento())));
     }
 
@@ -104,7 +104,7 @@ class VendaServiceOperationalTests {
         assertThat(finalizada.getStatusOperacional()).isEqualTo(VendaStatus.FINALIZADA);
         assertThat(finalizada.getTroco()).isEqualByComparingTo("5.00");
         assertThat(finalizada.isEstoqueMovimentado()).isTrue();
-        assertThat(produto.getQuantidadeEstoque()).isEqualTo(8);
+        assertThat(produto.getQuantidadeEstoque()).isEqualByComparingTo("8");
         verify(caixaService).registrarVenda(new BigDecimal("20.00"), 11L, request);
         verify(financeiroOperacionalService).registrarVendaFinalizada(venda, request);
         assertThat(finalizada.getPagamentos()).hasSize(1);
@@ -126,7 +126,7 @@ class VendaServiceOperationalTests {
     private Venda vendaParaTeste() {
         Venda venda = new Venda(); venda.setCliente(cliente); venda.setUsuario(vendedor); venda.setDesconto(BigDecimal.ZERO);
         Produto referencia = new Produto(); referencia.setIdProduto(3L);
-        ProdutoVenda item = new ProdutoVenda(); item.setProduto(referencia); item.setQuantidade(2);
+        ProdutoVenda item = new ProdutoVenda(); item.setProduto(referencia); item.setQuantidade(BigDecimal.valueOf(2));
         venda.setItens(new ArrayList<>(List.of(item))); venda.setPagamentos(new ArrayList<>());
         return venda;
     }

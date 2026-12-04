@@ -33,7 +33,7 @@ public record NfeXmlItemPreviewDTO(
         String produtoSugeridoDescricao,
         String produtoSugeridoUnidadeEstoque,
         BigDecimal fatorConversaoSugerido,
-        Integer quantidadeEstoqueCalculada,
+        BigDecimal quantidadeEstoqueCalculada,
         BigDecimal custoUnitarioEfetivoCalculado,
         BigDecimal precoVendaSugerido,
         List<Long> candidatosAmbiguosIds) {

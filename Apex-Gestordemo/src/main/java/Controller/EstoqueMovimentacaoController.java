@@ -55,6 +55,8 @@ public class EstoqueMovimentacaoController {
                     body.getTipo(),
                     body.getQuantidade(),
                     body.getSaldoContado(),
+                    body.getUnidadeMovimentacao(),
+                    body.getFatorConversao(),
                     body.getReferenciaTipo(),
                     body.getReferenciaId(),
                     body.getMotivo(),
@@ -82,6 +84,8 @@ public class EstoqueMovimentacaoController {
                 movimentacao.getUsuarioId(),
                 movimentacao.getEmpresaId(),
                 movimentacao.getFilialId(),
-                movimentacao.getCriadoEm());
+                movimentacao.getCriadoEm(),
+                movimentacao.getUnidadeMovimentacao(),
+                movimentacao.getFatorConversao());
     }
 }

@@ -30,7 +30,7 @@ class DashboardVendedorServiceTests {
         Venda venda = new Venda(); venda.setIdVenda(1L); venda.setNumeroVenda("V-1-1");
         venda.setValorTotal(new BigDecimal("300.00")); venda.setStatusOperacional(VendaStatus.FINALIZADA);
         venda.setDataVenda(LocalDateTime.now()); venda.setFinalizadoEm(LocalDateTime.now());
-        ProdutoVenda item = new ProdutoVenda(); item.setQuantidade(3); venda.setItens(List.of(item));
+        ProdutoVenda item = new ProdutoVenda(); item.setQuantidade(BigDecimal.valueOf(3)); venda.setItens(List.of(item));
         when(vendaRepository.findByUsuarioIdUsuarioAndEmpresaIdAndFilialIdAndDataVendaBetweenOrderByDataVendaDesc(
                 eq(7L), eq(1L), eq(2L), any(), any())).thenReturn(List.of(venda));
         when(vendaRepository.findTop10ByUsuarioIdUsuarioAndEmpresaIdAndFilialIdOrderByDataVendaDesc(7L, 1L, 2L))

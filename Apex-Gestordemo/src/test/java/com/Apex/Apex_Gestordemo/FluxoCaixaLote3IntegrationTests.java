@@ -916,8 +916,8 @@ class FluxoCaixaLote3IntegrationTests {
         p.setDescricao(desc);
         p.setCusto(custo);
         p.setValorVenda(valorVenda);
-        p.setQuantidadeEstoque(100);
-        p.setEstoqueMinimo(5);
+        p.setQuantidadeEstoque(BigDecimal.valueOf(100));
+        p.setEstoqueMinimo(BigDecimal.valueOf(5));
         p.setCodigoBarras("787" + String.format("%010d", id));
         p.setCodigoInterno("CF-INT-" + id);
         p.setStatus(1);
@@ -1017,7 +1017,7 @@ class FluxoCaixaLote3IntegrationTests {
         pv.setId(new ProdutoVendaId(prod.getIdProduto(), v.getIdVenda()));
         pv.setVenda(v);
         pv.setProduto(prod);
-        pv.setQuantidade(qtd);
+        pv.setQuantidade(BigDecimal.valueOf(qtd));
         pv.setPrecoUnitario(precoUnit);
         pv.setCustoUnitario(custoUnit);
         pv.setPrecoTotal(bruto);

@@ -280,8 +280,8 @@ public class HomologacaoDataSeeder implements ApplicationRunner {
             Empresa empresa, Filial filial, Categoria categoria, Fornecedor fornecedor) {
         if (produtoRepository.findByCodigoBarrasAndEmpresaIdAndFilialId(barras, empresa.getIdEmpresa(), filial.getIdFilial()).isPresent()) return;
         Produto p = new Produto(); p.setCodigoBarras(barras); p.setCodigoInterno(interno); p.setDescricao(descricao);
-        p.setCusto(new BigDecimal(custo)); p.setValorVenda(new BigDecimal(venda)); p.setQuantidadeEstoque(estoque);
-        p.setEstoqueMinimo(10); p.setStatus(1); p.setMarca("APEX HML"); p.setGrupo("HOMOLOGACAO");
+        p.setCusto(new BigDecimal(custo)); p.setValorVenda(new BigDecimal(venda)); p.setQuantidadeEstoque(BigDecimal.valueOf(estoque));
+        p.setEstoqueMinimo(BigDecimal.valueOf(10)); p.setStatus(1); p.setMarca("APEX HML"); p.setGrupo("HOMOLOGACAO");
         p.setUnidadeMedida("UN"); p.setEmbalagem("Unidade"); p.setSituacaoFiscal("HOMOLOGACAO");
         p.setNcm("00000000"); p.setCfop("5102"); p.setEmpresaId(empresa.getIdEmpresa()); p.setFilialId(filial.getIdFilial());
         p.setCategoria(categoria); p.setFornecedor(fornecedor); p.setDataAquisicao(LocalDateTime.now());

@@ -1,5 +1,10 @@
 package Model;
 
+import java.util.Objects;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+import org.hibernate.proxy.HibernateProxy;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -14,13 +19,15 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import lombok.Data;
 
 @Entity
 @Table(name = "Estoque_Movimentacao")
-@Data
+@Getter
+@Setter
+@ToString(onlyExplicitlyIncluded = true)
 public class EstoqueMovimentacao {
 
+    @ToString.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_movimentacao")
@@ -34,14 +41,20 @@ public class EstoqueMovimentacao {
     @Column(nullable = false, length = 30)
     private TipoMovimentacaoEstoque tipo;
 
-    @Column(nullable = false)
-    private int quantidade;
+    @Column(nullable = false, precision = 15, scale = 4)
+    private BigDecimal quantidade;
 
-    @Column(name = "saldo_anterior", nullable = false)
-    private int saldoAnterior;
+    @Column(name = "saldo_anterior", nullable = false, precision = 15, scale = 4)
+    private BigDecimal saldoAnterior;
 
-    @Column(name = "saldo_posterior", nullable = false)
-    private int saldoPosterior;
+    @Column(name = "saldo_posterior", nullable = false, precision = 15, scale = 4)
+    private BigDecimal saldoPosterior;
+
+    @Column(name = "unidade_movimentacao", length = 10)
+    private String unidadeMovimentacao;
+
+    @Column(name = "fator_conversao", nullable = false, precision = 18, scale = 6)
+    private BigDecimal fatorConversao = BigDecimal.ONE;
 
     @Column(name = "referencia_tipo", length = 60)
     private String referenciaTipo;
@@ -81,5 +94,33 @@ public class EstoqueMovimentacao {
         if (criadoEm == null) {
             criadoEm = LocalDateTime.now();
         }
+    }
+
+    @Override
+    public final boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (o == null) {
+            return false;
+        }
+        Class<?> oEffectiveClass = o instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : o.getClass();
+        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : this.getClass();
+        if (thisEffectiveClass != oEffectiveClass) {
+            return false;
+        }
+        EstoqueMovimentacao that = (EstoqueMovimentacao) o;
+        return getIdMovimentacao() != null && Objects.equals(getIdMovimentacao(), that.getIdMovimentacao());
+    }
+
+    @Override
+    public final int hashCode() {
+        return this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
+                : getClass().hashCode();
     }
 }

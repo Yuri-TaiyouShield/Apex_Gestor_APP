@@ -633,7 +633,7 @@ public class IndicadoresAdministrativosService {
             for (ProdutoVenda pv : v.getItens()) {
                 BigDecimal brutoItem = pv.getPrecoTotal() != null
                         ? pv.getPrecoTotal()
-                        : nvl(pv.getPrecoUnitario()).multiply(BigDecimal.valueOf(pv.getQuantidade()));
+                        : nvl(pv.getPrecoUnitario()).multiply(nvl(pv.getQuantidade()));
                 somaBrutaItensVenda = somaBrutaItensVenda.add(brutoItem);
             }
             BigDecimal descontoVenda = nvl(v.getDesconto());
@@ -647,13 +647,13 @@ public class IndicadoresAdministrativosService {
                 Long prodId = p.getIdProduto();
                 String chaveDev = v.getIdVenda() + ":" + prodId;
                 DevolucaoAcumuladaItem dev = devolucoesPorVendaProduto.get(chaveDev);
-                int qtdDev = dev == null ? 0 : dev.quantidade();
+                BigDecimal qtdDev = dev == null ? BigDecimal.ZERO : nvl(dev.quantidade());
                 BigDecimal valorDev = dev == null ? BigDecimal.ZERO : dev.valorBruto();
 
-                int qtdLiquida = Math.max(0, pv.getQuantidade() - qtdDev);
+                BigDecimal qtdLiquida = nvl(pv.getQuantidade()).subtract(qtdDev).max(BigDecimal.ZERO);
                 BigDecimal brutoItem = pv.getPrecoTotal() != null
                         ? pv.getPrecoTotal()
-                        : nvl(pv.getPrecoUnitario()).multiply(BigDecimal.valueOf(pv.getQuantidade()));
+                        : nvl(pv.getPrecoUnitario()).multiply(nvl(pv.getQuantidade()));
                 BigDecimal pesoItemNaVenda = somaBrutaItensVenda.compareTo(BigDecimal.ZERO) > 0
                         ? brutoItem.divide(somaBrutaItensVenda, MC)
                         : BigDecimal.ZERO;
@@ -667,7 +667,7 @@ public class IndicadoresAdministrativosService {
                 BigDecimal custoUnit = pv.getCustoUnitario() != null && pv.getCustoUnitario().compareTo(BigDecimal.ZERO) > 0
                         ? pv.getCustoUnitario()
                         : nvl(p.getCusto());
-                BigDecimal cmvItem = custoUnit.multiply(BigDecimal.valueOf(qtdLiquida), MC);
+                BigDecimal cmvItem = custoUnit.multiply(qtdLiquida, MC);
                 BigDecimal taxaCartaoItem = taxaCartaoVenda.multiply(pesoItemNaVenda, MC);
                 BigDecimal comissaoFreteItem = receitaLiquidaItem.multiply(taxaOutrasVariaveisSobreReceitaLiquida, MC);
 
@@ -682,7 +682,7 @@ public class IndicadoresAdministrativosService {
                         p.getDescricao(),
                         catNome));
                 accProd.acumular(
-                        BigDecimal.valueOf(qtdLiquida),
+                        qtdLiquida,
                         brutoItem,
                         deducoesItem,
                         receitaLiquidaItem,
@@ -698,7 +698,7 @@ public class IndicadoresAdministrativosService {
                         catNome,
                         catNome));
                 accCat.acumular(
-                        BigDecimal.valueOf(qtdLiquida),
+                        qtdLiquida,
                         brutoItem,
                         deducoesItem,
                         receitaLiquidaItem,
@@ -2766,8 +2766,9 @@ public class IndicadoresAdministrativosService {
             }
         }
         for (Produto p : dadosEscopo.produtosPorFilial().getOrDefault(fId, List.of())) {
-            if (p.getStatus() == 1 && p.getQuantidadeEstoque() > 0 && p.getCusto() != null && p.getCusto().compareTo(BigDecimal.ZERO) > 0) {
-                estoqueCusto = estoqueCusto.add(p.getCusto().multiply(BigDecimal.valueOf(p.getQuantidadeEstoque()), MC));
+            if (p.getStatus() == 1 && nvl(p.getQuantidadeEstoque()).signum() > 0
+                    && p.getCusto() != null && p.getCusto().compareTo(BigDecimal.ZERO) > 0) {
+                estoqueCusto = estoqueCusto.add(p.getCusto().multiply(nvl(p.getQuantidadeEstoque()), MC));
             }
         }
         for (ContaPagar cp : dadosEscopo.contasPagarPorFilial().getOrDefault(fId, List.of())) {
@@ -2792,20 +2793,21 @@ public class IndicadoresAdministrativosService {
                 if (m.getCriadoEm() == null || !m.getCriadoEm().isAfter(limitePosterior)) {
                     continue;
                 }
-                int deltaQtd = m.getSaldoPosterior() - m.getSaldoAnterior();
+                BigDecimal deltaQtd = nvl(m.getSaldoPosterior()).subtract(nvl(m.getSaldoAnterior()));
                 BigDecimal custoUnit = m.getCustoUnitario() != null && m.getCustoUnitario().compareTo(BigDecimal.ZERO) > 0
                         ? m.getCustoUnitario()
                         : (m.getCustoMedioPosterior() != null && m.getCustoMedioPosterior().compareTo(BigDecimal.ZERO) > 0
                                 ? m.getCustoMedioPosterior()
                                 : (m.getProduto() != null ? nvl(m.getProduto().getCusto()) : BigDecimal.ZERO));
+                BigDecimal qtdAbs = (deltaQtd.signum() != 0 ? deltaQtd : nvl(m.getQuantidade())).abs();
                 BigDecimal valorMov = m.getValorTotalCusto() != null && m.getValorTotalCusto().compareTo(BigDecimal.ZERO) > 0
                         ? m.getValorTotalCusto()
-                        : custoUnit.multiply(BigDecimal.valueOf(Math.abs(deltaQtd != 0 ? deltaQtd : m.getQuantidade())), MC);
-                if (deltaQtd > 0 || m.getTipo() == TipoMovimentacaoEstoque.ENTRADA
+                        : custoUnit.multiply(qtdAbs, MC);
+                if (deltaQtd.signum() > 0 || m.getTipo() == TipoMovimentacaoEstoque.ENTRADA
                         || m.getTipo() == TipoMovimentacaoEstoque.DEVOLUCAO
                         || m.getTipo() == TipoMovimentacaoEstoque.CANCELAMENTO_VENDA) {
                     variacaoPosterior = variacaoPosterior.add(valorMov);
-                } else if (deltaQtd < 0 || m.getTipo() == TipoMovimentacaoEstoque.SAIDA
+                } else if (deltaQtd.signum() < 0 || m.getTipo() == TipoMovimentacaoEstoque.SAIDA
                         || m.getTipo() == TipoMovimentacaoEstoque.TROCA_SAIDA) {
                     variacaoPosterior = variacaoPosterior.subtract(valorMov);
                 }
@@ -3099,7 +3101,7 @@ public class IndicadoresAdministrativosService {
         return resultado;
     }
 
-    private record DevolucaoAcumuladaItem(int quantidade, BigDecimal valorBruto) {
+    private record DevolucaoAcumuladaItem(BigDecimal quantidade, BigDecimal valorBruto) {
     }
 
     private Map<String, DevolucaoAcumuladaItem> carregarDevolucoesPeriodo(
@@ -3117,9 +3119,10 @@ public class IndicadoresAdministrativosService {
                         continue;
                     }
                     String chave = dev.getVendaOriginalId() + ":" + item.getProdutoOriginalId();
-                    BigDecimal val = nvl(item.getValorUnitario()).multiply(BigDecimal.valueOf(item.getQuantidade()), MC);
-                    mapa.merge(chave, new DevolucaoAcumuladaItem(item.getQuantidade(), val),
-                            (a, b) -> new DevolucaoAcumuladaItem(a.quantidade() + b.quantidade(), a.valorBruto().add(b.valorBruto())));
+                    BigDecimal qtdItem = nvl(item.getQuantidade());
+                    BigDecimal val = nvl(item.getValorUnitario()).multiply(qtdItem, MC);
+                    mapa.merge(chave, new DevolucaoAcumuladaItem(qtdItem, val),
+                            (a, b) -> new DevolucaoAcumuladaItem(a.quantidade().add(b.quantidade()), a.valorBruto().add(b.valorBruto())));
                 }
             }
         }

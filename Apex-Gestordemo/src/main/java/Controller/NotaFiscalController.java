@@ -27,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/nfs")
@@ -74,7 +75,12 @@ public class NotaFiscalController {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Arquivo XML da NF-e obrigatorio.");
         }
+        if (file.getSize() > NfeImportacaoService.MAX_XML_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+                    "Arquivo XML excede o limite de 2 MB.");
+        }
         String xml = new String(file.getBytes(), StandardCharsets.UTF_8);
+        NfeImportacaoService.validarXmlSeguro(xml);
         return nfeImportacaoService.preAnalisar(xml, tenant.empresaId(r), tenant.filialId(r), r);
     }
 
@@ -83,6 +89,7 @@ public class NotaFiscalController {
             @Valid @RequestBody NfeXmlRawRequestDTO body,
             HttpServletRequest r) {
         auth.require(r, ApexPermission.STOCK_CHANGE, "NotaFiscal", "pre-analisar XML NF-e");
+        NfeImportacaoService.validarXmlSeguro(body == null ? null : body.xml());
         return nfeImportacaoService.preAnalisar(body.xml(), tenant.empresaId(r), tenant.filialId(r), r);
     }
 

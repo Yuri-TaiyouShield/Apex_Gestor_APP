@@ -1,8 +1,9 @@
 package DTO;
 
 import Model.TipoMovimentacaoEstoque;
-import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
 import lombok.Data;
 
 @Data
@@ -14,10 +15,14 @@ public class EstoqueMovimentacaoRequest {
     @NotNull
     private TipoMovimentacaoEstoque tipo;
 
-    @Min(0)
-    private int quantidade;
+    @DecimalMin(value = "0.0000")
+    private BigDecimal quantidade;
 
-    private Integer saldoContado;
+    @DecimalMin(value = "0.0000")
+    private BigDecimal saldoContado;
+
+    private String unidadeMovimentacao;
+    private BigDecimal fatorConversao;
     private String referenciaTipo;
     private Long referenciaId;
     private String motivo;

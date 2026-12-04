@@ -1,14 +1,21 @@
 package Model;
 
+import java.util.Objects;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+import org.hibernate.proxy.HibernateProxy;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
-import lombok.Data;
 
 @Entity
 @Table(name = "item_nota_fiscal")
-@Data
+@Getter
+@Setter
+@ToString(onlyExplicitlyIncluded = true)
 public class ItemNotaFiscal {
 
+    @ToString.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_item_nf")
@@ -19,9 +26,9 @@ public class ItemNotaFiscal {
     @ManyToOne
     @JoinColumn(name = "produto_id", nullable = false)
     private Produto produto;
-    @Column(nullable = false)
-    private int quantidade;
-    @Column(name = "valor_custo_unitario", nullable = false, precision = 10, scale = 2)
+    @Column(nullable = false, precision = 15, scale = 4)
+    private BigDecimal quantidade;
+    @Column(name = "valor_custo_unitario", nullable = false, precision = 15, scale = 4)
     private BigDecimal valorCustoUnitario;
 
     @Column(name = "numero_item")
@@ -50,8 +57,8 @@ public class ItemNotaFiscal {
     private String unidadeEstoque;
     @Column(name = "fator_conversao", nullable = false, precision = 14, scale = 4)
     private BigDecimal fatorConversao = BigDecimal.ONE;
-    @Column(name = "quantidade_estoque_efetivada")
-    private Integer quantidadeEstoqueEfetivada;
+    @Column(name = "quantidade_estoque_efetivada", precision = 15, scale = 4)
+    private BigDecimal quantidadeEstoqueEfetivada;
     @Column(name = "valor_produtos_item", precision = 12, scale = 2)
     private BigDecimal valorProdutosItem;
     @Column(name = "valor_desconto_item", nullable = false, precision = 12, scale = 2)
@@ -74,4 +81,32 @@ public class ItemNotaFiscal {
     private String nivelReconhecimento;
     @Column(name = "produto_criado_na_entrada", nullable = false)
     private boolean produtoCriadoNaEntrada = false;
+
+    @Override
+    public final boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (o == null) {
+            return false;
+        }
+        Class<?> oEffectiveClass = o instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : o.getClass();
+        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : this.getClass();
+        if (thisEffectiveClass != oEffectiveClass) {
+            return false;
+        }
+        ItemNotaFiscal that = (ItemNotaFiscal) o;
+        return getIdItemNf() != null && Objects.equals(getIdItemNf(), that.getIdItemNf());
+    }
+
+    @Override
+    public final int hashCode() {
+        return this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
+                : getClass().hashCode();
+    }
 }

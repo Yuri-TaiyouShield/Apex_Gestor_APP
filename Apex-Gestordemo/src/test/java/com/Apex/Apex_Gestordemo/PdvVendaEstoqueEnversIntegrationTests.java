@@ -93,8 +93,8 @@ class PdvVendaEstoqueEnversIntegrationTests {
         produto.setDescricao("Produto auditado E2E");
         produto.setCusto(BigDecimal.valueOf(10));
         produto.setValorVenda(BigDecimal.valueOf(25));
-        produto.setQuantidadeEstoque(10);
-        produto.setEstoqueMinimo(1);
+        produto.setQuantidadeEstoque(BigDecimal.valueOf(10));
+        produto.setEstoqueMinimo(BigDecimal.ONE);
         produto.setCodigoBarras("7890000091092");
         produto.setCodigoInterno("E2E-91092");
         produto.setEmpresaId(empresaId);
@@ -107,7 +107,7 @@ class PdvVendaEstoqueEnversIntegrationTests {
         Produto produtoRef = new Produto();
         produtoRef.setIdProduto(produto.getIdProduto());
         item.setProduto(produtoRef);
-        item.setQuantidade(3);
+        item.setQuantidade(BigDecimal.valueOf(3));
 
         Venda venda = new Venda();
         venda.setUsuario(usuario);
@@ -120,7 +120,7 @@ class PdvVendaEstoqueEnversIntegrationTests {
         Venda vendaSalva = vendaService.realizarVenda(venda);
 
         Produto produtoAtualizado = produtoRepository.findById(produto.getIdProduto()).orElseThrow();
-        assertThat(produtoAtualizado.getQuantidadeEstoque()).isEqualTo(10);
+        assertThat(produtoAtualizado.getQuantidadeEstoque()).isEqualByComparingTo("10");
         assertThat(vendaSalva.getStatusOperacional()).isEqualTo(VendaStatus.AGUARDANDO_CAIXA);
         assertThat(vendaRepository.findById(vendaSalva.getIdVenda())).isPresent();
 

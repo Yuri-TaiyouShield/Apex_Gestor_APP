@@ -1,21 +1,13 @@
 $ErrorActionPreference = "Stop"
 $repoRoot = Resolve-Path (Join-Path (Join-Path $PSScriptRoot "..") "..")
-$javaRoot = Join-Path (Join-Path (Join-Path (Join-Path $repoRoot "Apex-Gestordemo") "src") "main") "java"
+$auditScript = Join-Path (Join-Path $repoRoot "scripts") "audit-spring-data-jpa.cjs"
 
-if (-not (Test-Path $javaRoot)) {
-    Write-Host "Backend Java nao encontrado em $javaRoot"
-    exit 0
-}
-
-$patterns = "@Query", "nativeQuery", "createNativeQuery", "EntityManager", "Statement", "executeQuery"
-$hits = Get-ChildItem -Path $javaRoot -Recurse -Filter *.java |
-    Select-String -Pattern $patterns |
-    Select-Object Path, LineNumber, Line
-
-if ($hits) {
-    Write-Host "Consultas manuais encontradas. Preferir convencoes Spring Data JPA:" -ForegroundColor Yellow
-    $hits | Format-Table -Wrap
+if (-not (Test-Path $auditScript)) {
+    Write-Error "Script de auditoria nao encontrado em $auditScript"
     exit 1
 }
 
-Write-Host "OK: repositorios sem consultas manuais detectadas." -ForegroundColor Green
+node $auditScript
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}

@@ -33,7 +33,7 @@ class FlywayRuntimeTests {
                 SELECT COUNT(*)
                 FROM flyway_schema_history
                 WHERE success = TRUE
-                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22')
+                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25')
                 """, Integer.class);
         Integer caixaSessao = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
@@ -51,17 +51,37 @@ class FlywayRuntimeTests {
                 WHERE TABLE_NAME = 'categoria'
                   AND COLUMN_NAME = 'empresa_id'
                 """, Integer.class);
-        Integer produtoCodigoBarras = jdbcTemplate.queryForObject("""
+        Integer zombieProduto = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM INFORMATION_SCHEMA.TABLES
+                WHERE TABLE_NAME = 'produto'
+                """, Integer.class);
+        Integer zombieVendaFormas = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM INFORMATION_SCHEMA.TABLES
+                WHERE TABLE_NAME = 'venda_formaspagamento'
+                """, Integer.class);
+        Integer produtosCodigoBarras = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM INFORMATION_SCHEMA.COLUMNS
-                WHERE TABLE_NAME = 'produto'
+                WHERE TABLE_NAME = 'produtos'
                   AND COLUMN_NAME = 'codigo_barras'
+                  AND CHARACTER_MAXIMUM_LENGTH = 32
                 """, Integer.class);
-        Integer produtoBarcodeIndex = jdbcTemplate.queryForObject("""
+        Integer produtosBarcodeIndex = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM INFORMATION_SCHEMA.INDEXES
-                WHERE TABLE_NAME = 'produto'
-                  AND INDEX_NAME = 'idx_produto_tenant_codigo_barras'
+                WHERE TABLE_NAME = 'produtos'
+                  AND INDEX_NAME IN ('idx_produtos_tenant_codigo_barras', 'uk_produtos_tenant_codigo_barras')
+                """, Integer.class);
+        Integer unidadeMedida = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'unidade_medida'
+                """, Integer.class);
+        Integer produtoUnidadeConversao = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'produto_unidade_conversao'
+                """, Integer.class);
+        Integer usuarioAud = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'usuario_aud'
                 """, Integer.class);
         Integer vendaStatusOperacional = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
@@ -114,15 +134,20 @@ class FlywayRuntimeTests {
                 """, Integer.class);
 
         assertThat(historico).isEqualTo(1);
-        assertThat(migrations).isEqualTo(21);
+        assertThat(migrations).isEqualTo(24);
         assertThat(politicaSodCol).isEqualTo(1);
         assertThat(v21Operacao).isEqualTo(1);
         assertThat(v22DePara).isEqualTo(1);
         assertThat(caixaSessao).isEqualTo(1);
         assertThat(condicoesPagamento).isEqualTo(1);
         assertThat(categoriaEmpresa).isEqualTo(1);
-        assertThat(produtoCodigoBarras).isEqualTo(1);
-        assertThat(produtoBarcodeIndex).isGreaterThanOrEqualTo(1);
+        assertThat(zombieProduto).isZero();
+        assertThat(zombieVendaFormas).isZero();
+        assertThat(produtosCodigoBarras).isEqualTo(1);
+        assertThat(produtosBarcodeIndex).isGreaterThanOrEqualTo(1);
+        assertThat(unidadeMedida).isEqualTo(1);
+        assertThat(produtoUnidadeConversao).isEqualTo(1);
+        assertThat(usuarioAud).isEqualTo(1);
         assertThat(vendaStatusOperacional).isEqualTo(1);
         assertThat(contaReceber).isEqualTo(1);
         assertThat(devolucao).isEqualTo(1);

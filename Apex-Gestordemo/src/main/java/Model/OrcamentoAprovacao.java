@@ -1,5 +1,10 @@
 package Model;
 
+import java.util.Objects;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+import org.hibernate.proxy.HibernateProxy;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,7 +17,6 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
-import lombok.Data;
 
 @Entity
 @Table(
@@ -26,9 +30,12 @@ import lombok.Data;
                 @Index(name = "idx_orc_aprov_versao_data", columnList = "orcamento_versao_id, criado_em"),
                 @Index(name = "idx_orc_aprov_tenant_idemp", columnList = "empresa_id, filial_id, orcamento_versao_id, idempotency_key")
         })
-@Data
+@Getter
+@Setter
+@ToString(onlyExplicitlyIncluded = true)
 public class OrcamentoAprovacao {
 
+    @ToString.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_orcamento_aprovacao")
@@ -90,5 +97,33 @@ public class OrcamentoAprovacao {
         if (criadoEm == null) {
             criadoEm = LocalDateTime.now();
         }
+    }
+
+    @Override
+    public final boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (o == null) {
+            return false;
+        }
+        Class<?> oEffectiveClass = o instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : o.getClass();
+        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : this.getClass();
+        if (thisEffectiveClass != oEffectiveClass) {
+            return false;
+        }
+        OrcamentoAprovacao that = (OrcamentoAprovacao) o;
+        return getIdOrcamentoAprovacao() != null && Objects.equals(getIdOrcamentoAprovacao(), that.getIdOrcamentoAprovacao());
+    }
+
+    @Override
+    public final int hashCode() {
+        return this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass().hashCode()
+                : getClass().hashCode();
     }
 }
