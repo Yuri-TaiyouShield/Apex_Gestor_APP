@@ -27,3 +27,11 @@
 ## ADR-006: Importação Manual de NF-e XML com Conferência Prévia e Vínculo De-Para (`V22`)
 - **Decisão:** Implementar fluxo em duas etapas (`pre-analisar` somente leitura + `efetivar` transacional único com `Idempotency-Key`), parser DOM protegido contra XXE, tabela `produto_fornecedor` para De-Para com fator de conversão e sinalização explícita `sefazVerificada = false` sem dependência de certificado digital A1 ou WebService SEFAZ.
 - **Justificativa:** Preserva segurança XML, atomicidade estoque/custo/fornecedor/títulos a pagar e previsibilidade para evolução fiscal futura.
+
+## ADR-007: Decomposicao Financeira com Dual-Mapping `/api/v1`, SQL Analitico e Equivalencia Preservada
+- **Decisao:** Decompor os 7 God Services em colaboradores sob `com.apexgestor.financeiro.*`, introduzir `*AnaliticoRepository` read-only auditados (`:empresaId` + DTO projections) e versionar 34 controllers em `/api` + `/api/v1` com `/paginado` (`size<=100`).
+- **Justificativa:** Reduz acoplamento e carga de RAM mantendo 100% de compatibilidade com consumidores existentes e equivalencia numerica validada (`AnalyticalSqlEquivalenceTests`).
+
+## ADR-008: Nucleo Fiscal Hibrido (V26), Pagamentos/Comercial (V27) e PDV Offline Idempotente (V28)
+- **Decisao:** Isolar emissao NF-e/NFC-e atras de `FiscalProviderPort` + cofre A1 AES-256-GCM, separar adaptadores sandbox de producao com fail-closed em `prod`, e adotar Outbox FIFO com `Idempotency-Key` e classificacao `OFFLINE_CAPABLE | ONLINE_ONLY | CONTINGENCY_CONDITIONAL`.
+- **Justificativa:** Evita duplicidade fiscal/financeira, impede envio de simuladores em producao e respeita limites legais de contingencia offline por UF.

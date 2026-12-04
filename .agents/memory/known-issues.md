@@ -20,3 +20,9 @@
 2. **Agendamento Completo de Entregas:** Vendas registram observações de entrega por transação (`observacao_entrega`), mas calendário, roteirização e agenda de entregadores ficam para etapa futura.
 3. **Budget Inicial do Bundle Angular (`build:web`):** O build de produção completou com sucesso, emitindo aviso de orçamento inicial de `1.29 MB` frente ao limite de `1.25 MB` (+36.56 kB) em `angular.json`. Zero warnings de código Angular (`NG81*`).
 4. **Observabilidade e Backup em Produção:** Runbooks de backup/restore automatizado e exportação OTLP de produção precisam ser validados no ambiente cloud alvo.
+
+## 3. Pendencias Pos-Modernizacao (2026-12-04)
+
+1. **Thresholds `karma.conf.js` vs. Modulos PDV Offline/Hardware:** `378/378` specs executam com sucesso, mas a cobertura agregada (`80.7%` stmts, `66.51%` branches, `77.01%` funcs, `81.83%` lines) fica abaixo dos thresholds `{82, 69, 78, 84}` definidos antes da entrada de `core/offline` e `core/hardware`.
+2. **Validacao Live Dependente de Docker / `k6` / Credenciais Externas:** Daemon Docker Desktop Linux offline e binario `k6` ausente nesta estacao impediram execucao live de `compose.test.yaml --profile e2e`, `verify-backup-restore` e carga `k6`; transmissao SEFAZ/PIX/TEF/SPC/WhatsApp em producao requer certificados A1, CSC e chaves reais do cliente.
+3. **Templates ECC em `.agents/` Nao-Rastreados:** `node scripts/audit-no-secrets.cjs` sinaliza exemplos sinteticos em `.agents/agents/opensource-forker.md` e `.agents/workflows/update-docs.md` (nao rastreados no Git); todos os `1.452` arquivos rastreados passam com `0` achados.

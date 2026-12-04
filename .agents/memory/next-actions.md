@@ -18,3 +18,9 @@
    - Avaliar e autorizar explicitamente quais dos 10 bugs confirmados na homologação `SCAN` (`BUG-2` a `BUG-10` e `BUG-12`) devem seguir para `FIX PLAN` / `FIX APPROVED`, além de deliberar sobre a diretriz de governança RBAC/LGPD de `BUG-1` (`ADMIN_MASTER` vs. redefinição direta de senha de `GERENTE`).
 6. **Ajuste Fino de Performance e Agendamento de Entregas (Próxima Onda):**
    - Avaliar ajuste de `initial` budget ou lazy loading adicional no `Apex_Gestor` e iniciar desenho do módulo dedicado de agendamento/roteirização de entregas sobre `observacao_entrega`.
+
+## Proximos Passos Pos-Modernizacao (2026-12-04)
+
+7. **Fechar Gap de Cobertura Frontend em `core/offline` e `core/hardware`:** Adicionar testes de ramos em `local-store.service.ts` e `hardware-adapters.ts` (ou recalibrar `karma.conf.js` para o novo baseline) ate `npm --prefix Apex_Gestor run test:coverage` sair com codigo `0`.
+8. **Executar Gates Containerizados e Carga em Ambiente Alvo:** Subir Docker Engine para rodar `compose.test.yaml --profile e2e`, `scripts/verify-backup-restore.{ps1,sh}` e `tests/load/k6/*.js`.
+9. **Provisionar Credenciais de Homologacao/Producao:** Injetar `APEX_FISCAL_MASTER_KEY`, certificado A1, CSC, `APEX_BACKUP_ENCRYPTION_KEY`, `APEX_JWT_SECRET`, `APEX_PRIVACY_HASH_PEPPER` e credenciais PSP/TEF/WhatsApp/Bureau no cofre do ambiente alvo antes do piloto.
