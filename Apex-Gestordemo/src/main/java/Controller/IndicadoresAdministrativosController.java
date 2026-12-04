@@ -11,14 +11,17 @@ import DTO.SimulacaoInvestimentoRequestDTO;
 import DTO.SimulacaoPrecificacaoRequestDTO;
 import DTO.SimulacaoPrecificacaoResponseDTO;
 import Service.AuthorizationService;
+import Service.FilialAccessGuardService;
 import Service.IndicadoresAdministrativosService;
 import Service.TenantFeatureGuardService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexFeature;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -31,17 +34,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/financeiro/indicadores")
+@Tag(name = "Indicadores Administrativos", description = "Inteligencia financeira, balanco patrimonial, ponto de equilibrio e simulacoes")
+@RequestMapping({"/api/financeiro/indicadores", "/api/v1/financeiro/indicadores"})
 public class IndicadoresAdministrativosController {
 
     private final IndicadoresAdministrativosService indicadoresService;
     private final AuthorizationService authorizationService;
     private final TenantScopeService tenantScopeService;
-
-    @Autowired(required = false)
-    private TenantFeatureGuardService tenantFeatureGuardService;
-    @Autowired(required = false)
-    private Service.FilialAccessGuardService filialAccessGuardService;
+    private final TenantFeatureGuardService tenantFeatureGuardService;
+    private final FilialAccessGuardService filialAccessGuardService;
 
     public IndicadoresAdministrativosController(
             IndicadoresAdministrativosService indicadoresService,
@@ -50,6 +51,22 @@ public class IndicadoresAdministrativosController {
         this.indicadoresService = indicadoresService;
         this.authorizationService = authorizationService;
         this.tenantScopeService = tenantScopeService;
+        this.tenantFeatureGuardService = null;
+        this.filialAccessGuardService = null;
+    }
+
+    @Autowired
+    public IndicadoresAdministrativosController(
+            IndicadoresAdministrativosService indicadoresService,
+            AuthorizationService authorizationService,
+            TenantScopeService tenantScopeService,
+            ObjectProvider<TenantFeatureGuardService> tenantFeatureGuardProvider,
+            ObjectProvider<FilialAccessGuardService> filialAccessGuardProvider) {
+        this.indicadoresService = indicadoresService;
+        this.authorizationService = authorizationService;
+        this.tenantScopeService = tenantScopeService;
+        this.tenantFeatureGuardService = tenantFeatureGuardProvider.getIfAvailable();
+        this.filialAccessGuardService = filialAccessGuardProvider.getIfAvailable();
     }
 
     @GetMapping

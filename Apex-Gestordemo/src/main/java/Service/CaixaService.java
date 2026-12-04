@@ -37,6 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -49,27 +50,43 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class CaixaService {
 
-    @Autowired
     private CaixaSessaoRepository caixaSessaoRepository;
-    @Autowired
     private CaixaMovimentacaoRepository caixaMovimentacaoRepository;
-    @Autowired
     private PrivacyGuardService privacyGuardService;
-    @Autowired
     private AuditTrailService auditTrailService;
-    @Autowired
     private VendaPagamentoRepository vendaPagamentoRepository;
-
-    @Autowired(required = false)
     private CaixaOperacaoFilialRepository caixaOperacaoFilialRepository;
-    @Autowired(required = false)
     private CaixaTerminalRepository caixaTerminalRepository;
-    @Autowired(required = false)
     private FilialRepository filialRepository;
-    @Autowired(required = false)
     private UsuarioRepository usuarioRepository;
-    @Autowired(required = false)
     private AuthorizationService authorizationService;
+
+    public CaixaService() {
+    }
+
+    @Autowired
+    public CaixaService(
+            CaixaSessaoRepository caixaSessaoRepository,
+            CaixaMovimentacaoRepository caixaMovimentacaoRepository,
+            PrivacyGuardService privacyGuardService,
+            AuditTrailService auditTrailService,
+            VendaPagamentoRepository vendaPagamentoRepository,
+            ObjectProvider<CaixaOperacaoFilialRepository> caixaOperacaoFilialProvider,
+            ObjectProvider<CaixaTerminalRepository> caixaTerminalProvider,
+            ObjectProvider<FilialRepository> filialRepositoryProvider,
+            ObjectProvider<UsuarioRepository> usuarioRepositoryProvider,
+            ObjectProvider<AuthorizationService> authorizationServiceProvider) {
+        this.caixaSessaoRepository = caixaSessaoRepository;
+        this.caixaMovimentacaoRepository = caixaMovimentacaoRepository;
+        this.privacyGuardService = privacyGuardService;
+        this.auditTrailService = auditTrailService;
+        this.vendaPagamentoRepository = vendaPagamentoRepository;
+        this.caixaOperacaoFilialRepository = caixaOperacaoFilialProvider == null ? null : caixaOperacaoFilialProvider.getIfAvailable();
+        this.caixaTerminalRepository = caixaTerminalProvider == null ? null : caixaTerminalProvider.getIfAvailable();
+        this.filialRepository = filialRepositoryProvider == null ? null : filialRepositoryProvider.getIfAvailable();
+        this.usuarioRepository = usuarioRepositoryProvider == null ? null : usuarioRepositoryProvider.getIfAvailable();
+        this.authorizationService = authorizationServiceProvider == null ? null : authorizationServiceProvider.getIfAvailable();
+    }
 
     @Transactional(readOnly = true)
     public CaixaSessaoResponseDTO statusAtual(HttpServletRequest request) {
@@ -699,6 +716,14 @@ public class CaixaService {
                 fechados,
                 impedimentos,
                 sessoesDto);
+    }
+
+    public CaixaSessaoResponseDTO mapSessaoResponse(CaixaSessao caixa) {
+        return toResponse(caixa);
+    }
+
+    public CaixaMovimentacaoResponseDTO mapMovimentoResponse(CaixaMovimentacao mov) {
+        return toMovimentoResponse(mov);
     }
 
     private CaixaSessaoResponseDTO toResponse(CaixaSessao caixa) {

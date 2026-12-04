@@ -6,6 +6,7 @@ import Model.CentroCusto;
 import Model.TipoCentroCusto;
 import Repository.CentroCustoRepository;
 import Repository.UsuarioRepository;
+import com.apexgestor.shared.cache.CacheConfig;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
@@ -13,6 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +49,10 @@ public class CentroCustoService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(
+            cacheNames = CacheConfig.CACHE_CENTROS_CUSTO,
+            key = "T(com.apexgestor.shared.cache.CacheConfig).tenantKey(#empresaId, #filialId, 'listar', #somenteAtivos, #tipoOperacional)",
+            condition = "#empresaId != null && #empresaId > 0")
     public List<CentroCustoResponseDTO> listar(
             Boolean somenteAtivos,
             TipoCentroCusto tipoOperacional,
@@ -70,6 +77,7 @@ public class CentroCustoService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.CACHE_CENTROS_CUSTO, allEntries = true)
     public List<CentroCustoResponseDTO> inicializarPadrao(Long empresaId, Long filialId, HttpServletRequest request) {
         requireTenant(empresaId, filialId);
         List<CentroCusto> criados = garantirPadraoInterno(empresaId, filialId);
@@ -100,6 +108,7 @@ public class CentroCustoService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.CACHE_CENTROS_CUSTO, allEntries = true)
     public List<CentroCusto> garantirPadraoInterno(Long empresaId, Long filialId) {
         requireTenant(empresaId, filialId);
         List<CentroCusto> criados = new ArrayList<>();
@@ -122,6 +131,7 @@ public class CentroCustoService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.CACHE_CENTROS_CUSTO, allEntries = true)
     public CentroCustoResponseDTO criar(
             CentroCustoRequestDTO body,
             Long empresaId,
@@ -159,6 +169,7 @@ public class CentroCustoService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.CACHE_CENTROS_CUSTO, allEntries = true)
     public CentroCustoResponseDTO atualizar(
             Long id,
             CentroCustoRequestDTO body,
@@ -200,6 +211,7 @@ public class CentroCustoService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.CACHE_CENTROS_CUSTO, allEntries = true)
     public CentroCustoResponseDTO alterarStatus(
             Long id,
             boolean ativo,

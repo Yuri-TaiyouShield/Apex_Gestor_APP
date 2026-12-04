@@ -54,22 +54,34 @@ public class FinanceiroService {
             VendaStatus.TROCA_TOTAL,
             VendaStatus.DEVOLVIDA);
 
+    private final DespesaRepository despesaRepository;
+    private final VendaRepository vendaRepository;
+    private final VendaDevolucaoRepository vendaDevolucaoRepository;
+    private final TipoDespesaRepository tipoDespesaRepository;
+    private final ContaReceberRepository contaReceberRepository;
+    private final ContaPagarRepository contaPagarRepository;
+    private final CaixaMovimentacaoRepository caixaMovimentacaoRepository;
+    private final TenantScopeService tenantScopeService;
+
     @Autowired
-    private DespesaRepository despesaRepository;
-    @Autowired
-    private VendaRepository vendaRepository;
-    @Autowired
-    private VendaDevolucaoRepository vendaDevolucaoRepository;
-    @Autowired
-    private TipoDespesaRepository tipoDespesaRepository;
-    @Autowired
-    private ContaReceberRepository contaReceberRepository;
-    @Autowired
-    private ContaPagarRepository contaPagarRepository;
-    @Autowired
-    private CaixaMovimentacaoRepository caixaMovimentacaoRepository;
-    @Autowired
-    private TenantScopeService tenantScopeService;
+    public FinanceiroService(
+            DespesaRepository despesaRepository,
+            VendaRepository vendaRepository,
+            VendaDevolucaoRepository vendaDevolucaoRepository,
+            TipoDespesaRepository tipoDespesaRepository,
+            ContaReceberRepository contaReceberRepository,
+            ContaPagarRepository contaPagarRepository,
+            CaixaMovimentacaoRepository caixaMovimentacaoRepository,
+            TenantScopeService tenantScopeService) {
+        this.despesaRepository = despesaRepository;
+        this.vendaRepository = vendaRepository;
+        this.vendaDevolucaoRepository = vendaDevolucaoRepository;
+        this.tipoDespesaRepository = tipoDespesaRepository;
+        this.contaReceberRepository = contaReceberRepository;
+        this.contaPagarRepository = contaPagarRepository;
+        this.caixaMovimentacaoRepository = caixaMovimentacaoRepository;
+        this.tenantScopeService = tenantScopeService;
+    }
 
     @Transactional
     public Despesa salvarDespesa(Despesa despesa) {

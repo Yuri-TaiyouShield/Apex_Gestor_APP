@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,18 +19,31 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ProdutoService {
 
-    @Autowired
     private ProdutoRepository produtoRepository;
-    @Autowired
     private FornecedorRepository fornecedorRepository;
-    @Autowired
     private CategoriaRepository categoriaRepository;
-    @Autowired
     private AuditTrailService auditTrailService;
-    @Autowired
     private EstoqueMovimentacaoService estoqueMovimentacaoService;
-    @Autowired(required = false)
     private UnidadeMedidaConversaoService unidadeMedidaConversaoService;
+
+    public ProdutoService() {
+    }
+
+    @Autowired
+    public ProdutoService(
+            ProdutoRepository produtoRepository,
+            FornecedorRepository fornecedorRepository,
+            CategoriaRepository categoriaRepository,
+            AuditTrailService auditTrailService,
+            EstoqueMovimentacaoService estoqueMovimentacaoService,
+            ObjectProvider<UnidadeMedidaConversaoService> unidadeMedidaConversaoProvider) {
+        this.produtoRepository = produtoRepository;
+        this.fornecedorRepository = fornecedorRepository;
+        this.categoriaRepository = categoriaRepository;
+        this.auditTrailService = auditTrailService;
+        this.estoqueMovimentacaoService = estoqueMovimentacaoService;
+        this.unidadeMedidaConversaoService = unidadeMedidaConversaoProvider == null ? null : unidadeMedidaConversaoProvider.getIfAvailable();
+    }
 
     public List<Produto> listarTodos() {
         return produtoRepository.findAll();
@@ -160,12 +174,14 @@ public class ProdutoService {
         return salvo;
     }
 
+    @Transactional
     public Produto desativar(Long id) {
         Produto p = produtoRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Produto nao encontrado."));
         return desativar(p, p.getEmpresaId(), p.getFilialId());
     }
 
+    @Transactional
     public Produto desativar(Long id, Long empresaId, Long filialId) {
         Produto p = buscarPorId(id, empresaId, filialId)
                 .orElseThrow(() -> new EntityNotFoundException("Produto nao encontrado no escopo da empresa/filial."));

@@ -16,10 +16,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class FornecedorService {
 
+    private final FornecedorRepository fornecedorRepository;
+    private final EnderecoRepository enderecoRepository;
+
     @Autowired
-    private FornecedorRepository fornecedorRepository;
-    @Autowired
-    private EnderecoRepository enderecoRepository;
+    public FornecedorService(
+            FornecedorRepository fornecedorRepository,
+            EnderecoRepository enderecoRepository) {
+        this.fornecedorRepository = fornecedorRepository;
+        this.enderecoRepository = enderecoRepository;
+    }
 
     public List<Fornecedor> listarTodos(Long empresaId, Long filialId) {
         requireTenant(empresaId, filialId);

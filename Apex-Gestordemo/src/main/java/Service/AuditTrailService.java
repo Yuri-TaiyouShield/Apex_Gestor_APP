@@ -6,6 +6,7 @@ import com.Apex.Apex_Gestordemo.web.RequestTraceFilter;
 import com.apexgestor.shared.web.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,12 +17,19 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @Service
 public class AuditTrailService {
 
+    private final AuditLogRepository auditLogRepository;
+    private final PrivacyGuardService privacyGuardService;
+    private final DataProtectionService dataProtectionService;
+
     @Autowired
-    private AuditLogRepository auditLogRepository;
-    @Autowired
-    private PrivacyGuardService privacyGuardService;
-    @Autowired(required = false)
-    private DataProtectionService dataProtectionService;
+    public AuditTrailService(
+            AuditLogRepository auditLogRepository,
+            PrivacyGuardService privacyGuardService,
+            @Nullable DataProtectionService dataProtectionService) {
+        this.auditLogRepository = auditLogRepository;
+        this.privacyGuardService = privacyGuardService;
+        this.dataProtectionService = dataProtectionService;
+    }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public AuditLog registrarSistema(String acao, String entidade, Long entidadeId, String valorAnterior, String valorNovo) {

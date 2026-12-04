@@ -11,6 +11,7 @@ import com.apexgestor.shared.web.TenantContextMissingException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Objects;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -18,20 +19,25 @@ import org.springframework.stereotype.Service;
 @Service
 public class ConsentimentoPrivacidadeService {
 
-    @Autowired
-    private ConsentimentoPrivacidadeRepository repository;
+    private final ConsentimentoPrivacidadeRepository repository;
+    private final PrivacyGuardService privacyGuardService;
+    private final AuditTrailService auditTrailService;
+    private final ClienteRepository clienteRepository;
+    private final UsuarioRepository usuarioRepository;
 
     @Autowired
-    private PrivacyGuardService privacyGuardService;
-
-    @Autowired
-    private AuditTrailService auditTrailService;
-
-    @Autowired(required = false)
-    private ClienteRepository clienteRepository;
-
-    @Autowired(required = false)
-    private UsuarioRepository usuarioRepository;
+    public ConsentimentoPrivacidadeService(
+            ConsentimentoPrivacidadeRepository repository,
+            PrivacyGuardService privacyGuardService,
+            AuditTrailService auditTrailService,
+            ObjectProvider<ClienteRepository> clienteRepositoryProvider,
+            ObjectProvider<UsuarioRepository> usuarioRepositoryProvider) {
+        this.repository = repository;
+        this.privacyGuardService = privacyGuardService;
+        this.auditTrailService = auditTrailService;
+        this.clienteRepository = clienteRepositoryProvider == null ? null : clienteRepositoryProvider.getIfAvailable();
+        this.usuarioRepository = usuarioRepositoryProvider == null ? null : usuarioRepositoryProvider.getIfAvailable();
+    }
 
     public ConsentimentoResponseDTO registrar(ConsentimentoRequestDTO request, HttpServletRequest httpRequest) {
         if (request == null) {

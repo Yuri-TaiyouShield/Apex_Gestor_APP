@@ -9,6 +9,7 @@ import Model.NaturezaContaGerencial;
 import Model.PlanoContasGerencial;
 import Model.TipoContaGerencial;
 import Repository.PlanoContasGerencialRepository;
+import com.apexgestor.shared.cache.CacheConfig;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
@@ -20,6 +21,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -127,6 +130,10 @@ public class PlanoContasService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(
+            cacheNames = CacheConfig.CACHE_PLANO_CONTAS,
+            key = "T(com.apexgestor.shared.cache.CacheConfig).tenantKey(#empresaId, #filialId, 'listar', #somenteAtivos, #grupoDre, #tipoConta)",
+            condition = "#empresaId != null && #empresaId > 0")
     public List<PlanoContasResponseDTO> listar(
             Boolean somenteAtivos,
             GrupoDreGerencial grupoDre,
@@ -147,6 +154,10 @@ public class PlanoContasService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(
+            cacheNames = CacheConfig.CACHE_PLANO_CONTAS,
+            key = "T(com.apexgestor.shared.cache.CacheConfig).tenantKey(#empresaId, #filialId, 'arvore', #somenteAtivos)",
+            condition = "#empresaId != null && #empresaId > 0")
     public List<PlanoContasResponseDTO> arvore(Boolean somenteAtivos, Long empresaId, Long filialId) {
         requireTenant(empresaId, filialId);
         List<PlanoContasGerencial> contas = Boolean.TRUE.equals(somenteAtivos)
@@ -191,6 +202,7 @@ public class PlanoContasService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PLANO_CONTAS, allEntries = true)
     public PlanoContasBootstrapResponseDTO inicializarPadrao(
             Long empresaId,
             Long filialId,
@@ -269,6 +281,7 @@ public class PlanoContasService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PLANO_CONTAS, allEntries = true)
     public PlanoContasResponseDTO criar(
             PlanoContasRequestDTO body,
             Long empresaId,
@@ -312,6 +325,7 @@ public class PlanoContasService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PLANO_CONTAS, allEntries = true)
     public PlanoContasResponseDTO atualizar(
             Long id,
             PlanoContasRequestDTO body,
@@ -367,6 +381,7 @@ public class PlanoContasService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PLANO_CONTAS, allEntries = true)
     public PlanoContasResponseDTO alterarStatus(
             Long id,
             boolean ativo,

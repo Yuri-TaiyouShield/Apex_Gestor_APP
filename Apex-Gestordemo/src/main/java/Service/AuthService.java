@@ -21,6 +21,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
@@ -49,12 +50,9 @@ public class AuthService {
     private final String dummyPasswordHash;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    @Autowired(required = false)
-    private FilialRepository filialRepository;
-    @Autowired(required = false)
-    private FilialAccessGuardService filialAccessGuardService;
-    @Autowired(required = false)
-    private AuditTrailService auditTrailService;
+    private final FilialRepository filialRepository;
+    private final FilialAccessGuardService filialAccessGuardService;
+    private final AuditTrailService auditTrailService;
 
     @Value("${apex.security.jwt.refresh-token-days:30}")
     private long refreshTokenDays;
@@ -71,6 +69,32 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenService = jwtTokenService;
         this.dataProtectionService = dataProtectionService;
+        this.filialRepository = null;
+        this.filialAccessGuardService = null;
+        this.auditTrailService = null;
+        String encodedDummy = passwordEncoder != null ? passwordEncoder.encode("apex-constant-time-dummy") : null;
+        this.dummyPasswordHash = (encodedDummy == null || encodedDummy.isBlank()) ? FALLBACK_DUMMY_BCRYPT : encodedDummy;
+    }
+
+    @Autowired
+    public AuthService(
+            UsuarioRepository usuarioRepository,
+            RefreshTokenRepository refreshTokenRepository,
+            PasswordEncoder passwordEncoder,
+            JwtTokenService jwtTokenService,
+            DataProtectionService dataProtectionService,
+            ObjectProvider<FilialRepository> filialRepositoryProvider,
+            ObjectProvider<FilialAccessGuardService> filialAccessGuardProvider,
+            ObjectProvider<AuditTrailService> auditTrailProvider
+    ) {
+        this.usuarioRepository = usuarioRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtTokenService = jwtTokenService;
+        this.dataProtectionService = dataProtectionService;
+        this.filialRepository = filialRepositoryProvider == null ? null : filialRepositoryProvider.getIfAvailable();
+        this.filialAccessGuardService = filialAccessGuardProvider == null ? null : filialAccessGuardProvider.getIfAvailable();
+        this.auditTrailService = auditTrailProvider == null ? null : auditTrailProvider.getIfAvailable();
         String encodedDummy = passwordEncoder != null ? passwordEncoder.encode("apex-constant-time-dummy") : null;
         this.dummyPasswordHash = (encodedDummy == null || encodedDummy.isBlank()) ? FALLBACK_DUMMY_BCRYPT : encodedDummy;
     }

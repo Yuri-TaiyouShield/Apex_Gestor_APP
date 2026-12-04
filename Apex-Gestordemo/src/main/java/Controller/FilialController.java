@@ -6,6 +6,8 @@ import Service.AuthorizationService;
 import Service.FilialService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -15,14 +17,26 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/filiais")
+@Tag(name = "Filiais", description = "Gestao de filiais da empresa")
+@RequestMapping({"/api/filiais", "/api/v1/filiais"})
 public class FilialController {
 
-    @Autowired private FilialService filialService;
-    @Autowired private AuthorizationService authorizationService;
-    @Autowired private TenantScopeService tenantScopeService;
+    private final FilialService filialService;
+    private final AuthorizationService authorizationService;
+    private final TenantScopeService tenantScopeService;
+
+    @Autowired
+    public FilialController(
+            FilialService filialService,
+            AuthorizationService authorizationService,
+            TenantScopeService tenantScopeService) {
+        this.filialService = filialService;
+        this.authorizationService = authorizationService;
+        this.tenantScopeService = tenantScopeService;
+    }
 
     @GetMapping("/minhas")
+    @Operation(summary = "Listar filiais autorizadas para o usuario autenticado")
     public List<FilialResponseDTO> minhas(HttpServletRequest request) {
         return filialService.listarAutorizadas(request, tenantScopeService.empresaId(request), tenantScopeService.filialId(request));
     }

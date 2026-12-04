@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -26,14 +27,11 @@ public class TenantFeatureGuardService {
     private final TenantScopeService tenantScopeService;
     private final LicenseService licenseService;
     private final AuditTrailService auditTrailService;
-
-    @Autowired(required = false)
-    private LicenseValidationPort licenseValidationPort;
+    private final LicenseValidationPort licenseValidationPort;
 
     @Value("${apex.license.grace-period-hours:72}")
     private int defaultGracePeriodHours = 72;
 
-    @Autowired
     public TenantFeatureGuardService(
             EmpresaPlanoLicencaRepository empresaPlanoLicencaRepository,
             TenantScopeService tenantScopeService,
@@ -43,6 +41,21 @@ public class TenantFeatureGuardService {
         this.tenantScopeService = tenantScopeService;
         this.licenseService = licenseService;
         this.auditTrailService = auditTrailService;
+        this.licenseValidationPort = null;
+    }
+
+    @Autowired
+    public TenantFeatureGuardService(
+            EmpresaPlanoLicencaRepository empresaPlanoLicencaRepository,
+            TenantScopeService tenantScopeService,
+            LicenseService licenseService,
+            AuditTrailService auditTrailService,
+            ObjectProvider<LicenseValidationPort> licenseValidationPortProvider) {
+        this.empresaPlanoLicencaRepository = empresaPlanoLicencaRepository;
+        this.tenantScopeService = tenantScopeService;
+        this.licenseService = licenseService;
+        this.auditTrailService = auditTrailService;
+        this.licenseValidationPort = licenseValidationPortProvider == null ? null : licenseValidationPortProvider.getIfAvailable();
     }
 
     public void requireFeature(HttpServletRequest request, ApexFeature feature) {

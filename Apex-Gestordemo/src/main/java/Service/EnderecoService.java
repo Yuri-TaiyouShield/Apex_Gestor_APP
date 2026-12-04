@@ -12,8 +12,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class EnderecoService {
 
+    private final EnderecoRepository enderecoRepository;
+
     @Autowired
-    private EnderecoRepository enderecoRepository;
+    public EnderecoService(EnderecoRepository enderecoRepository) {
+        this.enderecoRepository = enderecoRepository;
+    }
 
     public List<Endereco> listarTodos(Long empresaId, Long filialId) {
         requireTenant(empresaId, filialId);

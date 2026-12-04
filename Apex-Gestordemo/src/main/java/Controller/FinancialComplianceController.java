@@ -18,8 +18,10 @@ import Service.TenantFeatureGuardService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexFeature;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,7 +39,8 @@ import java.util.List;
 import java.util.Locale;
 
 @RestController
-@RequestMapping("/api/financeiro")
+@Tag(name = "Compliance Financeiro", description = "Calculos trabalhistas/tributarios e assinatura de documentos financeiros")
+@RequestMapping({"/api/financeiro", "/api/v1/financeiro"})
 public class FinancialComplianceController {
 
     private final FinancialCalculationService calculationService;
@@ -46,9 +49,7 @@ public class FinancialComplianceController {
     private final TenantScopeService tenantScopeService;
     private final AuthorizationService authorizationService;
     private final PrivacyGuardService privacyGuardService;
-
-    @Autowired(required = false)
-    private TenantFeatureGuardService tenantFeatureGuardService;
+    private final TenantFeatureGuardService tenantFeatureGuardService;
 
     public FinancialComplianceController(
             FinancialCalculationService calculationService,
@@ -57,8 +58,13 @@ public class FinancialComplianceController {
             TenantScopeService tenantScopeService,
             AuthorizationService authorizationService
     ) {
-        this(calculationService, documentWorkflowService, auditTrailService,
-                tenantScopeService, authorizationService, null);
+        this.calculationService = calculationService;
+        this.documentWorkflowService = documentWorkflowService;
+        this.auditTrailService = auditTrailService;
+        this.tenantScopeService = tenantScopeService;
+        this.authorizationService = authorizationService;
+        this.privacyGuardService = new PrivacyGuardService();
+        this.tenantFeatureGuardService = null;
     }
 
     @Autowired
@@ -68,14 +74,17 @@ public class FinancialComplianceController {
             FinancialAuditTrailService auditTrailService,
             TenantScopeService tenantScopeService,
             AuthorizationService authorizationService,
-            PrivacyGuardService privacyGuardService
+            ObjectProvider<PrivacyGuardService> privacyGuardProvider,
+            ObjectProvider<TenantFeatureGuardService> tenantFeatureGuardProvider
     ) {
         this.calculationService = calculationService;
         this.documentWorkflowService = documentWorkflowService;
         this.auditTrailService = auditTrailService;
         this.tenantScopeService = tenantScopeService;
         this.authorizationService = authorizationService;
-        this.privacyGuardService = privacyGuardService != null ? privacyGuardService : new PrivacyGuardService();
+        PrivacyGuardService guard = privacyGuardProvider.getIfAvailable();
+        this.privacyGuardService = guard != null ? guard : new PrivacyGuardService();
+        this.tenantFeatureGuardService = tenantFeatureGuardProvider.getIfAvailable();
     }
 
     @PostMapping("/calculos/trabalhista")

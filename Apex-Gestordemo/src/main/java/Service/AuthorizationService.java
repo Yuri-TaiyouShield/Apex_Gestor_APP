@@ -246,10 +246,19 @@ public class AuthorizationService {
         ROLE_PERMISSIONS.put(Role.PUBLICO, EnumSet.noneOf(ApexPermission.class));
     }
 
-    @Autowired
     private PrivacyGuardService privacyGuardService;
-    @Autowired
     private AuditTrailService auditTrailService;
+
+    public AuthorizationService() {
+    }
+
+    @Autowired
+    public AuthorizationService(
+            PrivacyGuardService privacyGuardService,
+            AuditTrailService auditTrailService) {
+        this.privacyGuardService = privacyGuardService;
+        this.auditTrailService = auditTrailService;
+    }
 
     public boolean can(HttpServletRequest request, ApexPermission permission) {
         return currentPermissions(request).contains(permission);

@@ -8,6 +8,9 @@ import Service.AuthorizationService;
 import Service.FormaPagamentoService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -17,19 +20,29 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/formaspagamento")
+@Tag(name = "Formas de Pagamento", description = "Cadastro e regras de formas de pagamento")
+@RequestMapping({"/api/formaspagamento", "/api/v1/formaspagamento"})
 public class FormaPagamentoController {
 
+    private final FormaPagamentoService formaPagamentoService;
+    private final AuthorizationService authorizationService;
+    private final TenantScopeService tenantScopeService;
+    private final AuditTrailService auditTrailService;
+
     @Autowired
-    private FormaPagamentoService formaPagamentoService;
-    @Autowired
-    private AuthorizationService authorizationService;
-    @Autowired
-    private TenantScopeService tenantScopeService;
-    @Autowired
-    private AuditTrailService auditTrailService;
+    public FormaPagamentoController(
+            FormaPagamentoService formaPagamentoService,
+            AuthorizationService authorizationService,
+            TenantScopeService tenantScopeService,
+            AuditTrailService auditTrailService) {
+        this.formaPagamentoService = formaPagamentoService;
+        this.authorizationService = authorizationService;
+        this.tenantScopeService = tenantScopeService;
+        this.auditTrailService = auditTrailService;
+    }
 
     @GetMapping
+    @Operation(summary = "Listar formas de pagamento visiveis no tenant")
     public List<FormaPagamentoResponseDTO> listarTodos(HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PAYMENT_CONDITION_VIEW, "Financeiro",
                 "listar formas de pagamento");
@@ -39,13 +52,13 @@ public class FormaPagamentoController {
     }
 
     @GetMapping("/{id}")
+    @Operation(summary = "Buscar forma de pagamento por ID")
     public ResponseEntity<FormaPagamentoResponseDTO> buscarPorId(@PathVariable Long id, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PAYMENT_CONDITION_VIEW, "Financeiro",
                 "consultar forma de pagamento");
-        return formaPagamentoService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(this::toResponse)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        FormaPagamento forma = formaPagamentoService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Forma de pagamento nao encontrada."));
+        return ResponseEntity.ok(toResponse(forma));
     }
 
     @PostMapping
@@ -65,32 +78,29 @@ public class FormaPagamentoController {
             HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PAYMENT_CONDITION_MANAGE, "Financeiro",
                 "atualizar forma de pagamento");
-        return formaPagamentoService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(existente -> {
-                    String anterior = resumo(existente);
-                    FormaPagamento salva = formaPagamentoService.salvar(toEntity(id, body, existente.getStatus()), empresaId(request), filialId(request));
-                    auditTrailService.registrarPrivacidade("FORMA_PAGAMENTO_ATUALIZADA", "FormaPagamento",
-                            salva.getIdFormaPagamento(), "Financeiro", anterior, resumo(salva), request,
-                            "Forma de pagamento atualizada.");
-                    return ResponseEntity.ok(toResponse(salva));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        FormaPagamento existente = formaPagamentoService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Forma de pagamento nao encontrada."));
+        String anterior = resumo(existente);
+        FormaPagamento salva = formaPagamentoService.salvar(toEntity(id, body, existente.getStatus()), empresaId(request), filialId(request));
+        auditTrailService.registrarPrivacidade("FORMA_PAGAMENTO_ATUALIZADA", "FormaPagamento",
+                salva.getIdFormaPagamento(), "Financeiro", anterior, resumo(salva), request,
+                "Forma de pagamento atualizada.");
+        return ResponseEntity.ok(toResponse(salva));
     }
 
     @PatchMapping("/{id}/desativar")
+    @Operation(summary = "Desativar forma de pagamento")
     public ResponseEntity<FormaPagamentoResponseDTO> desativar(@PathVariable Long id, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PAYMENT_CONDITION_MANAGE, "Financeiro",
                 "desativar forma de pagamento");
-        return formaPagamentoService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(existente -> {
-                    String anterior = resumo(existente);
-                    FormaPagamento salva = formaPagamentoService.desativar(id, empresaId(request), filialId(request));
-                    auditTrailService.registrarPrivacidade("FORMA_PAGAMENTO_DESATIVADA", "FormaPagamento",
-                            salva.getIdFormaPagamento(), "Financeiro", anterior, resumo(salva), request,
-                            "Forma de pagamento desativada.");
-                    return ResponseEntity.ok(toResponse(salva));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        FormaPagamento existente = formaPagamentoService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Forma de pagamento nao encontrada."));
+        String anterior = resumo(existente);
+        FormaPagamento salva = formaPagamentoService.desativar(id, empresaId(request), filialId(request));
+        auditTrailService.registrarPrivacidade("FORMA_PAGAMENTO_DESATIVADA", "FormaPagamento",
+                salva.getIdFormaPagamento(), "Financeiro", anterior, resumo(salva), request,
+                "Forma de pagamento desativada.");
+        return ResponseEntity.ok(toResponse(salva));
     }
 
     private FormaPagamento toEntity(Long id, FormaPagamentoRequestDTO body, int fallbackStatus) {

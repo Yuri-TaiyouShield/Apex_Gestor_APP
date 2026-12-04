@@ -2,6 +2,7 @@ package Service;
 
 import Model.Menu;
 import Repository.MenuRepository;
+import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,10 +11,14 @@ import org.springframework.stereotype.Service;
 @Service
 public class MenuService {
 
+    private final MenuRepository menuRepository;
+    private final AuditTrailService auditTrailService;
+
     @Autowired
-    private MenuRepository menuRepository;
-    @Autowired
-    private AuditTrailService auditTrailService;
+    public MenuService(MenuRepository menuRepository, AuditTrailService auditTrailService) {
+        this.menuRepository = menuRepository;
+        this.auditTrailService = auditTrailService;
+    }
 
     public List<Menu> listarTodos() {
         return menuRepository.findAll();
@@ -30,7 +35,7 @@ public class MenuService {
     }
 
     public Menu desativar(Long id) {
-        Menu menu = menuRepository.findById(id).orElseThrow(() -> new RuntimeException("Menu nao encontrado"));
+        Menu menu = menuRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Menu nao encontrado"));
         String anterior = resumoMenu(menu);
         menu.setExibir(0);
         Menu salvo = menuRepository.save(menu);

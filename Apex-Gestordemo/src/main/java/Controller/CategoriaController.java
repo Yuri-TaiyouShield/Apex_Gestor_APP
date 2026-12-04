@@ -8,6 +8,9 @@ import Service.AuthorizationService;
 import Service.CategoriaService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -17,19 +20,29 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/categorias")
+@Tag(name = "Categorias", description = "Cadastro e manutencao de categorias de produtos")
+@RequestMapping({"/api/categorias", "/api/v1/categorias"})
 public class CategoriaController {
 
+    private final CategoriaService categoriaService;
+    private final AuthorizationService authorizationService;
+    private final TenantScopeService tenantScopeService;
+    private final AuditTrailService auditTrailService;
+
     @Autowired
-    private CategoriaService categoriaService;
-    @Autowired
-    private AuthorizationService authorizationService;
-    @Autowired
-    private TenantScopeService tenantScopeService;
-    @Autowired
-    private AuditTrailService auditTrailService;
+    public CategoriaController(
+            CategoriaService categoriaService,
+            AuthorizationService authorizationService,
+            TenantScopeService tenantScopeService,
+            AuditTrailService auditTrailService) {
+        this.categoriaService = categoriaService;
+        this.authorizationService = authorizationService;
+        this.tenantScopeService = tenantScopeService;
+        this.auditTrailService = auditTrailService;
+    }
 
     @GetMapping
+    @Operation(summary = "Listar categorias visiveis no tenant")
     public List<CategoriaResponseDTO> listarTodos(HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_VIEW, "Produtos", "listar categorias");
         return categoriaService.listarTodos(empresaId(request), filialId(request)).stream()
@@ -38,12 +51,12 @@ public class CategoriaController {
     }
 
     @GetMapping("/{id}")
+    @Operation(summary = "Buscar categoria por ID")
     public ResponseEntity<CategoriaResponseDTO> buscarPorId(@PathVariable Long id, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_VIEW, "Produtos", "consultar categoria");
-        return categoriaService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(this::toResponse)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        Categoria categoria = categoriaService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Categoria nao encontrada."));
+        return ResponseEntity.ok(toResponse(categoria));
     }
 
     @PostMapping
@@ -61,29 +74,26 @@ public class CategoriaController {
             @Valid @RequestBody CategoriaRequestDTO body,
             HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_UPDATE, "Produtos", "atualizar categoria");
-        return categoriaService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(existente -> {
-                    String anterior = resumo(existente);
-                    Categoria salva = categoriaService.salvar(toEntity(id, body, existente.getStatus()), empresaId(request), filialId(request));
-                    auditTrailService.registrarPrivacidade("CATEGORIA_ATUALIZADA", "Categoria", salva.getIdCategoria(),
-                            "Produtos", anterior, resumo(salva), request, "Cadastro auxiliar de produto atualizado.");
-                    return ResponseEntity.ok(toResponse(salva));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        Categoria existente = categoriaService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Categoria nao encontrada."));
+        String anterior = resumo(existente);
+        Categoria salva = categoriaService.salvar(toEntity(id, body, existente.getStatus()), empresaId(request), filialId(request));
+        auditTrailService.registrarPrivacidade("CATEGORIA_ATUALIZADA", "Categoria", salva.getIdCategoria(),
+                "Produtos", anterior, resumo(salva), request, "Cadastro auxiliar de produto atualizado.");
+        return ResponseEntity.ok(toResponse(salva));
     }
 
     @PatchMapping("/{id}/desativar")
+    @Operation(summary = "Desativar categoria")
     public ResponseEntity<CategoriaResponseDTO> desativar(@PathVariable Long id, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_DISABLE, "Produtos", "desativar categoria");
-        return categoriaService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(existente -> {
-                    String anterior = resumo(existente);
-                    Categoria salva = categoriaService.desativar(id, empresaId(request), filialId(request));
-                    auditTrailService.registrarPrivacidade("CATEGORIA_DESATIVADA", "Categoria", salva.getIdCategoria(),
-                            "Produtos", anterior, resumo(salva), request, "Cadastro auxiliar de produto desativado.");
-                    return ResponseEntity.ok(toResponse(salva));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        Categoria existente = categoriaService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Categoria nao encontrada."));
+        String anterior = resumo(existente);
+        Categoria salva = categoriaService.desativar(id, empresaId(request), filialId(request));
+        auditTrailService.registrarPrivacidade("CATEGORIA_DESATIVADA", "Categoria", salva.getIdCategoria(),
+                "Produtos", anterior, resumo(salva), request, "Cadastro auxiliar de produto desativado.");
+        return ResponseEntity.ok(toResponse(salva));
     }
 
     private Categoria toEntity(Long id, CategoriaRequestDTO body, int fallbackStatus) {

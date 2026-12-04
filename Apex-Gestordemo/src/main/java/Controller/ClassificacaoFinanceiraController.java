@@ -13,9 +13,11 @@ import Service.TenantFeatureGuardService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexFeature;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,15 +32,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/financeiro/classificacoes")
+@Tag(name = "Classificacao Financeira", description = "Regras e pendencias de classificacao contabil e gerencial")
+@RequestMapping({"/api/financeiro/classificacoes", "/api/v1/financeiro/classificacoes"})
 public class ClassificacaoFinanceiraController {
 
     private final ClassificacaoFinanceiraService classificacaoService;
     private final AuthorizationService authorizationService;
     private final TenantScopeService tenantScopeService;
-
-    @Autowired(required = false)
-    private TenantFeatureGuardService tenantFeatureGuardService;
+    private final TenantFeatureGuardService tenantFeatureGuardService;
 
     public ClassificacaoFinanceiraController(
             ClassificacaoFinanceiraService classificacaoService,
@@ -47,6 +48,19 @@ public class ClassificacaoFinanceiraController {
         this.classificacaoService = classificacaoService;
         this.authorizationService = authorizationService;
         this.tenantScopeService = tenantScopeService;
+        this.tenantFeatureGuardService = null;
+    }
+
+    @Autowired
+    public ClassificacaoFinanceiraController(
+            ClassificacaoFinanceiraService classificacaoService,
+            AuthorizationService authorizationService,
+            TenantScopeService tenantScopeService,
+            ObjectProvider<TenantFeatureGuardService> tenantFeatureGuardProvider) {
+        this.classificacaoService = classificacaoService;
+        this.authorizationService = authorizationService;
+        this.tenantScopeService = tenantScopeService;
+        this.tenantFeatureGuardService = tenantFeatureGuardProvider.getIfAvailable();
     }
 
     @GetMapping("/regras")

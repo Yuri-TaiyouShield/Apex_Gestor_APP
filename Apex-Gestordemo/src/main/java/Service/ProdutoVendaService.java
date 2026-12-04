@@ -12,8 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ProdutoVendaService {
 
+    private final ProdutoVendaRepository itemVendaRepository;
+
     @Autowired
-    private ProdutoVendaRepository itemVendaRepository;
+    public ProdutoVendaService(ProdutoVendaRepository itemVendaRepository) {
+        this.itemVendaRepository = itemVendaRepository;
+    }
 
     public List<ProdutoVenda> listarTodos() {
         return itemVendaRepository.findAll();

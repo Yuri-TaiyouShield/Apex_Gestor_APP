@@ -13,31 +13,66 @@ import Service.ProdutoService;
 import Service.PrivacyGuardService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import com.apexgestor.financeiro.analitico.PaginacaoQueryService;
+import com.apexgestor.financeiro.analitico.ProdutoQueryRepository;
+import com.apexgestor.financeiro.analitico.TenantSpecificationUtils;
+import com.apexgestor.shared.pagination.PageResponse;
+import com.apexgestor.shared.pagination.PaginationUtils;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import java.util.List;
 
 @RestController
-@RequestMapping("/api/produtos")
+@Tag(name = "Produtos", description = "Catalogo, precificacao e saldos de produtos")
+@RequestMapping({"/api/produtos", "/api/v1/produtos"})
 public class ProdutoController {
 
-    @Autowired
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "idProduto", "descricao", "codigoBarras", "codigoInterno", "valorVenda", "quantidadeEstoque", "status");
+
     private ProdutoService produtoService;
-    @Autowired
+    private ProdutoQueryRepository produtoQueryRepository;
+    private PaginacaoQueryService paginacaoQueryService;
     private PrivacyGuardService privacyGuardService;
-    @Autowired
     private AuthorizationService authorizationService;
-    @Autowired
     private AuditTrailService auditTrailService;
-    @Autowired
     private TenantScopeService tenantScopeService;
 
+    public ProdutoController() {
+    }
+
+    @Autowired
+    public ProdutoController(
+            ProdutoService produtoService,
+            ProdutoQueryRepository produtoQueryRepository,
+            PaginacaoQueryService paginacaoQueryService,
+            PrivacyGuardService privacyGuardService,
+            AuthorizationService authorizationService,
+            AuditTrailService auditTrailService,
+            TenantScopeService tenantScopeService) {
+        this.produtoService = produtoService;
+        this.produtoQueryRepository = produtoQueryRepository;
+        this.paginacaoQueryService = paginacaoQueryService;
+        this.privacyGuardService = privacyGuardService;
+        this.authorizationService = authorizationService;
+        this.auditTrailService = auditTrailService;
+        this.tenantScopeService = tenantScopeService;
+    }
+
     @GetMapping
+    @Operation(summary = "Listar todos os produtos do tenant")
     public List<ProdutoResponseDTO> listarTodos(HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_VIEW, "Produtos", "listar produtos");
         boolean fullAccess = privacyGuardService.canViewSensitiveData(request);
@@ -46,13 +81,35 @@ public class ProdutoController {
                 .toList();
     }
 
+    @GetMapping("/paginado")
+    @Operation(summary = "Listar produtos paginados com busca, filtro de status e ordenacao")
+    public PageResponse<ProdutoResponseDTO> listarPaginado(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Integer status,
+            HttpServletRequest request) {
+        authorizationService.require(request, ApexPermission.PRODUCT_VIEW, "Produtos", "listar produtos paginado");
+        boolean fullAccess = privacyGuardService.canViewSensitiveData(request);
+        Pageable pageable = PaginationUtils.toPageable(
+                page, size, sort, ALLOWED_SORT_FIELDS, Sort.by(Sort.Direction.ASC, "descricao"));
+        Specification<Produto> spec = TenantSpecificationUtils.combine(
+                TenantSpecificationUtils.byTenant(empresaId(request), filialId(request)),
+                TenantSpecificationUtils.byStatus(status),
+                TenantSpecificationUtils.textSearch(q, "descricao", "codigoBarras", "codigoInterno", "marca"));
+        return paginacaoQueryService.consultar(
+                produtoQueryRepository, spec, pageable, produto -> toResponse(produto, fullAccess));
+    }
+
     @GetMapping("/{id}")
+    @Operation(summary = "Buscar produto por ID")
     public ResponseEntity<ProdutoResponseDTO> buscarPorId(@PathVariable Long id, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_VIEW, "Produtos", "consultar produto");
         boolean fullAccess = privacyGuardService.canViewSensitiveData(request);
-        return produtoService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(produto -> ResponseEntity.ok(toResponse(produto, fullAccess)))
-                .orElse(ResponseEntity.notFound().build());
+        Produto produto = produtoService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Produto nao encontrado."));
+        return ResponseEntity.ok(toResponse(produto, fullAccess));
     }
 
     @PostMapping
@@ -80,53 +137,48 @@ public class ProdutoController {
             @Valid @RequestBody ProdutoRequestDTO requestBody,
             HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_UPDATE, "Produtos", "atualizar produto");
-        return produtoService.buscarPorId(id, empresaId(request), filialId(request))
-                .map(existente -> {
-                    requirePricePermission(request, existente.getValorVenda(), requestBody.valorVenda());
-                    requireStockAdjustPermission(request, existente.getQuantidadeEstoque(), requestBody.quantidadeEstoque());
-                    boolean desativandoViaPut = requestBody.status() != null
-                            && requestBody.status() == 0
-                            && existente.getStatus() != 0;
-                    if (desativandoViaPut) {
-                        authorizationService.require(request, ApexPermission.PRODUCT_DISABLE, "Produtos",
-                                "desativar produto");
-                    }
-                    String anterior = resumoProduto(existente);
-                    Produto salvo = produtoService.salvar(toEntity(requestBody, existente), empresaId(request), filialId(request));
-                    auditTrailService.registrarPrivacidade(
-                            desativandoViaPut ? "PRODUTO_DESATIVADO" : "PRODUTO_ATUALIZADO",
-                            "Produto",
-                            salvo.getIdProduto(),
-                            "Produtos",
-                            anterior,
-                            resumoProduto(salvo),
-                            request,
-                            desativandoViaPut
-                                    ? "Inativacao de produto via atualizacao cadastral."
-                                    : "Atualizacao operacional de produto.");
-                    return ResponseEntity.ok(toResponse(salvo, privacyGuardService.canViewSensitiveData(request)));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        Produto existente = produtoService.buscarPorId(id, empresaId(request), filialId(request))
+                .orElseThrow(() -> new EntityNotFoundException("Produto nao encontrado."));
+        requirePricePermission(request, existente.getValorVenda(), requestBody.valorVenda());
+        requireStockAdjustPermission(request, existente.getQuantidadeEstoque(), requestBody.quantidadeEstoque());
+        boolean desativandoViaPut = requestBody.status() != null
+                && requestBody.status() == 0
+                && existente.getStatus() != 0;
+        if (desativandoViaPut) {
+            authorizationService.require(request, ApexPermission.PRODUCT_DISABLE, "Produtos",
+                    "desativar produto");
+        }
+        String anterior = resumoProduto(existente);
+        Produto salvo = produtoService.salvar(toEntity(requestBody, existente), empresaId(request), filialId(request));
+        auditTrailService.registrarPrivacidade(
+                desativandoViaPut ? "PRODUTO_DESATIVADO" : "PRODUTO_ATUALIZADO",
+                "Produto",
+                salvo.getIdProduto(),
+                "Produtos",
+                anterior,
+                resumoProduto(salvo),
+                request,
+                desativandoViaPut
+                        ? "Inativacao de produto via atualizacao cadastral."
+                        : "Atualizacao operacional de produto.");
+        return ResponseEntity.ok(toResponse(salvo, privacyGuardService.canViewSensitiveData(request)));
     }
 
     @PatchMapping("/{id}/desativar")
+    @Operation(summary = "Desativar produto")
     public ResponseEntity<ProdutoResponseDTO> desativar(@PathVariable Long id, HttpServletRequest request) {
         authorizationService.require(request, ApexPermission.PRODUCT_DISABLE, "Produtos", "desativar produto");
-        try {
-            Produto salvo = produtoService.desativar(id, empresaId(request), filialId(request));
-            auditTrailService.registrarPrivacidade(
-                    "PRODUTO_DESATIVADO",
-                    "Produto",
-                    salvo.getIdProduto(),
-                    "Produtos",
-                    null,
-                    resumoProduto(salvo),
-                    request,
-                    "Inativacao operacional de produto.");
-            return ResponseEntity.ok(toResponse(salvo, privacyGuardService.canViewSensitiveData(request)));
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        Produto salvo = produtoService.desativar(id, empresaId(request), filialId(request));
+        auditTrailService.registrarPrivacidade(
+                "PRODUTO_DESATIVADO",
+                "Produto",
+                salvo.getIdProduto(),
+                "Produtos",
+                null,
+                resumoProduto(salvo),
+                request,
+                "Inativacao operacional de produto.");
+        return ResponseEntity.ok(toResponse(salvo, privacyGuardService.canViewSensitiveData(request)));
     }
 
     private Produto toEntity(ProdutoRequestDTO request, Produto produto) {

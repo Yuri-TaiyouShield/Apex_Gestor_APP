@@ -9,9 +9,11 @@ import Service.TenantFeatureGuardService;
 import Service.TenantScopeService;
 import com.Apex.Apex_Gestordemo.security.ApexFeature;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,15 +28,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/financeiro/centros-custo")
+@Tag(name = "Centros de Custo", description = "Cadastro e gestao de centros de custo")
+@RequestMapping({"/api/financeiro/centros-custo", "/api/v1/financeiro/centros-custo"})
 public class CentroCustoController {
 
     private final CentroCustoService centroCustoService;
     private final AuthorizationService authorizationService;
     private final TenantScopeService tenantScopeService;
-
-    @Autowired(required = false)
-    private TenantFeatureGuardService tenantFeatureGuardService;
+    private final TenantFeatureGuardService tenantFeatureGuardService;
 
     public CentroCustoController(
             CentroCustoService centroCustoService,
@@ -43,6 +44,19 @@ public class CentroCustoController {
         this.centroCustoService = centroCustoService;
         this.authorizationService = authorizationService;
         this.tenantScopeService = tenantScopeService;
+        this.tenantFeatureGuardService = null;
+    }
+
+    @Autowired
+    public CentroCustoController(
+            CentroCustoService centroCustoService,
+            AuthorizationService authorizationService,
+            TenantScopeService tenantScopeService,
+            ObjectProvider<TenantFeatureGuardService> tenantFeatureGuardProvider) {
+        this.centroCustoService = centroCustoService;
+        this.authorizationService = authorizationService;
+        this.tenantScopeService = tenantScopeService;
+        this.tenantFeatureGuardService = tenantFeatureGuardProvider.getIfAvailable();
     }
 
     @GetMapping

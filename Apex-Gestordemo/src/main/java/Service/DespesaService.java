@@ -12,6 +12,8 @@ import Repository.CentroCustoRepository;
 import Repository.DespesaRepository;
 import Repository.PlanoContasGerencialRepository;
 import Repository.TipoDespesaRepository;
+import com.apexgestor.financeiro.analitico.DespesaQueryRepository;
+import com.apexgestor.shared.pagination.PageResponse;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
@@ -20,6 +22,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,6 +71,20 @@ public class DespesaService {
         return despesas.stream()
                 .map(d -> toResponse(d, contas, centros))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<DespesaResponseDTO> listarPaginado(
+            DespesaQueryRepository repo,
+            Specification<Despesa> spec,
+            Pageable pageable,
+            Long empresaId,
+            Long filialId) {
+        requireTenant(empresaId, filialId);
+        Page<Despesa> page = repo.findAll(spec, pageable);
+        Map<Long, PlanoContasGerencial> contas = mapContas(empresaId, filialId);
+        Map<Long, CentroCusto> centros = mapCentros(empresaId, filialId);
+        return PageResponse.from(page, d -> toResponse(d, contas, centros));
     }
 
     @Transactional(readOnly = true)

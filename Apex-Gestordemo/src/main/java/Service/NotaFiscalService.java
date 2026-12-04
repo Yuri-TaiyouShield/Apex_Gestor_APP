@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,12 +18,28 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class NotaFiscalService {
-    @Autowired private NotaFiscalEntradaRepository nfRepository;
-    @Autowired private ProdutoRepository produtoRepository;
-    @Autowired private FornecedorRepository fornecedorRepository;
-    @Autowired private EstoqueMovimentacaoService estoqueMovimentacaoService;
-    @Autowired private AuditTrailService auditTrailService;
-    @Autowired(required = false) private PrivacyGuardService privacyGuardService;
+    private final NotaFiscalEntradaRepository nfRepository;
+    private final ProdutoRepository produtoRepository;
+    private final FornecedorRepository fornecedorRepository;
+    private final EstoqueMovimentacaoService estoqueMovimentacaoService;
+    private final AuditTrailService auditTrailService;
+    private final PrivacyGuardService privacyGuardService;
+
+    @Autowired
+    public NotaFiscalService(
+            NotaFiscalEntradaRepository nfRepository,
+            ProdutoRepository produtoRepository,
+            FornecedorRepository fornecedorRepository,
+            EstoqueMovimentacaoService estoqueMovimentacaoService,
+            AuditTrailService auditTrailService,
+            ObjectProvider<PrivacyGuardService> privacyGuardProvider) {
+        this.nfRepository = nfRepository;
+        this.produtoRepository = produtoRepository;
+        this.fornecedorRepository = fornecedorRepository;
+        this.estoqueMovimentacaoService = estoqueMovimentacaoService;
+        this.auditTrailService = auditTrailService;
+        this.privacyGuardService = privacyGuardProvider == null ? null : privacyGuardProvider.getIfAvailable();
+    }
 
     @Transactional
     public NotaFiscalEntrada darEntrada(NotaFiscalEntrada nf, Long empresaId, Long filialId, HttpServletRequest request) {
