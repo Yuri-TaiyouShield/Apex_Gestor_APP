@@ -1,11 +1,15 @@
 package com.Apex.Apex_Gestordemo;
 
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -16,7 +20,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -89,16 +96,27 @@ public class SecurityConfig {
     };
 
     @Value("${apex.security.require-auth:true}")
-    private boolean requireAuthentication;
+    private boolean requireAuthentication = true;
+
+    @Value("${apex.security.cookie.secure:false}")
+    private boolean cookieSecure = false;
 
     @Value("${apex.security.cors.allowed-origins:http://localhost,https://localhost,http://localhost:*,https://localhost:*,http://127.0.0.1,https://127.0.0.1,http://127.0.0.1:*,https://127.0.0.1:*,app://localhost,ionic://localhost,capacitor://localhost}")
-    private String allowedOrigins;
+    private String allowedOrigins = "http://localhost,https://localhost,http://localhost:*,https://localhost:*,http://127.0.0.1,https://127.0.0.1,http://127.0.0.1:*,https://127.0.0.1:*,app://localhost,ionic://localhost,capacitor://localhost";
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfTokenRepository.setCookieCustomizer(cookie -> cookie.sameSite("Strict").secure(cookieSecure).path("/"));
+        CsrfTokenRequestAttributeHandler csrfRequestHandler = new CsrfTokenRequestAttributeHandler();
+        csrfRequestHandler.setCsrfRequestAttributeName(null);
+
         http
                 .cors(Customizer.withDefaults())
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/**", "/actuator/**"))
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfTokenRepository)
+                        .csrfTokenRequestHandler(csrfRequestHandler)
+                        .requireCsrfProtectionMatcher(cookieAuthenticatedMutationMatcher()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(new HttpStatusEntryPoint(org.springframework.http.HttpStatus.UNAUTHORIZED))
@@ -126,16 +144,28 @@ public class SecurityConfig {
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/refresh", "/api/privacy/consents",
+                        .requestMatchers("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness")
+                        .permitAll()
+                        .requestMatchers("/actuator/info", "/actuator/metrics", "/actuator/metrics/**",
+                                "/actuator/prometheus")
+                        .hasAnyRole("SYSADMIN", "ADMIN_MASTER")
+                        .requestMatchers("/actuator/**")
+                        .hasAnyRole("SYSADMIN", "ADMIN_MASTER")
+                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/refresh",
                                 "/api/licenses/validate").permitAll()
                         .requestMatchers("/api/privacy/admin/**", "/api/privacy/requests", "/api/privacy/export/**",
                                 "/api/privacy/clientes/**")
                         .hasAnyRole(PRIVACY_OWNER_ROLES)
                         .requestMatchers("/api/financeiro/documentos/**")
                         .hasAnyRole(FINANCE_COMPLIANCE_ROLES)
-                        .requestMatchers("/api/financeiro/**")
+                        .requestMatchers(HttpMethod.GET, "/api/financeiro/**")
                         .hasAnyRole(FINANCE_READ_ROLES)
+                        .requestMatchers("/api/financeiro/plano-contas/**", "/api/financeiro/centros-custo/**",
+                                "/api/financeiro/classificacoes/**", "/api/financeiro/consolidacao/**")
+                        .hasAnyRole(FINANCE_CLASSIFICATION_ROLES)
+                        .requestMatchers("/api/financeiro/**")
+                        .hasAnyRole(FINANCE_ROLES)
                         .requestMatchers(HttpMethod.GET, "/api/formaspagamento/**", "/api/condicoes-pagamento/**",
                                 "/api/categorias/**", "/api/grupos-produtos/**")
                         .hasAnyRole(STAFF_READ_ROLES)
@@ -163,7 +193,11 @@ public class SecurityConfig {
                         .hasAnyRole(PRIVACY_OWNER_ROLES)
                         .requestMatchers("/api/grupos-produtos/**", "/api/categorias/**", "/api/formaspagamento/**")
                         .hasAnyRole(ADMIN_ROLES)
-                        .requestMatchers("/api/usuarios/**", "/api/perfis/**", "/api/menus/**")
+                        .requestMatchers(HttpMethod.GET, "/api/perfis/**", "/api/menus/**")
+                        .hasAnyRole(ADMIN_ROLES)
+                        .requestMatchers("/api/perfis/**", "/api/menus/**")
+                        .hasAnyRole("SYSADMIN", "ADMIN_MASTER")
+                        .requestMatchers("/api/usuarios/**")
                         .hasAnyRole(ADMIN_ROLES)
                         .requestMatchers("/api/auditoria/**")
                         .hasAnyRole(AUDIT_VIEW_ROLES)
@@ -202,13 +236,16 @@ public class SecurityConfig {
                 "X-Requested-With",
                 "X-Trace-Id",
                 "X-Client-Platform",
+                "X-Apex-Client",
+                "X-XSRF-TOKEN",
+                "X-CSRF-TOKEN",
                 "X-Apex-License-Key",
                 "X-Apex-Device-Fingerprint",
                 "X-Apex-App-Id",
                 "X-Apex-Tenant-Code"));
-        configuration.setExposedHeaders(List.of("X-Trace-Id"));
+        configuration.setExposedHeaders(List.of("X-Trace-Id", "Retry-After"));
         configuration.setMaxAge(3600L);
-        configuration.setAllowCredentials(false);
+        configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
@@ -218,6 +255,38 @@ public class SecurityConfig {
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+
+    private RequestMatcher cookieAuthenticatedMutationMatcher() {
+        Set<String> safeMethods = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
+        return (HttpServletRequest request) -> {
+            if (safeMethods.contains(request.getMethod().toUpperCase())) {
+                return false;
+            }
+            String uri = request.getRequestURI();
+            if (uri != null && uri.startsWith("/actuator/")) {
+                return false;
+            }
+            String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+            if (authorization != null && authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                return false;
+            }
+            return hasRefreshCookie(request);
+        };
+    }
+
+    private boolean hasRefreshCookie(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
+            return false;
+        }
+        for (Cookie cookie : cookies) {
+            if (com.apexgestor.security.AuthCookieService.REFRESH_COOKIE_NAME.equals(cookie.getName())
+                    && cookie.getValue() != null && !cookie.getValue().isBlank()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<String> parseAllowedOrigins() {

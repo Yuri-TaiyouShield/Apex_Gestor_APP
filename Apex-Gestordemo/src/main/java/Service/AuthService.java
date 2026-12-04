@@ -19,6 +19,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,6 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthService {
 
+    private static final String FALLBACK_DUMMY_BCRYPT =
+            "$2a$10$7EqJtq98hPqEX7fNZaFWoOHiZ9nJ7lP2oA6mM4rT9s1kU8qW3xYzK";
     private static final Set<String> CLIENT_PROFILES = Set.of(
             "CLIENTE",
             "CLIENTE_B2C",
@@ -43,6 +46,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
     private final DataProtectionService dataProtectionService;
+    private final String dummyPasswordHash;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Autowired(required = false)
@@ -67,6 +71,8 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenService = jwtTokenService;
         this.dataProtectionService = dataProtectionService;
+        String encodedDummy = passwordEncoder != null ? passwordEncoder.encode("apex-constant-time-dummy") : null;
+        this.dummyPasswordHash = (encodedDummy == null || encodedDummy.isBlank()) ? FALLBACK_DUMMY_BCRYPT : encodedDummy;
     }
 
     @Transactional
@@ -75,11 +81,17 @@ public class AuthService {
             throw new IllegalArgumentException("Aceite a politica de privacidade para acessar o ambiente.");
         }
         String login = request.login().trim().toLowerCase(Locale.ROOT);
-        Usuario usuario = usuarioRepository.findByLogin(login)
-                .orElseThrow(() -> new BadCredentialsException("Credenciais invalidas"));
+        Optional<Usuario> found = usuarioRepository.findByLogin(login);
+        if (found.isEmpty()) {
+            // Executa verificacao BCrypt dummy para mitigar enumeracao de usuarios por tempo de resposta.
+            passwordEncoder.matches(request.senha(), dummyPasswordHash);
+            throw new BadCredentialsException("Credenciais invalidas");
+        }
 
+        Usuario usuario = found.get();
+        boolean passwordMatches = passwordEncoder.matches(request.senha(), usuario.getSenha());
         if (usuario.getStatus() == 0 || usuario.getEmpresaId() == null || usuario.getFilialId() == null
-                || !passwordEncoder.matches(request.senha(), usuario.getSenha())) {
+                || !passwordMatches) {
             throw new BadCredentialsException("Credenciais invalidas");
         }
         if (isClientProfile(usuario)) {
@@ -158,6 +170,7 @@ public class AuthService {
                 empresaId,
                 destino.getIdFilial(),
                 ttl);
+        revokeActiveTokens(usuario);
         String refreshToken = issueRefreshToken(usuario, destino.getIdFilial(), servletRequest);
         if (auditTrailService != null) {
             auditTrailService.registrarPrivacidade("FILIAL_TROCADA", "Filial", destino.getIdFilial(), "Sessao",
@@ -182,8 +195,20 @@ public class AuthService {
 
     @Transactional
     public void logout(RefreshTokenRequestDTO request) {
+        logout(request, null);
+    }
+
+    @Transactional
+    public void logout(RefreshTokenRequestDTO request, Long authenticatedUserId) {
+        if (request == null || request.refreshToken() == null || request.refreshToken().isBlank()) {
+            return;
+        }
         String hash = dataProtectionService.hash(request.refreshToken());
         refreshTokenRepository.findByTokenHash(hash).ifPresent(token -> {
+            if (authenticatedUserId != null && token.getUsuario() != null
+                    && !Objects.equals(token.getUsuario().getIdUsuario(), authenticatedUserId)) {
+                throw new AccessDeniedException("Refresh token pertence a outro usuario.");
+            }
             token.setRevokedAt(LocalDateTime.now());
             refreshTokenRepository.save(token);
         });

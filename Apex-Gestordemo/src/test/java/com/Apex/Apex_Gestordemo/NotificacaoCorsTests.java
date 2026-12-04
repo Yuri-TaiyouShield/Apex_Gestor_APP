@@ -69,14 +69,14 @@ class NotificacaoCorsTests {
                             .header("Access-Control-Request-Headers", "Authorization,Content-Type"))
                     .andExpect(status().isOk())
                     .andExpect(header().string("Access-Control-Allow-Origin", origin))
-                    .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+                    .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
 
             mvc.perform(get("/api/notificacoes/pendentes")
                             .header("Origin", origin)
                             .header("Authorization", "Bearer " + token))
                     .andExpect(status().isOk())
                     .andExpect(header().string("Access-Control-Allow-Origin", origin))
-                    .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+                    .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
         }
     }
 

@@ -15,8 +15,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface VendaRepository extends JpaRepository<Venda, Long>, JpaSpecificationExecutor<Venda> {
 
-    List<Venda> findByDataVendaBetweenAndStatus(LocalDateTime inicio, LocalDateTime fim, int status);
-
     List<Venda> findByEmpresaIdAndFilialIdOrderByDataVendaDesc(Long empresaId, Long filialId);
 
     List<Venda> findByEmpresaIdAndFilialIdAndStatusOperacionalOrderByEnviadoCaixaEmAsc(

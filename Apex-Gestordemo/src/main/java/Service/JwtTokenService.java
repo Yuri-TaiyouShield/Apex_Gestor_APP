@@ -2,6 +2,7 @@ package Service;
 
 import DTO.AuthResponseDTO;
 import Model.Usuario;
+import com.apexgestor.security.JwtSessionDenylistService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -26,6 +28,9 @@ public class JwtTokenService {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final byte[] secret;
+
+    @Autowired(required = false)
+    private JwtSessionDenylistService sessionDenylistService;
 
     @Value("${apex.jwt.issuer:apex-gestor}")
     private String issuer = "apex-gestor";
@@ -60,9 +65,13 @@ public class JwtTokenService {
         payload.put("filialId", filialId);
         payload.put("iss", issuer);
         payload.put("aud", audience);
+        String sid = java.util.UUID.randomUUID().toString();
         payload.put("iat", now.getEpochSecond());
         payload.put("exp", now.plus(ttl).getEpochSecond());
-        payload.put("sid", java.util.UUID.randomUUID().toString());
+        payload.put("sid", sid);
+        if (sessionDenylistService != null) {
+            sessionDenylistService.recordTokenIssued(sid);
+        }
         return sign(payload);
     }
 
@@ -94,13 +103,19 @@ public class JwtTokenService {
                 || !audience.equals(string(payload.get("aud")))) {
             throw new IllegalArgumentException("Claims JWT invalidas.");
         }
+        Long uid = numberObject(payload.get("uid"));
+        String sid = string(payload.get("sid"));
+        if (sessionDenylistService != null && sessionDenylistService.isRevoked(sid, uid, iat)) {
+            throw new IllegalArgumentException("Sessao revogada ou usuario desativado.");
+        }
         return new JwtClaims(
                 string(payload.get("login")),
-                numberObject(payload.get("uid")),
+                uid,
                 strings(payload.get("roles")),
                 numberObject(payload.get("empresaId")),
                 numberObject(payload.get("filialId")),
-                exp);
+                exp,
+                sid.isBlank() ? null : sid);
     }
 
     public AuthResponseDTO response(Usuario usuario, String refreshToken) {
@@ -203,7 +218,17 @@ public class JwtTokenService {
         return List.of();
     }
 
-    public record JwtClaims(String login, Long userId, List<String> roles, Long empresaId, Long filialId, long expiresAt) {
+    public record JwtClaims(
+            String login,
+            Long userId,
+            List<String> roles,
+            Long empresaId,
+            Long filialId,
+            long expiresAt,
+            String sid) {
+        public JwtClaims(String login, Long userId, List<String> roles, Long empresaId, Long filialId, long expiresAt) {
+            this(login, userId, roles, empresaId, filialId, expiresAt, null);
+        }
     }
 
     private static final class MessageDigestCompat {
