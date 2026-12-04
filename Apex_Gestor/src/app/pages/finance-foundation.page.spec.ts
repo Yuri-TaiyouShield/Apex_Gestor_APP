@@ -22,7 +22,7 @@ import {
   trendingUpOutline,
   warningOutline
 } from 'ionicons/icons';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
 import {
@@ -410,5 +410,77 @@ describe('FinanceFoundationPage', () => {
     expect(api.bootstrapCentrosCustoPadrao).not.toHaveBeenCalled();
     expect(api.aplicarClassificacaoAutomatica).not.toHaveBeenCalled();
     expect(api.recalcularConsolidacaoCompetencia).not.toHaveBeenCalled();
+  });
+
+  it('cobre edicao, toggle de status, validacao, troca de origem, erros 403/500 e bootstrap array', () => {
+    createPage(['ROLE_FINANCEIRO']);
+
+    // Edit & update plano de contas + toggle status + error paths
+    component.editPlanoConta(mockContas[1]);
+    component.planoForm.patchValue({ nome: 'Aluguel Atualizado' });
+    api.updatePlanoConta.and.returnValue(of({ ...mockContas[1], nome: 'Aluguel Atualizado' }));
+    component.savePlanoConta();
+    expect(api.updatePlanoConta).toHaveBeenCalled();
+
+    component.resetPlanoForm();
+    component.planoForm.patchValue({ codigo: '', nome: '' });
+    component.savePlanoConta();
+    expect(component.feedbackTone()).toBe('warning');
+
+    api.togglePlanoContaStatus.and.returnValue(of({ ...mockContas[1], ativo: false }));
+    component.togglePlanoStatus(mockContas[1]);
+    expect(api.togglePlanoContaStatus).toHaveBeenCalledWith(2, false);
+
+    // Edit & update centro de custo + toggle + invalid form + bootstrap array response
+    api.bootstrapCentrosCustoPadrao.and.returnValue(of(mockCentros));
+    component.bootstrapCentrosCusto();
+    expect(component.feedbackTone()).toBe('success');
+
+    component.centroForm.patchValue({ codigo: '', nome: '' });
+    component.saveCentroCusto();
+    expect(component.feedbackTone()).toBe('warning');
+
+    component.editCentroCusto(mockCentros[0]);
+    api.updateCentroCusto.and.returnValue(of(mockCentros[0]));
+    component.saveCentroCusto();
+    expect(api.updateCentroCusto).toHaveBeenCalled();
+
+    api.toggleCentroCustoStatus.and.returnValue(of({ ...mockCentros[0], ativo: false }));
+    component.toggleCentroStatus(mockCentros[0]);
+    expect(api.toggleCentroCustoStatus).toHaveBeenCalledWith(10, false);
+
+    // Regra edit/update/toggle/invalid + origem change + pending without account
+    component.onOrigemChange('DESPESA');
+    expect(api.getPendenciasClassificacao).toHaveBeenCalledWith('DESPESA');
+
+    component.editRegra(mockRegras[0]);
+    api.updateRegraClassificacao.and.returnValue(of(mockRegras[0]));
+    component.saveRegra();
+    expect(api.updateRegraClassificacao).toHaveBeenCalled();
+
+    component.resetRegraForm();
+    component.saveRegra();
+    expect(component.feedbackTone()).toBe('warning');
+
+    api.toggleRegraClassificacaoStatus.and.returnValue(of({ ...mockRegras[0], ativo: false }));
+    component.toggleRegraStatus(mockRegras[0]);
+    expect(api.toggleRegraClassificacaoStatus).toHaveBeenCalledWith(50, false);
+
+    component.updatePendingDraft(mockPendencias.itens[0], { planoContaId: null });
+    component.reclassificarItem(mockPendencias.itens[0]);
+    expect(component.feedbackTone()).toBe('warning');
+
+    // Error handling: 403 and 500
+    api.bootstrapPlanoContasPadrao.and.returnValue(throwError(() => ({ status: 403, error: { detail: 'Negado' } })));
+    component.bootstrapPlanoContas();
+    expect(component.feedbackMessage()).toContain('não possui permissão');
+
+    api.togglePlanoContaStatus.and.returnValue(throwError(() => ({ status: 500, error: { detail: 'Erro interno' } })));
+    component.togglePlanoStatus(mockContas[1]);
+    expect(component.feedbackTone()).toBe('danger');
+
+    // Labels
+    expect(component.grupoDreLabel('RECEITA_BRUTA')).toBeTruthy();
+    expect(component.origemLabel('DESPESA')).toBeTruthy();
   });
 });

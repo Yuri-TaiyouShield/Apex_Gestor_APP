@@ -205,4 +205,117 @@ describe('ExpensesListPage', () => {
     const errView = createListPage(['ROLE_DONO']);
     expect(errView.component.loadErrorMessage()).toBe('Falha ao carregar despesas');
   });
+
+  it('cobre ordenacao por todas colunas, filtro open, extraActions, paginacao, queryParams, storage e erros de quitacao/cancelamento', async () => {
+    const queryParams$ = new BehaviorSubject<Record<string, string>>({});
+    activeRoles = ['ROLE_DONO'];
+    sessionStorage.clear();
+    sessionStorage.setItem('apex.list.state.expenses.4', JSON.stringify({
+      q: 'Aluguel',
+      status: 'open',
+      extra: {},
+      sortKey: 'valor',
+      sortDir: 'desc',
+      page: 1,
+      pageSize: 8
+    }));
+
+    TestBed.configureTestingModule({
+      imports: [ExpensesListPage],
+      providers: [
+        provideRouter([]),
+        { provide: ApexApiService, useValue: apiSpy },
+        { provide: DialogService, useValue: dialogSpy },
+        { provide: ToastService, useValue: toastSpy },
+        { provide: AuthService, useValue: { user: signal({ usuarioId: 4, login: 'dono' }) } },
+        {
+          provide: SessionService,
+          useValue: {
+            hasAnyRole: (required?: readonly ApexRole[]) => !required || required.some((r) => activeRoles.includes(r))
+          }
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            queryParams: queryParams$.asObservable(),
+            snapshot: { queryParams: {}, paramMap: convertToParamMap({}) }
+          }
+        }
+      ]
+    });
+
+    const fixture = TestBed.createComponent(ExpensesListPage);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+    const router = TestBed.inject(Router);
+    const navSpy = spyOn(router, 'navigate').and.resolveTo(true);
+
+    expect(cmp.search()).toBe('Aluguel');
+    expect(cmp.statusFilter()).toBe('open');
+    cmp.resetFilters();
+
+    cmp.setStatusFilter('open');
+    expect(cmp.filteredRows().map((d) => d.idDespesa)).toEqual([1, 2]);
+    cmp.setStatusFilter('all');
+
+    for (const key of ['valor', 'status', 'dataVencimento', 'tipoDespesa', 'descricao']) {
+      cmp.onSortChange({ key, direction: 'asc' });
+      expect(cmp.filteredRows().length).toBe(4);
+      cmp.onSortChange({ key, direction: 'desc' });
+      expect(cmp.filteredRows().length).toBe(4);
+    }
+
+    cmp.setPageSize(2);
+    cmp.setPage(2);
+    expect(cmp.safePage()).toBe(2);
+    expect(cmp.pagedRows().length).toBe(2);
+
+    await Promise.resolve();
+    queryParams$.next({ q: 'Energia', tipoDespesaId: '11' });
+    expect(cmp.search()).toBe('Energia');
+    expect(cmp.tipoDespesaFilter()).toBe('11');
+
+    cmp.ionViewWillEnter();
+    cmp.ionViewWillEnter();
+    expect(apiSpy.list).toHaveBeenCalledTimes(2);
+
+    cmp.goToNew();
+    expect(navSpy).toHaveBeenCalledWith(['/expenses/new']);
+    cmp.goToDetail(sampleExpenses[0]);
+    expect(navSpy).toHaveBeenCalledWith(['/expenses', 1]);
+    cmp.goToEdit(sampleExpenses[0]);
+    expect(navSpy).toHaveBeenCalledWith(['/expenses', 1, 'edit']);
+    cmp.goToDetail({ descricao: 'Sem ID', valor: 10 });
+    cmp.goToEdit(sampleExpenses[2]); // paid -> cannot modify
+
+    expect(cmp.extraActionsFor(sampleExpenses[3])).toEqual([]); // cancelled
+    expect(cmp.extraActionsFor(sampleExpenses[0]).length).toBe(2);
+
+    cmp.handleExtraAction('pay', sampleExpenses[0]);
+    await Promise.resolve();
+    cmp.handleExtraAction('cancel', sampleExpenses[0]);
+    await Promise.resolve();
+
+    // Data invalida no promptSettle
+    dialogSpy.prompt.and.resolveTo('15/04/2026');
+    await cmp.promptSettle(sampleExpenses[0]);
+    expect(toastSpy.danger).toHaveBeenCalledWith('Data inválida. Use o formato AAAA-MM-DD.');
+
+    // Cancelado no promptSettle e erro na API
+    dialogSpy.prompt.and.resolveTo(null);
+    await cmp.promptSettle(sampleExpenses[0]);
+
+    dialogSpy.prompt.and.resolveTo('2026-04-15');
+    apiSpy.pagarDespesa.and.returnValue(throwError(() => ({ status: 400, error: { detail: 'Erro ao quitar' } })));
+    await cmp.promptSettle(sampleExpenses[0]);
+    expect(toastSpy.danger).toHaveBeenCalledWith('Erro ao quitar');
+
+    dialogSpy.confirm.and.resolveTo(false);
+    await cmp.confirmCancel(sampleExpenses[0]);
+
+    dialogSpy.confirm.and.resolveTo(true);
+    apiSpy.patch.and.returnValue(throwError(() => ({ status: 400, error: { detail: 'Erro ao cancelar' } })));
+    await cmp.confirmCancel(sampleExpenses[0]);
+    expect(toastSpy.danger).toHaveBeenCalledWith('Erro ao cancelar');
+  });
 });

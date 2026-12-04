@@ -200,4 +200,45 @@ describe('SuppliersListPage', () => {
     component.ionViewWillEnter();
     expect(apiSpy.list).toHaveBeenCalledTimes(2);
   });
+
+  it('cobre ordenacao por status/cnpj/razaoSocial, paginacao, formatCityUf e erro ao desativar', async () => {
+    const { component } = createListPage(['ROLE_DONO'], {
+      q: 'Planalto',
+      status: 'active',
+      uf: 'DF',
+      sort: 'cnpj',
+      dir: 'desc',
+      page: '1',
+      pageSize: '8'
+    });
+    expect(component.search()).toBe('Planalto');
+    expect(component.ufFilter()).toBe('DF');
+    component.resetFilters();
+
+    for (const key of ['status', 'cnpj', 'razaoSocial']) {
+      component.onSortChange({ key, direction: 'asc' });
+      expect(component.filteredRows().length).toBe(2);
+      component.onSortChange({ key, direction: 'desc' });
+      expect(component.filteredRows().length).toBe(2);
+    }
+
+    component.setPageSize(1);
+    component.setPage(2);
+    expect(component.safePage()).toBe(2);
+    expect(component.pagedRows().length).toBe(1);
+
+    expect(component.formatCityUf({ razaoSocial: 'A', cnpj: '1' })).toBe('-');
+    expect(component.formatCityUf({ razaoSocial: 'B', cnpj: '2', endereco: { cep: '1', cidade: 'Goiania' } })).toBe('Goiania');
+    expect(component.formatCityUf(sampleSuppliers[0])).toBe('Brasília / DF');
+    expect(component.formatDoc('11222333000181')).toContain('11.222.333');
+
+    dialogSpy.confirm.and.resolveTo(true);
+    apiSpy.patch.and.returnValue(throwError(() => ({ status: 409, error: { detail: 'Em uso fiscal' } })));
+    await component.confirmDeactivate(sampleSuppliers[0]);
+    expect(toastSpy.danger).toHaveBeenCalledWith('Em uso fiscal');
+
+    await component.confirmDeactivate(sampleSuppliers[1]); // already inactive -> no-op
+    component.goToDetail({ razaoSocial: 'Sem ID', cnpj: '1' });
+    component.goToEdit({ razaoSocial: 'Sem ID', cnpj: '1' });
+  });
 });

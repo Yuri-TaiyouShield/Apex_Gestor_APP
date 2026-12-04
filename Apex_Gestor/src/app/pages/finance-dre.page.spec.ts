@@ -408,4 +408,69 @@ describe('FinanceDrePage', () => {
     component.atualizarTudo();
     expect(component.erro()).toBe('Competência inválida');
   });
+
+  it('cobre períodos SEMESTRAL, ANUAL, PERSONALIZADO, expandir/recolher, download erro e formatadores', () => {
+    spyOn(globalThis.URL, 'createObjectURL').and.returnValue('blob:dre');
+    spyOn(globalThis.URL, 'revokeObjectURL');
+    spyOn(HTMLAnchorElement.prototype, 'click').and.stub();
+
+    component.onTipoPeriodoChange('SEMESTRAL');
+    component.semestre.set(2);
+    component.atualizarTudo();
+    expect(api.getDreGerencial).toHaveBeenCalledWith(jasmine.objectContaining({ tipoPeriodo: 'SEMESTRAL', semestre: 2 }));
+
+    component.onTipoPeriodoChange('ANUAL');
+    component.atualizarTudo();
+    expect(api.getDreGerencial).toHaveBeenCalledWith(jasmine.objectContaining({ tipoPeriodo: 'ANUAL' }));
+
+    component.onTipoPeriodoChange('PERSONALIZADO');
+    component.dataInicio.set('2026-01-01');
+    component.dataFim.set('2026-12-31');
+    component.atualizarTudo();
+    expect(api.getDreGerencial).toHaveBeenCalledWith(jasmine.objectContaining({ tipoPeriodo: 'PERSONALIZADO', dataInicio: '2026-01-01' }));
+
+    component.expandirTodasLinhas();
+    expect(component.isLinhaExpandida(1)).toBeTrue();
+    component.toggleLinha(1);
+    expect(component.isLinhaExpandida(1)).toBeFalse();
+    component.toggleLinha(1);
+    expect(component.isLinhaExpandida(1)).toBeTrue();
+    component.recolherTodasLinhas();
+    expect(component.isLinhaExpandida(1)).toBeFalse();
+
+    const router = TestBed.inject(Router);
+    const navSpy = spyOn(router, 'navigateByUrl').and.resolveTo(true);
+    component.navegarParaOrigem({ ...sampleDrillDown.lancamentos[0], rotaDetalheFrontend: '' });
+    expect(navSpy).toHaveBeenCalledWith('/finance/foundation');
+
+    api.exportarDreCsv.and.returnValue(throwError(() => ({ error: { message: 'Erro CSV' } })));
+    component.exportar('CSV');
+    expect(component.erro()).toBe('Erro CSV');
+
+    api.exportarDreJson.and.returnValue(throwError(() => ({ error: { message: 'Erro JSON' } })));
+    component.exportar('JSON');
+    expect(component.erro()).toBe('Erro JSON');
+
+    expect(component.formatPercent(null)).toBe('—');
+    expect(component.formatPercent(12.5)).toContain('12,50%');
+    expect(component.formatSignedCurrency(10)).toContain('+');
+    expect(component.formatSignedCurrency(-5)).toContain('-');
+    expect(component.calcAv(50, 0)).toBeNull();
+    expect(component.calcAv(50, 200)).toBe(25);
+    expect(component.formatSituacao('LUCRO_SAUDAVEL')).toBe('Lucro Saudável');
+    expect(component.formatSituacao('OUTRO')).toBe('OUTRO');
+    expect(component.situacaoBadgeClass('LUCRO_SAUDAVEL')).toBe('badge-success');
+    expect(component.situacaoBadgeClass('LUCRO_APERTADO')).toBe('badge-warning');
+    expect(component.situacaoBadgeClass('PREJUIZO')).toBe('badge-danger');
+    expect(component.situacaoBadgeClass('SEM_MOVIMENTO')).toBe('badge-neutral');
+    expect(component.sinalClass('+')).toBe('sig-plus');
+    expect(component.sinalClass('-')).toBe('sig-minus');
+    expect(component.sinalClass('=')).toBe('sig-equal');
+    expect(component.statusVariacaoClass('FAVORAVEL')).toBe('badge-success');
+    expect(component.statusVariacaoClass('DESFAVORAVEL')).toBe('badge-danger');
+    expect(component.statusVariacaoClass('NEUTRO')).toBe('badge-neutral');
+    expect(component.valorClass({ ...sampleDre.linhas[0], tipoLinha: 'RESULTADO', valor: -10 })).toBe('text-danger');
+    expect(component.valorClass({ ...sampleDre.linhas[0], tipoLinha: 'DESPESA', sinalDemonstracao: '-', valor: 10 })).toBe('text-danger');
+    expect(component.valorClass(sampleDre.linhas[0])).toBe('');
+  });
 });

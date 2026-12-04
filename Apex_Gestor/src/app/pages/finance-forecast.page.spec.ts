@@ -15,7 +15,7 @@ import {
   trendingUpOutline,
   walletOutline
 } from 'ionicons/icons';
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { routes } from '../app.routes';
 import { ApexApiService } from '../core/apex-api.service';
@@ -323,6 +323,7 @@ describe('FinanceForecastPage', () => {
       'getForecastComparativoCenarios',
       'getForecastComparativoExercicio',
       'getForecastAcuracia',
+      'simularForecastPrevia',
       'criarForecast',
       'atualizarPremissasForecast',
       'recalcularForecast',
@@ -337,9 +338,14 @@ describe('FinanceForecastPage', () => {
     api.getForecastComparativoCenarios.and.returnValue(of(sampleCenarios));
     api.getForecastComparativoExercicio.and.returnValue(of(sampleExercicio));
     api.getForecastAcuracia.and.returnValue(of(sampleAcuracia));
+    api.simularForecastPrevia.and.returnValue(of(sampleDetalhe.projecao));
+    api.criarForecast.and.returnValue(of(sampleDetalhe));
     api.atualizarPremissasForecast.and.returnValue(of(sampleDetalhe));
     api.arquivarVersaoForecast.and.returnValue(of(sampleDetalhe));
     api.recalcularForecast.and.returnValue(of(sampleDetalhe));
+    api.publicarVersaoForecast.and.returnValue(of(sampleDetalhe));
+    api.criarNovaVersaoForecast.and.returnValue(of(sampleDetalhe));
+    api.exportarForecast.and.returnValue(of('csv;ok'));
 
     const sessionMock = {
       hasAnyRole: (allowed?: readonly ApexRole[]) => {
@@ -500,5 +506,96 @@ describe('FinanceForecastPage', () => {
       101,
       jasmine.objectContaining({ version: 0 })
     );
+  });
+
+  it('cobre criacao, previa, publicacao, recalculo, exportacao, nova versao, validacoes e helpers', () => {
+    spyOn(URL, 'createObjectURL').and.returnValue('blob:forecast');
+    spyOn(URL, 'revokeObjectURL');
+    spyOn(HTMLAnchorElement.prototype, 'click').and.stub();
+
+    component.toggleCriarModal();
+    expect(component.showCriarForm()).toBeTrue();
+
+    // Validation on empty codigo/nome
+    component.novoForm.codigo = '';
+    component.novoForm.nome = '';
+    component.criarForecast();
+    expect(component.erro()).toContain('Informe o código');
+
+    // Preview simulation & create success
+    component.executarPrevia();
+    expect(api.simularForecastPrevia).toHaveBeenCalled();
+    expect(component.previaResultado()).toBeTruthy();
+
+    component.novoForm.codigo = 'FC-2027';
+    component.novoForm.nome = 'Forecast Expansao';
+    component.criarForecast();
+    expect(api.criarForecast).toHaveBeenCalled();
+    expect(component.showCriarForm()).toBeFalse();
+
+    // Validation on short justificativa
+    component.editPremissas.justificativa = 'abc';
+    component.salvarPremissas();
+    expect(component.erro()).toContain('pelo menos 5 caracteres');
+
+    // Recalculate, publish, new version, export CSV/JSON + error branches
+    component.recalcularVersaoAtual();
+    expect(api.recalcularForecast).toHaveBeenCalled();
+
+    component.publicarVersaoAtual();
+    expect(api.publicarVersaoForecast).toHaveBeenCalled();
+
+    component.criarNovaVersaoRascunho();
+    expect(api.criarNovaVersaoForecast).toHaveBeenCalled();
+
+    component.selecionarVersao(101);
+    component.filtroFilialId = 2;
+    component.filtroConsolidarFiliais = true;
+    component.onToggleConsolidarFiliais();
+    expect(component.filtroFilialId).toBeNull();
+
+    component.exportar('CSV');
+    component.exportar('JSON');
+    expect(api.exportarForecast).toHaveBeenCalledTimes(2);
+
+    api.exportarForecast.and.returnValue(throwError(() => ({ error: { detail: 'Falha export' } })));
+    component.exportar('CSV');
+    expect(component.erro()).toBe('Falha export');
+
+    // Helpers, tones and formatters
+    expect(component.isSubtotal(sampleDetalhe.projecao.dreProjetada17Linhas[0])).toBeTrue();
+    expect(component.rotuloMetodo('MEDIA_MOVEL')).toBeTruthy();
+    expect(component.rotuloConfiabilidade('CALCULADO')).toBe('Calculado');
+    expect(component.rotuloConfiabilidade('SIMULADO_OU_PROJETADO')).toBe('Projetado');
+    expect(component.rotuloConfiabilidade('DADOS_INSUFICIENTES')).toBe('Dados Insuficientes');
+    expect(component.rotuloConfiabilidade('DADOS_DESATUALIZADOS')).toBe('Dados Desatualizados');
+    expect(component.rotuloConfiabilidade('DIVISAO_POR_ZERO')).toBe('Divisão por Zero');
+    expect(component.rotuloConfiabilidade('INDISPONIVEL')).toBe('Indisponível');
+
+    expect(component.confiabilidadeTone('CALCULADO')).toBe('success');
+    expect(component.confiabilidadeTone('SIMULADO_OU_PROJETADO')).toBe('info');
+    expect(component.confiabilidadeTone('DADOS_DESATUALIZADOS')).toBe('warning');
+    expect(component.confiabilidadeTone('DIVISAO_POR_ZERO')).toBe('danger');
+
+    expect(component.statusVersaoTone('PUBLICADO')).toBe('success');
+    expect(component.statusVersaoTone('ARQUIVADO')).toBe('neutral');
+    expect(component.statusVersaoTone('RASCUNHO')).toBe('info');
+
+    expect(component.riscoTone('CRITICO')).toBe('danger');
+    expect(component.riscoTone('ALTO')).toBe('danger');
+    expect(component.riscoTone('MODERADO')).toBe('warning');
+    expect(component.riscoTone('BAIXO')).toBe('success');
+
+    expect(component.formatMoney(null)).toBe('N/D');
+    expect(component.formatMoney(100)).toContain('100');
+    expect(component.formatSignedMoney(null)).toBe('N/D');
+    expect(component.formatSignedMoney(50)).toContain('+');
+    expect(component.formatPercent(null)).toBe('N/D');
+    expect(component.formatPercent(12.34)).toBe('12,34%');
+    expect(component.fmtDias(null)).toBe('N/D');
+    expect(component.fmtDias(14.8)).toBe('15d');
+
+    component.selecionarForecast(null);
+    expect(component.detalhe()).toBeNull();
   });
 });

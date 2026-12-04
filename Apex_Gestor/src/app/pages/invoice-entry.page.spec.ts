@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { addIcons } from 'ionicons';
 import { businessOutline, checkmarkCircleOutline, syncOutline, warningOutline } from 'ionicons/icons';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
 import { NfeXmlPreview, Produto } from '../core/models';
@@ -142,5 +142,132 @@ describe('InvoiceEntryPage', () => {
     expect(req.itens[0].fatorConversao).toBe(12);
     expect(req.itens[0].confirmarAtualizacaoDePara).toBeFalse();
     expect(req.gerarContasPagar).toBeTrue();
+  });
+
+  it('cobre upload de XML via arquivo, erros, filtros de conferencia, nota duplicada e filial-changed', () => {
+    const apiSpy = jasmine.createSpyObj<ApexApiService>('ApexApiService', [
+      'list',
+      'listarNfsEntrada',
+      'preAnalisarNfeXmlFile',
+      'preAnalisarNfeXmlTexto',
+      'efetivarNfeXml'
+    ]);
+    apiSpy.list.and.returnValue(of([
+      {
+        idProduto: 77,
+        descricao: 'Parafuso Sextavado',
+        codigoInterno: 'INT-77',
+        codigoBarras: '7890000000777',
+        preco: 5,
+        quantidadeEstoque: 10
+      }
+    ]));
+    apiSpy.listarNfsEntrada.and.returnValue(of([]));
+    apiSpy.preAnalisarNfeXmlFile.and.returnValue(
+      throwError(() => ({ error: { detail: 'Arquivo XML invalido' } }))
+    );
+    apiSpy.preAnalisarNfeXmlTexto.and.returnValue(
+      throwError(() => ({ error: { detail: 'Texto XML malformado' } }))
+    );
+
+    const toastSpy = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'danger', 'warning']);
+
+    TestBed.configureTestingModule({
+      imports: [InvoiceEntryPage],
+      providers: [
+        { provide: ApexApiService, useValue: apiSpy },
+        { provide: ToastService, useValue: toastSpy },
+        {
+          provide: SessionService,
+          useValue: {
+            activeFilialNome: () => 'Matriz',
+            activeFilialCnpj: () => '11222333000181'
+          }
+        }
+      ]
+    });
+
+    const fixture = TestBed.createComponent(InvoiceEntryPage);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    // Blank rawXmlInput returns early
+    cmp.rawXmlInput = '   ';
+    cmp.preAnalyzeRawXml();
+    expect(apiSpy.preAnalisarNfeXmlTexto).not.toHaveBeenCalled();
+
+    // Error on raw XML
+    cmp.rawXmlInput = '<broken>';
+    cmp.preAnalyzeRawXml();
+    expect(cmp.error()).toBeTrue();
+    expect(cmp.message()).toBe('Texto XML malformado');
+
+    // Empty file selection returns early; valid file selection error resets input.value
+    const emptyInput = { files: [], value: 'a.xml' } as unknown as HTMLInputElement;
+    cmp.onFileSelected({ target: emptyInput } as unknown as Event);
+    expect(apiSpy.preAnalisarNfeXmlFile).not.toHaveBeenCalled();
+
+    const xmlFile = new File(['<nfeProc/>'], 'nota.xml', { type: 'text/xml' });
+    const fileInput = { files: [xmlFile], value: 'nota.xml' } as unknown as HTMLInputElement;
+    cmp.onFileSelected({ target: fileInput } as unknown as Event);
+    expect(cmp.error()).toBeTrue();
+    expect(cmp.message()).toBe('Arquivo XML invalido');
+    expect(fileInput.value).toBe('');
+
+    // Duplicate note preview disables commit and sets error message
+    const dupPreview = {
+      ...samplePreview,
+      notaDuplicada: true,
+      fornecedor: { ...samplePreview.fornecedor, existente: true, fornecedorId: 9 },
+      duplicatas: []
+    };
+    apiSpy.preAnalisarNfeXmlFile.and.returnValue(of(dupPreview));
+    cmp.onFileSelected({ target: { files: [xmlFile], value: 'n2.xml' } } as unknown as Event);
+    expect(cmp.canCommit()).toBeFalse();
+    expect(cmp.error()).toBeTrue();
+    expect(cmp.message()).toContain('já foi importada');
+
+    // Non-duplicate preview with existing product + VINCULAR_EXISTENTE + filterProductsForItem + computedUnitCost zero qty
+    const linkedPreview = {
+      ...samplePreview,
+      notaDuplicada: false,
+      itens: [
+        {
+          ...samplePreview.itens[0],
+          produtoSugeridoId: 77,
+          produtoSugeridoUnidadeEstoque: 'UN',
+          precoVendaSugerido: 0,
+          fatorConversaoSugerido: 0,
+          nivelReconhecimento: 'EXATO',
+          statusConferencia: 'CONFERIDO'
+        }
+      ]
+    };
+    apiSpy.preAnalisarNfeXmlTexto.and.returnValue(of(linkedPreview));
+    cmp.rawXmlInput = '<nfeProc/>';
+    cmp.preAnalyzeRawXml();
+    expect(cmp.needsReview(linkedPreview.itens[0])).toBeFalse();
+    expect(cmp.filterProductsForItem('').length).toBe(1);
+    expect(cmp.filterProductsForItem('parafuso').length).toBe(1);
+    expect(cmp.filterProductsForItem('nao-existe').length).toBe(0);
+
+    cmp.activeFilter = 'DE_PARA';
+    expect(cmp.filteredItemDrafts().length).toBe(0);
+    cmp.activeFilter = 'NOVO_PRODUTO';
+    expect(cmp.filteredItemDrafts().length).toBe(0);
+    cmp.activeFilter = 'ALL';
+
+    expect(cmp.computedUnitCost({ ...cmp.itemDrafts[0], source: { ...linkedPreview.itens[0], quantidadeComercial: 0 } })).toBe(0);
+
+    // Efetivar error path preserves state
+    apiSpy.efetivarNfeXml.and.returnValue(throwError(() => ({ error: { detail: 'Chave duplicada no servidor' } })));
+    cmp.efetivarEntrada();
+    expect(cmp.error()).toBeTrue();
+    expect(cmp.message()).toBe('Chave duplicada no servidor');
+
+    // apex-filial-changed resets preview
+    window.dispatchEvent(new CustomEvent('apex-filial-changed'));
+    expect(cmp.preview()).toBeNull();
+    expect(cmp.itemDrafts.length).toBe(0);
   });
 });

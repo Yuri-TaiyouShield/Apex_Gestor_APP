@@ -159,4 +159,93 @@ describe('PaymentConditionsPage', () => {
     const errView = createPage(['ROLE_DONO']);
     expect(errView.component.loadErrorMessage()).toBe('Falha ao listar');
   });
+
+  it('cobre ordenacao, paginacao, busca, filtro de status e cancelamento/erro ao inativar', async () => {
+    const query$ = new BehaviorSubject<Record<string, string>>({});
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [PaymentConditionsPage],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { queryParams: { q: 'pix', status: 'active', tipo: 'PIX', sort: 'prazoDias', dir: 'desc', page: '1', pageSize: '10' } },
+            queryParams: query$.asObservable()
+          }
+        },
+        { provide: ApexApiService, useValue: apiSpy },
+        { provide: DialogService, useValue: dialogSpy },
+        { provide: ToastService, useValue: toastSpy },
+        { provide: AuthService, useValue: { user: () => ({ id: 1, login: 'admin', nome: 'Admin', roles: ['ROLE_DONO'] }) } },
+        {
+          provide: SessionService,
+          useValue: {
+            hasAnyRole: (allowed: string[]) => allowed.includes('ROLE_DONO')
+          }
+        }
+      ]
+    });
+    const fix = TestBed.createComponent(PaymentConditionsPage);
+    fix.detectChanges();
+    const cmp = fix.componentInstance;
+
+    expect(cmp.search()).toBe('pix');
+    expect(cmp.statusFilter()).toBe('active');
+    expect(cmp.typeFilter()).toBe('PIX');
+
+    await Promise.resolve();
+    // Update queryParams stream after skip(1)
+    query$.next({ q: 'cartao', status: 'all', tipo: '' });
+    query$.next({ q: 'prazo', status: 'inactive', tipo: 'CARTAO', sort: 'quantidadeParcelas', dir: 'asc', page: '1', pageSize: '25' });
+    expect(cmp.typeFilter()).toBe('CARTAO');
+
+    cmp.resetFilters();
+    cmp.setSearch('cart');
+    expect(cmp.filteredRows().length).toBe(1);
+    cmp.setSearch('');
+    cmp.setStatusFilter('inactive');
+    expect(cmp.filteredRows().map((r) => r.idCondicaoPagamento)).toEqual([2]);
+    cmp.setStatusFilter('all');
+
+    // All sort branches
+    cmp.onSortChange({ key: 'quantidadeParcelas', direction: 'desc' });
+    expect(cmp.filteredRows().length).toBe(2);
+    cmp.onSortChange({ key: 'prazoDias', direction: 'asc' });
+    expect(cmp.filteredRows().length).toBe(2);
+    cmp.onSortChange({ key: 'status', direction: 'desc' });
+    expect(cmp.filteredRows()[0].idCondicaoPagamento).toBe(1);
+    cmp.onSortChange({ key: 'tipoPagamento', direction: 'asc' });
+    expect(cmp.filteredRows().length).toBe(2);
+    cmp.onSortChange({ key: 'nome', direction: 'asc' });
+    expect(cmp.filteredRows().length).toBe(2);
+
+    cmp.setPage(2);
+    expect(cmp.safePage()).toBe(1);
+    cmp.setPageSize(25);
+    expect(cmp.pageSize()).toBe(25);
+    expect(cmp.formatTypeLabel('UNKNOWN_TYPE')).toBe('UNKNOWN_TYPE');
+    expect(cmp.formatTypeLabel(undefined)).toBe('-');
+
+    // ionViewWillEnter initial skip vs second call reload
+    const callsBefore = apiSpy.list.calls.count();
+    cmp.ionViewWillEnter();
+    expect(apiSpy.list.calls.count()).toBe(callsBefore);
+    cmp.ionViewWillEnter();
+    expect(apiSpy.list.calls.count()).toBeGreaterThan(callsBefore);
+
+    // confirmDeactivate when dialog cancelled or already inactive
+    dialogSpy.confirm.and.resolveTo(false);
+    await cmp.confirmDeactivate(sampleConditions[0]);
+    expect(apiSpy.patch).not.toHaveBeenCalled();
+
+    await cmp.confirmDeactivate(sampleConditions[1]); // already inactive (status === 0)
+    expect(apiSpy.patch).not.toHaveBeenCalled();
+
+    // confirmDeactivate when API throws
+    dialogSpy.confirm.and.resolveTo(true);
+    apiSpy.patch.and.returnValue(throwError(() => ({ status: 409, error: { detail: 'Condicao em uso' } })));
+    await cmp.confirmDeactivate(sampleConditions[0]);
+    expect(toastSpy.danger).toHaveBeenCalled();
+  });
 });
