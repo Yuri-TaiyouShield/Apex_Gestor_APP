@@ -13,7 +13,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/menus")
+@RequestMapping({"/api/menus", "/api/v1/menus"})
 public class MenuController {
     @Autowired private MenuService menuService;
     @Autowired private AuthorizationService authorizationService;
@@ -27,13 +27,13 @@ public class MenuController {
         return menuService.buscarPorId(id).map(m -> ResponseEntity.ok(toResponse(m))).orElse(ResponseEntity.notFound().build());
     }
     @PostMapping
-    @PreAuthorize("hasAnyRole('SYSADMIN', 'ADMIN_MASTER')")
+    @PreAuthorize("hasRole('SYSADMIN')")
     public ResponseEntity<MenuResponseDTO> criar(@Valid @RequestBody MenuRequestDTO body, HttpServletRequest request) {
         require(request, "criar menu");
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(menuService.salvar(from(body, null))));
     }
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('SYSADMIN', 'ADMIN_MASTER')")
+    @PreAuthorize("hasRole('SYSADMIN')")
     public MenuResponseDTO atualizar(@PathVariable Long id, @Valid @RequestBody MenuRequestDTO body, HttpServletRequest request) {
         require(request, "atualizar menu");
         Menu atual = menuService.buscarPorId(id).orElseThrow();
@@ -42,15 +42,15 @@ public class MenuController {
         return toResponse(menuService.salvar(atual));
     }
     @PatchMapping("/{id}/desativar")
-    @PreAuthorize("hasAnyRole('SYSADMIN', 'ADMIN_MASTER')")
+    @PreAuthorize("hasRole('SYSADMIN')")
     public MenuResponseDTO desativar(@PathVariable Long id, HttpServletRequest request) {
         require(request, "desativar menu"); return toResponse(menuService.desativar(id));
     }
     private void require(HttpServletRequest r, String a) {
         authorizationService.require(r, ApexPermission.ROLE_MANAGE, "Menus", a);
-        if (!"GET".equalsIgnoreCase(r.getMethod()) && !authorizationService.isSysadminOrAdminMaster(r)) {
+        if (!"GET".equalsIgnoreCase(r.getMethod()) && !authorizationService.isSysadmin(r)) {
             throw new org.springframework.security.access.AccessDeniedException(
-                    "Alteracao de menus globais exige perfil SYSADMIN ou ADMIN_MASTER.");
+                    "Alteracao de menus globais exige perfil SYSADMIN.");
         }
     }
     private Menu from(MenuRequestDTO b, Long id) { Menu m = new Menu(); m.setIdMenu(id); m.setNome(b.nome()); m.setLink(b.link()); m.setIcone(b.icone()); m.setExibir(b.exibir() == null ? 1 : b.exibir()); return m; }

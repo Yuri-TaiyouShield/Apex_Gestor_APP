@@ -48,6 +48,8 @@ public class LicenseEnforcementFilter extends OncePerRequestFilter {
             "/api/privacy/consents"
     );
 
+    private static final String PIX_WEBHOOK_PATH = "/api/pagamentos/pix/webhook";
+
     private final LicenseService licenseService;
     private final ObjectMapper objectMapper;
 
@@ -75,10 +77,27 @@ public class LicenseEnforcementFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String uri = request.getRequestURI();
-        return "OPTIONS".equalsIgnoreCase(request.getMethod())
-                || !uri.startsWith("/api/")
-                || PUBLIC_API_PREFIXES.stream().anyMatch(uri::startsWith);
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+            return true;
+        }
+        String normalizedUri = normalizeApiPath(request.getRequestURI());
+        if (normalizedUri == null || !normalizedUri.startsWith("/api/")) {
+            return true;
+        }
+        if (PIX_WEBHOOK_PATH.equals(normalizedUri) && "POST".equalsIgnoreCase(request.getMethod())) {
+            return true;
+        }
+        return PUBLIC_API_PREFIXES.stream().anyMatch(normalizedUri::startsWith);
+    }
+
+    private static String normalizeApiPath(String uri) {
+        if (uri == null) {
+            return null;
+        }
+        if (uri.startsWith("/api/v1/")) {
+            return "/api/" + uri.substring("/api/v1/".length());
+        }
+        return uri;
     }
 
     @Override

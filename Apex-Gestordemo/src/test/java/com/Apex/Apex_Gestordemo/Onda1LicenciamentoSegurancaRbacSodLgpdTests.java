@@ -636,15 +636,26 @@ class Onda1LicenciamentoSegurancaRbacSodLgpdTests {
         List<AuditLog> escalacaoLogs = auditLogRepository.findByEmpresaIdAndFilialIdOrderByCriadoEmDesc(empresaId, filialId);
         assertThat(escalacaoLogs.stream().anyMatch(l -> "ESCALACAO_PRIVILEGIO_BLOQUEADA".equals(l.getAcao()))).isTrue();
 
-        // Garante que ADMIN_MASTER consegue gerenciar usuario operacional comum (ex: GERENTE)
+        // BUG-1: ADMIN_MASTER NAO pode criar usuario com perfil fora de seu escopo (ex: GERENTE -> 403), mas pode criar VENDEDOR
         mvc.perform(post("/api/usuarios")
                         .header("Authorization", tokMaster)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
-                                "nome", "Gerente Comum",
-                                "login", "gerente_ok_" + empresaId,
+                                "nome", "Gerente Bloqueado",
+                                "login", "gerente_blocked_" + empresaId,
                                 "senha", "Apex@2026Seguro",
                                 "perfil", Map.of("idPerfil", perfilGerente.getIdPerfil())))))
+                .andExpect(status().isForbidden());
+
+        Perfil perfilVendedor = garantirPerfil("VENDEDOR");
+        mvc.perform(post("/api/usuarios")
+                        .header("Authorization", tokMaster)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "nome", "Vendedor Comum",
+                                "login", "vendedor_ok_" + empresaId,
+                                "senha", "Apex@2026Seguro",
+                                "perfil", Map.of("idPerfil", perfilVendedor.getIdPerfil())))))
                 .andExpect(status().isCreated());
 
         // Vetor A (Rodada 2): Nomes variantes com acento, hifen ou espaco nao contornam validatePerfilAssignment

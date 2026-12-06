@@ -246,6 +246,43 @@ public class AuthorizationService {
         ROLE_PERMISSIONS.put(Role.PUBLICO, EnumSet.noneOf(ApexPermission.class));
     }
 
+    private static final Set<ApexPermission> PRIVILEGED_PERMISSIONS_OUTSIDE_ADMIN_MASTER = EnumSet.of(
+            ApexPermission.PERSONAL_DATA_VIEW,
+            ApexPermission.PERSONAL_DATA_EXPORT,
+            ApexPermission.PERSONAL_DATA_ANONYMIZE,
+            ApexPermission.FINANCE_MANAGE,
+            ApexPermission.FINANCE_CHANGE,
+            ApexPermission.FINANCE_CLASSIFICATION_MANAGE,
+            ApexPermission.FINANCE_COMPLIANCE_SIGN,
+            ApexPermission.PAYABLE_SETTLE,
+            ApexPermission.RECEIVABLE_SETTLE,
+            ApexPermission.PRICING_MANAGE,
+            ApexPermission.BUDGET_MANAGE,
+            ApexPermission.BUDGET_APPROVE,
+            ApexPermission.FORECAST_MANAGE,
+            ApexPermission.GOALS_MANAGE,
+            ApexPermission.SCENARIO_SIMULATE,
+            ApexPermission.INVESTMENT_MANAGE,
+            ApexPermission.INVESTMENT_APPROVE,
+            ApexPermission.SALE_CANCEL,
+            ApexPermission.SALE_DELETE,
+            ApexPermission.SALE_RETURN,
+            ApexPermission.SALE_DISCOUNT_OVERRIDE,
+            ApexPermission.DISCOUNT_APPROVE,
+            ApexPermission.CASHIER_OPEN,
+            ApexPermission.CASHIER_CLOSE,
+            ApexPermission.CASH_CLOSE,
+            ApexPermission.PAYMENT_CONDITION_MANAGE,
+            ApexPermission.INVOICE_CANCEL);
+
+    private static final Set<Role> ROLES_OUTSIDE_ADMIN_MASTER = EnumSet.of(
+            Role.GERENTE,
+            Role.FINANCEIRO,
+            Role.CONTADOR,
+            Role.AUDITOR,
+            Role.ADVOGADO,
+            Role.SUPERVISOR);
+
     private PrivacyGuardService privacyGuardService;
     private AuditTrailService auditTrailService;
 
@@ -315,6 +352,21 @@ public class AuthorizationService {
         return resolved == Role.SYSADMIN || resolved == Role.DONO;
     }
 
+    public boolean isRoleOutsideAdminMasterScope(String roleName) {
+        if (roleName == null || roleName.isBlank()) {
+            return false;
+        }
+        Role resolved = resolveWithCompactFallback(canonicalRole(roleName));
+        if (resolved == Role.SYSADMIN || resolved == Role.DONO || resolved == Role.ADMIN_MASTER) {
+            return true;
+        }
+        if (ROLES_OUTSIDE_ADMIN_MASTER.contains(resolved)) {
+            return true;
+        }
+        Set<ApexPermission> rolePerms = ROLE_PERMISSIONS.getOrDefault(resolved, Set.of());
+        return rolePerms.stream().anyMatch(PRIVILEGED_PERMISSIONS_OUTSIDE_ADMIN_MASTER::contains);
+    }
+
     public void validatePerfilAssignment(HttpServletRequest request, String targetRoleName) {
         if (targetRoleName == null || targetRoleName.isBlank()) {
             return;
@@ -322,18 +374,29 @@ public class AuthorizationService {
         String canonical = canonicalRole(targetRoleName);
         Role target = resolveWithCompactFallback(canonical);
         if (target == Role.SYSADMIN && !isSysadmin(request)) {
-            auditTrailService.registrarPrivacidade(
-                    "ESCALACAO_PRIVILEGIO_BLOQUEADA",
-                    "Perfil",
-                    null,
-                    "Usuarios",
-                    null,
-                    "targetRole=" + canonical,
-                    request,
+            registrarEscalacaoBloqueada(request, canonical,
                     "Tentativa bloqueada de gerenciar ou atribuir perfil SYSADMIN.");
             throw new AccessDeniedException("Apenas SYSADMIN pode gerenciar ou atribuir o perfil SYSADMIN.");
         }
         if ((target == Role.DONO || target == Role.ADMIN_MASTER) && !isOwnerOrSysadmin(request)) {
+            registrarEscalacaoBloqueada(request, canonical,
+                    "Tentativa bloqueada de gerenciar ou atribuir perfil superior (" + canonical + ").");
+            throw new AccessDeniedException(
+                    "Apenas proprietario (DONO/DONO_GERENTE) ou SYSADMIN pode gerenciar ou atribuir o perfil "
+                            + targetRoleName + ".");
+        }
+        if (!isOwnerOrSysadmin(request) && isRoleOutsideAdminMasterScope(targetRoleName)) {
+            registrarEscalacaoBloqueada(request, canonical,
+                    "Tentativa bloqueada de gerenciar ou atribuir perfil com permissoes fora do escopo de ADMIN_MASTER ("
+                            + canonical + ").");
+            throw new AccessDeniedException(
+                    "Apenas proprietario (DONO/DONO_GERENTE) ou SYSADMIN pode gerenciar, criar ou alterar senha do perfil "
+                            + targetRoleName + ".");
+        }
+    }
+
+    private void registrarEscalacaoBloqueada(HttpServletRequest request, String canonical, String motivo) {
+        if (auditTrailService != null) {
             auditTrailService.registrarPrivacidade(
                     "ESCALACAO_PRIVILEGIO_BLOQUEADA",
                     "Perfil",
@@ -342,10 +405,7 @@ public class AuthorizationService {
                     null,
                     "targetRole=" + canonical,
                     request,
-                    "Tentativa bloqueada de gerenciar ou atribuir perfil superior (" + canonical + ").");
-            throw new AccessDeniedException(
-                    "Apenas proprietario (DONO/DONO_GERENTE) ou SYSADMIN pode gerenciar ou atribuir o perfil "
-                            + targetRoleName + ".");
+                    motivo);
         }
     }
 

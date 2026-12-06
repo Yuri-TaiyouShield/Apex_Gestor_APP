@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/auth")
+@RequestMapping({"/api/auth", "/api/v1/auth"})
 public class AuthController {
 
     private final AuthService authService;
@@ -103,15 +103,22 @@ public class AuthController {
             HttpServletResponse servletResponse,
             Authentication authentication) {
         JwtTokenService.JwtClaims claims = resolveClaims(servletRequest, authentication);
-        if (jwtSessionDenylistService != null && claims != null && claims.sid() != null) {
-            jwtSessionDenylistService.revokeSession(claims.sid());
+        if (jwtSessionDenylistService != null && claims != null) {
+            if (claims.sid() != null) {
+                jwtSessionDenylistService.revokeSession(claims.sid());
+            } else if (claims.userId() != null) {
+                jwtSessionDenylistService.revokeUserSessions(claims.userId());
+            }
         }
         Long authenticatedUserId = claims != null ? claims.userId() : null;
         String bodyToken = request != null ? request.refreshToken() : null;
         String cookieToken = authCookieService != null ? authCookieService.extractRefreshToken(servletRequest) : null;
         String refreshToken = (bodyToken != null && !bodyToken.isBlank()) ? bodyToken : cookieToken;
-        if (refreshToken != null && !refreshToken.isBlank()) {
-            authService.logout(new RefreshTokenRequestDTO(refreshToken.trim()), authenticatedUserId);
+        RefreshTokenRequestDTO refreshRequest = (refreshToken != null && !refreshToken.isBlank())
+                ? new RefreshTokenRequestDTO(refreshToken.trim())
+                : null;
+        if (refreshRequest != null || authenticatedUserId != null) {
+            authService.logout(refreshRequest, authenticatedUserId);
         }
         if (authCookieService != null) {
             authCookieService.clearRefreshCookie(servletResponse, servletRequest);

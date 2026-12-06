@@ -1,5 +1,8 @@
 package com.apexgestor.pagamentos.pix;
 
+import Repository.ClienteRepository;
+import Repository.VendaRepository;
+import Service.AuditTrailService;
 import Service.PrivacyGuardService;
 import com.apexgestor.pagamentos.config.PagamentosTenantSupport;
 import com.apexgestor.pagamentos.pix.PixDtos.CriarPixCobrancaRequest;
@@ -19,6 +22,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -37,6 +42,9 @@ public class PixCobrancaService {
     private final PixWebhookSignatureVerifier webhookSignatureVerifier;
     private final PrivacyGuardService privacyGuardService;
     private final PagamentosTenantSupport tenantSupport;
+    private final VendaRepository vendaRepository;
+    private final ClienteRepository clienteRepository;
+    private final AuditTrailService auditTrailService;
 
     public PixCobrancaService(
             PixCobrancaRepository cobrancaRepository,
@@ -46,6 +54,22 @@ public class PixCobrancaService {
             PixWebhookSignatureVerifier webhookSignatureVerifier,
             PrivacyGuardService privacyGuardService,
             PagamentosTenantSupport tenantSupport) {
+        this(cobrancaRepository, devolucaoRepository, brCodeGenerator, providerRegistry,
+                webhookSignatureVerifier, privacyGuardService, tenantSupport, null, null, null);
+    }
+
+    @Autowired
+    public PixCobrancaService(
+            PixCobrancaRepository cobrancaRepository,
+            PixDevolucaoRepository devolucaoRepository,
+            PixBrCodeGenerator brCodeGenerator,
+            PixProviderRegistry providerRegistry,
+            PixWebhookSignatureVerifier webhookSignatureVerifier,
+            PrivacyGuardService privacyGuardService,
+            PagamentosTenantSupport tenantSupport,
+            ObjectProvider<VendaRepository> vendaRepositoryProvider,
+            ObjectProvider<ClienteRepository> clienteRepositoryProvider,
+            ObjectProvider<AuditTrailService> auditTrailServiceProvider) {
         this.cobrancaRepository = cobrancaRepository;
         this.devolucaoRepository = devolucaoRepository;
         this.brCodeGenerator = brCodeGenerator;
@@ -53,6 +77,9 @@ public class PixCobrancaService {
         this.webhookSignatureVerifier = webhookSignatureVerifier;
         this.privacyGuardService = privacyGuardService;
         this.tenantSupport = tenantSupport;
+        this.vendaRepository = vendaRepositoryProvider == null ? null : vendaRepositoryProvider.getIfAvailable();
+        this.clienteRepository = clienteRepositoryProvider == null ? null : clienteRepositoryProvider.getIfAvailable();
+        this.auditTrailService = auditTrailServiceProvider == null ? null : auditTrailServiceProvider.getIfAvailable();
     }
 
     @Transactional
@@ -68,6 +95,17 @@ public class PixCobrancaService {
             if (existing.isPresent()) {
                 return toResponse(existing.get());
             }
+        }
+
+        if (request.vendaId() != null && vendaRepository != null) {
+            vendaRepository.findByIdVendaAndEmpresaIdAndFilialId(request.vendaId(), empresaId, filialId)
+                    .orElseThrow(() -> new EntityNotFoundException(
+                            "Venda nao encontrada no escopo da empresa/filial ativa."));
+        }
+        if (request.clienteId() != null && clienteRepository != null) {
+            clienteRepository.findByIdClienteAndEmpresaIdAndFilialId(request.clienteId(), empresaId, filialId)
+                    .orElseThrow(() -> new EntityNotFoundException(
+                            "Cliente nao encontrado no escopo da empresa/filial ativa."));
         }
 
         BigDecimal valor = request.valor().setScale(2, RoundingMode.HALF_UP);
@@ -219,14 +257,25 @@ public class PixCobrancaService {
         cobranca.setPagoEm(request.pagoEm() != null ? request.pagoEm() : LocalDateTime.now());
 
         PixCobranca saved = cobrancaRepository.save(cobranca);
-        tenantSupport.audit(
-                "PIX_WEBHOOK_LIQUIDADO",
-                "PixCobranca",
-                saved.getIdPixCobranca(),
-                PixStatus.ATIVA.name(),
-                "status=" + saved.getStatus() + ";e2eId=" + saved.getE2eId() + ";valor=" + saved.getValor(),
-                httpRequest,
-                "Liquidacao PIX confirmada via webhook.");
+        if (auditTrailService != null && privacyGuardService.currentEmpresaId(httpRequest) == null) {
+            auditTrailService.registrarSistema(
+                    "PIX_WEBHOOK_LIQUIDADO",
+                    "PixCobranca",
+                    saved.getIdPixCobranca(),
+                    PixStatus.ATIVA.name(),
+                    "status=" + saved.getStatus() + ";e2eId=" + saved.getE2eId() + ";valor=" + saved.getValor(),
+                    saved.getEmpresaId(),
+                    saved.getFilialId());
+        } else {
+            tenantSupport.audit(
+                    "PIX_WEBHOOK_LIQUIDADO",
+                    "PixCobranca",
+                    saved.getIdPixCobranca(),
+                    PixStatus.ATIVA.name(),
+                    "status=" + saved.getStatus() + ";e2eId=" + saved.getE2eId() + ";valor=" + saved.getValor(),
+                    httpRequest,
+                    "Liquidacao PIX confirmada via webhook.");
+        }
 
         return new PixWebhookResponse(
                 true,

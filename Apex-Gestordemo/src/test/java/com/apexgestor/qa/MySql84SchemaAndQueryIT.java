@@ -95,16 +95,16 @@ class MySql84SchemaAndQueryIT {
     private JdbcTemplate jdbc;
 
     @Test
-    void mysql84ValidatesFlywayV2ToV27ForeignKeysUniqueIdempotencyAndExplainIndexes() {
-        // 1. Flyway V2..V27 applied cleanly (26 migration scripts)
+    void mysql84ValidatesFlywayV2ToV29ForeignKeysUniqueIdempotencyAndExplainIndexes() {
+        // 1. Flyway V2..V29 applied cleanly (28 migration scripts)
         Integer appliedCount = jdbc.queryForObject(
                 """
                 SELECT COUNT(*) FROM flyway_schema_history
                 WHERE success = 1
-                  AND version IN ('2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27')
+                  AND version IN ('2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29')
                 """,
                 Integer.class);
-        assertThat(appliedCount).isEqualTo(26);
+        assertThat(appliedCount).isEqualTo(28);
 
         // 2. Foreign Key constraint rejection proof (orphan insert must fail with DataIntegrityViolationException)
         assertThatThrownBy(() -> jdbc.update("""

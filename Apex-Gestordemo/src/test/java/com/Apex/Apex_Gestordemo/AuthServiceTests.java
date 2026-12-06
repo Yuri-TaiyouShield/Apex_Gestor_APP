@@ -140,7 +140,7 @@ class AuthServiceTests {
             Usuario cliente = usuarioComPerfil(nomePerfil, "cliente_refresh");
             RefreshToken current = refreshToken("refresh-cliente-" + nomePerfil, cliente, LocalDateTime.now().plusDays(1));
             RefreshToken otherActive = refreshToken("refresh-ativo-" + nomePerfil, cliente, LocalDateTime.now().plusDays(2));
-            when(refreshTokenRepository.findByTokenHash(any())).thenReturn(Optional.of(current));
+            when(refreshTokenRepository.findForUpdateByTokenHash(any())).thenReturn(Optional.of(current));
             when(refreshTokenRepository.findByUsuarioAndRevokedAtIsNull(cliente))
                     .thenReturn(java.util.List.of(current, otherActive));
 
@@ -157,7 +157,7 @@ class AuthServiceTests {
     void refreshValidoRevogaTokenAnteriorEEmiteRotacao() {
         Usuario usuario = usuarioAtivo();
         RefreshToken current = refreshToken("refresh-a", usuario, LocalDateTime.now().plusDays(1));
-        when(refreshTokenRepository.findByTokenHash(any())).thenReturn(Optional.of(current));
+        when(refreshTokenRepository.findForUpdateByTokenHash(any())).thenReturn(Optional.of(current));
 
         AuthResponseDTO response = authService.refresh(new RefreshTokenRequestDTO("refresh-a"), request);
 
@@ -171,13 +171,13 @@ class AuthServiceTests {
     void refreshExpiradoEReutilizadoSaoRejeitados() {
         Usuario usuario = usuarioAtivo();
         RefreshToken expired = refreshToken("refresh-expirado", usuario, LocalDateTime.now().minusMinutes(1));
-        when(refreshTokenRepository.findByTokenHash(any())).thenReturn(Optional.of(expired));
+        when(refreshTokenRepository.findForUpdateByTokenHash(any())).thenReturn(Optional.of(expired));
         assertThatThrownBy(() -> authService.refresh(new RefreshTokenRequestDTO("refresh-expirado"), request))
                 .isInstanceOf(BadCredentialsException.class);
 
         RefreshToken reused = refreshToken("refresh-reutilizado", usuario, LocalDateTime.now().plusDays(1));
         reused.setRevokedAt(LocalDateTime.now().minusMinutes(1));
-        when(refreshTokenRepository.findByTokenHash(any())).thenReturn(Optional.of(reused));
+        when(refreshTokenRepository.findForUpdateByTokenHash(any())).thenReturn(Optional.of(reused));
         when(refreshTokenRepository.findByUsuarioAndRevokedAtIsNull(usuario)).thenReturn(java.util.List.of());
         assertThatThrownBy(() -> authService.refresh(new RefreshTokenRequestDTO("refresh-reutilizado"), request))
                 .isInstanceOf(BadCredentialsException.class);
@@ -188,7 +188,7 @@ class AuthServiceTests {
         Usuario usuario = usuarioAtivo();
         usuario.setStatus(0);
         RefreshToken token = refreshToken("refresh-inativo", usuario, LocalDateTime.now().plusDays(1));
-        when(refreshTokenRepository.findByTokenHash(any())).thenReturn(Optional.of(token));
+        when(refreshTokenRepository.findForUpdateByTokenHash(any())).thenReturn(Optional.of(token));
 
         assertThatThrownBy(() -> authService.refresh(new RefreshTokenRequestDTO("refresh-inativo"), request))
                 .isInstanceOf(BadCredentialsException.class);

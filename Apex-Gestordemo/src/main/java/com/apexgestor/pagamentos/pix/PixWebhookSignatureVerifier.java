@@ -6,16 +6,21 @@ import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 /**
- * Validacao de assinatura HMAC-SHA256 e/ou mTLS para webhooks PIX recebidos do PSP.
+ * Validacao estrita de assinatura HMAC-SHA256 e (quando habilitado) mTLS para webhooks PIX recebidos do PSP.
+ * Headers mTLS nunca substituem ou burlam a validacao HMAC-SHA256.
  */
 @Component
 public class PixWebhookSignatureVerifier {
@@ -23,6 +28,13 @@ public class PixWebhookSignatureVerifier {
     private final PagamentosProperties properties;
     private final PagamentosEnvironmentGuard environmentGuard;
 
+    @Value("${apex.pagamentos.pix.mtls-trusted-proxy:false}")
+    private boolean mtlsTrustedProxy;
+
+    @Value("${apex.pagamentos.pix.allowed-client-fingerprints:}")
+    private String allowedClientFingerprints = "";
+
+    @Autowired
     public PixWebhookSignatureVerifier(
             PagamentosProperties properties,
             PagamentosEnvironmentGuard environmentGuard) {
@@ -30,38 +42,40 @@ public class PixWebhookSignatureVerifier {
         this.environmentGuard = environmentGuard;
     }
 
+    public PixWebhookSignatureVerifier(
+            PagamentosProperties properties,
+            PagamentosEnvironmentGuard environmentGuard,
+            boolean mtlsTrustedProxy,
+            String allowedClientFingerprints) {
+        this.properties = properties;
+        this.environmentGuard = environmentGuard;
+        this.mtlsTrustedProxy = mtlsTrustedProxy;
+        this.allowedClientFingerprints = allowedClientFingerprints == null ? "" : allowedClientFingerprints;
+    }
+
     public void verify(String canonicalPayload, String signatureHeader, String mtlsVerifyHeader, String mtlsFingerprintHeader) {
         String configuredSecret = properties.getPix().getWebhookHmacSecret();
         boolean hasSecret = configuredSecret != null && !configuredSecret.isBlank();
         boolean mtlsRequired = properties.getPix().isMtlsRequired();
-        boolean mtlsVerified = isMtlsVerified(mtlsVerifyHeader, mtlsFingerprintHeader);
 
-        if (mtlsRequired && !mtlsVerified) {
-            throw new AccessDeniedException("Webhook PIX rejeitado: mTLS obrigatorio nao verificado.");
-        }
-
-        if (environmentGuard.isProduction() && !hasSecret && !mtlsVerified) {
+        if (mtlsRequired && !isMtlsVerified(mtlsVerifyHeader, mtlsFingerprintHeader)) {
             throw new AccessDeniedException(
-                    "Webhook PIX rejeitado em producao: configure HMAC-SHA256 ou mTLS verificado.");
+                    "Webhook PIX rejeitado: mTLS obrigatorio nao verificado ou fingerprint nao autorizado.");
         }
 
-        if (hasSecret) {
-            if (signatureHeader == null || signatureHeader.isBlank()) {
-                if (!mtlsVerified) {
-                    throw new AccessDeniedException("Assinatura HMAC-SHA256 do webhook PIX ausente.");
-                }
-                return;
+        if (!hasSecret) {
+            if (environmentGuard.isProduction()) {
+                throw new AccessDeniedException(
+                        "Webhook PIX rejeitado em producao: configure HMAC-SHA256 obrigatorio.");
             }
-            if (!matchesHmacSha256(configuredSecret, canonicalPayload, signatureHeader)) {
-                throw new AccessDeniedException("Assinatura HMAC-SHA256 do webhook PIX invalida.");
-            }
-            return;
+            throw new AccessDeniedException("Webhook PIX rejeitado: segredo HMAC-SHA256 nao configurado.");
         }
 
-        // Quando nao ha segredo configurado (ex: teste unitario com header enviado explicitamente),
-        // rejeita se mtlsVerified for falso e header vier invalido ou vazio caso tenha sido exigido.
-        if (signatureHeader != null && !signatureHeader.isBlank() && !mtlsVerified) {
-            throw new AccessDeniedException("Segredo HMAC do webhook PIX nao configurado para validar a assinatura informada.");
+        if (signatureHeader == null || signatureHeader.isBlank()) {
+            throw new AccessDeniedException("Assinatura HMAC-SHA256 do webhook PIX ausente.");
+        }
+        if (!matchesHmacSha256(configuredSecret, canonicalPayload, signatureHeader)) {
+            throw new AccessDeniedException("Assinatura HMAC-SHA256 do webhook PIX invalida.");
         }
     }
 
@@ -95,9 +109,44 @@ public class PixWebhookSignatureVerifier {
     }
 
     private boolean isMtlsVerified(String mtlsVerifyHeader, String mtlsFingerprintHeader) {
-        return mtlsVerifyHeader != null
-                && "SUCCESS".equalsIgnoreCase(mtlsVerifyHeader.trim())
-                && mtlsFingerprintHeader != null
-                && !mtlsFingerprintHeader.isBlank();
+        if (!mtlsTrustedProxy) {
+            return false;
+        }
+        if (mtlsVerifyHeader == null || !"SUCCESS".equalsIgnoreCase(mtlsVerifyHeader.trim())) {
+            return false;
+        }
+        String normalizedPresented = normalizeFingerprint(mtlsFingerprintHeader);
+        if (normalizedPresented == null) {
+            return false;
+        }
+        List<String> allowed = parseAllowedFingerprints();
+        if (allowed.isEmpty()) {
+            return false;
+        }
+        byte[] presentedBytes = normalizedPresented.getBytes(StandardCharsets.UTF_8);
+        for (String candidate : allowed) {
+            if (MessageDigest.isEqual(candidate.getBytes(StandardCharsets.UTF_8), presentedBytes)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<String> parseAllowedFingerprints() {
+        if (allowedClientFingerprints == null || allowedClientFingerprints.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(allowedClientFingerprints.split(","))
+                .map(PixWebhookSignatureVerifier::normalizeFingerprint)
+                .filter(fp -> fp != null && !fp.isBlank())
+                .toList();
+    }
+
+    private static String normalizeFingerprint(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = raw.trim().replace(":", "").replace(" ", "").toLowerCase(Locale.ROOT);
+        return normalized.isBlank() ? null : normalized;
     }
 }

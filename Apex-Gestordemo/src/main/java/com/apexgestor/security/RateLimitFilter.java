@@ -103,6 +103,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             if (body.length <= MAX_LOGIN_BODY_BYTES) {
                 downstreamRequest = new CachedBodyHttpServletRequest(request, body);
                 accountKey = extractLoginField(body);
+            } else {
+                downstreamRequest = new ReplayPrefixHttpServletRequest(request, body);
             }
         }
 
@@ -160,7 +162,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (uri == null) {
             return null;
         }
-        return switch (uri) {
+        String normalized = uri.startsWith("/api/v1/") ? "/api/" + uri.substring("/api/v1/".length()) : uri;
+        return switch (normalized) {
             case "/api/auth/login" -> new EndpointPolicy("login", loginCapacity);
             case "/api/auth/refresh" -> new EndpointPolicy("refresh", refreshCapacity);
             case "/api/licenses/validate" -> new EndpointPolicy("license", licenseValidateCapacity);
@@ -223,6 +226,63 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 @Override
                 public int read() {
                     return inputStream.read();
+                }
+            };
+        }
+
+        @Override
+        public BufferedReader getReader() {
+            return new BufferedReader(new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
+        }
+    }
+
+    private static final class ReplayPrefixHttpServletRequest extends HttpServletRequestWrapper {
+        private final byte[] prefix;
+        private final ServletInputStream delegate;
+
+        private ReplayPrefixHttpServletRequest(HttpServletRequest request, byte[] prefix) throws IOException {
+            super(request);
+            this.prefix = prefix;
+            this.delegate = request.getInputStream();
+        }
+
+        @Override
+        public ServletInputStream getInputStream() {
+            return new ServletInputStream() {
+                private int pos = 0;
+
+                @Override
+                public boolean isFinished() {
+                    return pos >= prefix.length && delegate.isFinished();
+                }
+
+                @Override
+                public boolean isReady() {
+                    return pos < prefix.length || delegate.isReady();
+                }
+
+                @Override
+                public void setReadListener(ReadListener readListener) {
+                    delegate.setReadListener(readListener);
+                }
+
+                @Override
+                public int read() throws IOException {
+                    if (pos < prefix.length) {
+                        return prefix[pos++] & 0xFF;
+                    }
+                    return delegate.read();
+                }
+
+                @Override
+                public int read(byte[] b, int off, int len) throws IOException {
+                    if (pos < prefix.length) {
+                        int count = Math.min(len, prefix.length - pos);
+                        System.arraycopy(prefix, pos, b, off, count);
+                        pos += count;
+                        return count;
+                    }
+                    return delegate.read(b, off, len);
                 }
             };
         }

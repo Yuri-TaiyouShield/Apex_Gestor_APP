@@ -141,7 +141,7 @@ public class ForecastLifecycleService {
                 body.centroCustoPadraoId(),
                 body.orcamentoReferenciaId(),
                 body.versaoOrcamentoRefId(),
-                null,
+                body.anoReferencia(),
                 support.podeConsolidar(request));
         if ((body.orcamentoReferenciaId() != null || body.versaoOrcamentoRefId() != null) && orcRef.isEmpty()) {
             throw new IllegalArgumentException(

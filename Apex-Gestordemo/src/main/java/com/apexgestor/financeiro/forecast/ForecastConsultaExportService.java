@@ -371,16 +371,25 @@ public class ForecastConsultaExportService {
                         .orElseThrow(() -> new EntityNotFoundException("Versao de forecast nao encontrada."));
         support.validarEscopoConsulta(plan, filialFiltroId, consolidarFiliais, centroCustoFiltroId, empresaId, currentFilialId);
 
+        boolean filtroAdHoc = filialFiltroId != null || consolidarFiliais != null || centroCustoFiltroId != null;
         boolean consol = consolidarFiliais != null ? consolidarFiliais : plan.isEscopoMultifilial();
         Long filialSlice = consol ? null : (filialFiltroId != null ? filialFiltroId : plan.getFilialId());
         Long ccSlice = centroCustoFiltroId != null ? centroCustoFiltroId : plan.getCentroCustoPadraoId();
 
-        List<ForecastPremissa> premissas = premissaRepository
-                .findByForecastVersaoIdAndEmpresaIdOrderByOrdemAplicacaoAscIdForecastPremissaAsc(
-                        versao.getIdForecastVersao(), empresaId);
-        ForecastProjecaoCalculadaDTO proj = support.calcularProjecaoParaVersao(
-                plan, versao, premissas, filialFiltroId, consolidarFiliais, centroCustoFiltroId,
-                empresaId, currentFilialId, support.podeConsolidar(request));
+        ForecastProjecaoCalculadaDTO proj;
+        if (!filtroAdHoc
+                && versao.getStatus() == StatusVersaoForecast.PUBLICADO
+                && versao.getSnapshotJson() != null
+                && !versao.getSnapshotJson().isBlank()) {
+            proj = support.desserializarSnapshot(versao.getSnapshotJson());
+        } else {
+            List<ForecastPremissa> premissas = premissaRepository
+                    .findByForecastVersaoIdAndEmpresaIdOrderByOrdemAplicacaoAscIdForecastPremissaAsc(
+                            versao.getIdForecastVersao(), empresaId);
+            proj = support.calcularProjecaoParaVersao(
+                    plan, versao, premissas, filialFiltroId, consolidarFiliais, centroCustoFiltroId,
+                    empresaId, currentFilialId, support.podeConsolidar(request));
+        }
 
         Map<YearMonth, Map<Integer, BigDecimal>> fcPorMesLinha = new LinkedHashMap<>();
         for (ForecastDreLinhaDTO linha : proj.dreProjetada17Linhas()) {
