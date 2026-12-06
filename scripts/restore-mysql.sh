@@ -16,6 +16,8 @@ TARGET_PORT=""
 DATABASE_NAME=""
 PITR_STOP_DATETIME=""
 BINLOG_DIR=""
+MANIFEST_FILE=""
+SKIP_GTIDS=0
 
 usage() {
   cat <<'EOF'
@@ -32,6 +34,8 @@ Uso: restore-mysql.sh --file <arquivo> --confirm-db <banco> --allow-data-loss [o
   --database <nome>           Banco alvo (sobrescreve DB_NAME)
   --stop-datetime <ts>        Aplica PITR via mysqlbinlog ate 'YYYY-MM-DD HH:MM:SS'
   --binlog-dir <dir>          Diretorio com mysql-bin.* para PITR
+  --manifest <arq>            Manifesto JSON alternativo (.manifest.json)
+  --skip-gtids                Forca --skip-gtids no mysqlbinlog
   -h, --help                  Exibe esta ajuda
 EOF
 }
@@ -50,6 +54,8 @@ while [[ $# -gt 0 ]]; do
     --database) DATABASE_NAME="$2"; shift 2 ;;
     --stop-datetime) PITR_STOP_DATETIME="$2"; shift 2 ;;
     --binlog-dir) BINLOG_DIR="$2"; shift 2 ;;
+    --manifest) MANIFEST_FILE="$2"; shift 2 ;;
+    --skip-gtids) SKIP_GTIDS=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Opcao desconhecida: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -260,13 +266,90 @@ run_mysql_stream "$WORKING_FILE"
 if [[ -n "$PITR_STOP_DATETIME" ]]; then
   [[ -n "$BINLOG_DIR" && -d "$BINLOG_DIR" ]] || { echo "PITR exige --binlog-dir valido." >&2; exit 1; }
   command -v mysqlbinlog >/dev/null 2>&1 || { echo "Utilitario mysqlbinlog nao encontrado." >&2; exit 1; }
+  RESOLVED_MANIFEST="${MANIFEST_FILE:-${BACKUP_FILE}.manifest.json}"
+  [[ -f "$RESOLVED_MANIFEST" ]] || { echo "PITR exige manifesto com coordenadas de binlog: ${RESOLVED_MANIFEST}" >&2; exit 1; }
+
+  START_BINLOG_FILE=""
+  START_BINLOG_POS=""
+  if command -v node >/dev/null 2>&1; then
+    MANIFEST_COORDS="$(node -e '
+      const fs = require("node:fs");
+      const m = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      const file = String(m.binlogFile || "").trim();
+      const pos = String((m.binlogPosition !== undefined && m.binlogPosition !== null && String(m.binlogPosition).trim() !== "") ? m.binlogPosition : (m.binlogPos || "")).trim();
+      console.log(file + "\n" + pos);
+    ' "$RESOLVED_MANIFEST")"
+    START_BINLOG_FILE="$(printf '%s\n' "$MANIFEST_COORDS" | sed -n '1p')"
+    START_BINLOG_POS="$(printf '%s\n' "$MANIFEST_COORDS" | sed -n '2p')"
+  else
+    START_BINLOG_FILE="$(grep -Eo '"binlogFile"[[:space:]]*:[[:space:]]*"[^"]*"' "$RESOLVED_MANIFEST" | head -n 1 | sed -E 's/.*"([^"]*)"$/\1/' || true)"
+    START_BINLOG_POS="$(grep -Eo '"binlogPosition"[[:space:]]*:[[:space:]]*"?[0-9]+"?' "$RESOLVED_MANIFEST" | head -n 1 | grep -Eo '[0-9]+' || true)"
+    [[ -n "$START_BINLOG_POS" ]] || START_BINLOG_POS="$(grep -Eo '"binlogPos"[[:space:]]*:[[:space:]]*"?[0-9]+"?' "$RESOLVED_MANIFEST" | head -n 1 | grep -Eo '[0-9]+' || true)"
+  fi
+
+  [[ -n "$START_BINLOG_FILE" && "$START_BINLOG_POS" =~ ^[0-9]+$ && "$START_BINLOG_POS" -gt 0 ]] || {
+    echo "Manifesto '${RESOLVED_MANIFEST}' sem coordenadas PITR validas (binlogFile='${START_BINLOG_FILE}', binlogPosition='${START_BINLOG_POS}')." >&2
+    exit 1
+  }
+
+  if [[ ! "$START_BINLOG_FILE" =~ ^(.+)\.([0-9]+)$ ]]; then
+    echo "Formato de arquivo binlog invalido no manifesto: '${START_BINLOG_FILE}'." >&2
+    exit 1
+  fi
+  BINLOG_PREFIX="${BASH_REMATCH[1]}"
+  START_SEQ=$((10#${BASH_REMATCH[2]}))
+
+  mapfile -t ALL_BINLOGS < <(
+    find "$BINLOG_DIR" -maxdepth 1 -type f -name "${BINLOG_PREFIX}.[0-9]*" ! -name '*.index' |
+      while IFS= read -r p; do
+        b="$(basename "$p")"
+        if [[ "$b" =~ ^${BINLOG_PREFIX}\.([0-9]+)$ ]]; then
+          printf '%012d\t%s\n' "$((10#${BASH_REMATCH[1]}))" "$p"
+        fi
+      done | sort -n | cut -f2-
+  )
+  [[ "${#ALL_BINLOGS[@]}" -gt 0 ]] || { echo "Nenhum ${BINLOG_PREFIX}.* encontrado em ${BINLOG_DIR}" >&2; exit 1; }
+
+  FOUND_START=0
+  BINLOGS=()
+  for bpath in "${ALL_BINLOGS[@]}"; do
+    bname="$(basename "$bpath")"
+    if [[ "$bname" == "$START_BINLOG_FILE" ]]; then
+      FOUND_START=1
+    fi
+    if [[ "$bname" =~ \.([0-9]+)$ ]]; then
+      bseq=$((10#${BASH_REMATCH[1]}))
+      if [[ "$bseq" -ge "$START_SEQ" ]]; then
+        BINLOGS+=("$bpath")
+      fi
+    fi
+  done
+
+  [[ "$FOUND_START" -eq 1 && "${#BINLOGS[@]}" -gt 0 ]] || {
+    echo "Binlog inicial '${START_BINLOG_FILE}' do manifesto nao encontrado em ${BINLOG_DIR}." >&2
+    exit 1
+  }
+
+  if [[ "$SKIP_GTIDS" -eq 0 ]]; then
+    GTID_MODE_VAL=""
+    if [[ "$EFFECTIVE_MODE" == "native" ]]; then
+      GTID_MODE_VAL="$(MYSQL_PWD="$DB_PASSWORD_VAL" mysql --host="$DB_HOST_VAL" --port="$DB_PORT_VAL" --user="$EFFECTIVE_USER" -N -B -e "SELECT @@GLOBAL.gtid_mode;" 2>/dev/null || true)"
+    else
+      GTID_MODE_VAL="$(MYSQL_PWD="$DB_PASSWORD_VAL" docker exec -i -e MYSQL_PWD "$RESOLVED_CONTAINER" mysql --host=127.0.0.1 --port=3306 --user="$EFFECTIVE_USER" -N -B -e "SELECT @@GLOBAL.gtid_mode;" 2>/dev/null || true)"
+    fi
+    if [[ "${GTID_MODE_VAL^^}" == ON* ]]; then
+      SKIP_GTIDS=1
+    fi
+  fi
+
   PITR_SQL="$(mktemp)"
   TMP_FILES+=("$PITR_SQL")
-  mapfile -t BINLOGS < <(find "$BINLOG_DIR" -maxdepth 1 -type f -name 'mysql-bin.*' ! -name '*.index' | sort)
-  [[ "${#BINLOGS[@]}" -gt 0 ]] || { echo "Nenhum mysql-bin.* encontrado em ${BINLOG_DIR}" >&2; exit 1; }
-  mysqlbinlog --database="$DB_NAME_VAL" --stop-datetime="$PITR_STOP_DATETIME" --result-file="$PITR_SQL" "${BINLOGS[@]}"
+  PITR_ARGS=(--database="$DB_NAME_VAL" --start-position="$START_BINLOG_POS" --stop-datetime="$PITR_STOP_DATETIME")
+  [[ "$SKIP_GTIDS" -eq 1 ]] && PITR_ARGS+=(--skip-gtids)
+  PITR_ARGS+=(--result-file="$PITR_SQL" "${BINLOGS[@]}")
+  mysqlbinlog "${PITR_ARGS[@]}"
   run_mysql_stream "$PITR_SQL"
-  echo "PITR aplicado via mysqlbinlog ate '${PITR_STOP_DATETIME}'."
+  echo "PITR aplicado via mysqlbinlog a partir de '${START_BINLOG_FILE}:${START_BINLOG_POS}' (skip-gtids=${SKIP_GTIDS}) ate '${PITR_STOP_DATETIME}'."
 fi
 
 echo "SHA-256 validado (${ACTUAL_HASH})."

@@ -19,6 +19,11 @@ import { parseTestsuiteXml, verifySurefireReports } from './surefire-verifier.mj
 import { createComposeRunner } from './compose-runner.mjs';
 import { runDoctor } from './doctor.mjs';
 import { parseCliArgs, runCli } from './apex-cli.mjs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { shouldAuditFile, scanContentForSecrets } = require('../audit-no-secrets.cjs');
+const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../..');
 
 test('logger redacts registered secrets longest-first, JSON fields, flags and MySQL -p without touching -Profile', () => {
   const captured = [];
@@ -862,4 +867,87 @@ test('apexCli supports inline flags, blocks invalid inputs/prod restore, resolve
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('audit-no-secrets skips untracked agent-tooling while still scanning tracked files and .agents/memory/', () => {
+  assert.equal(shouldAuditFile('.agents/agents/opensource-forker.md', false), false);
+  assert.equal(shouldAuditFile('.agents/workflows/update-docs.md', false), false);
+  assert.equal(shouldAuditFile('.agents/skills/foo/SKILL.md', false), false);
+  assert.equal(shouldAuditFile('.ua/knowledge-graph.json', false), false);
+
+  // Tracked files anywhere (even inside .agents/) and .agents/memory/ must ALWAYS be scanned
+  assert.equal(shouldAuditFile('.agents/agents/opensource-forker.md', true), true);
+  assert.equal(shouldAuditFile('.agents/memory/known-issues.md', false), true);
+  assert.equal(shouldAuditFile('.agents/memory/known-issues.md', true), true);
+  assert.equal(shouldAuditFile('src/app.js', false), true);
+
+  // Still detects real inline secrets
+  const kDbPw = ['DB', 'PASSWORD'].join('_');
+  const leaked = scanContentForSecrets(`${kDbPw}=super-real-prod-secret-999`, 'compose.prod.yaml');
+  assert.equal(leaked.length, 1);
+});
+
+test('Onda 4 infra hardening: compose.prod TLS/probe, observability, backup/PITR, k6 payloads & CI gates', () => {
+  const prodYaml = fs.readFileSync(path.join(REPO_ROOT, 'compose.prod.yaml'), 'utf8');
+  assert.match(prodYaml, /DB_SSL_MODE:\s*\$\{DB_SSL_MODE:-REQUIRED\}/);
+  assert.match(prodYaml, /VERIFY_IDENTITY/);
+  assert.match(prodYaml, /APEX_TRUST_X_FORWARDED_PROTO:\s*\$\{APEX_TRUST_X_FORWARDED_PROTO:-true\}/);
+  assert.match(prodYaml, /mem_limit:\s*\$\{BACKEND_MEM_LIMIT:-1536m\}/);
+  assert.match(prodYaml, /JAVA_TOOL_OPTIONS=-XX:InitialRAMPercentage=2\.0 -XX:MaxRAMPercentage=5\.0/);
+
+  const obsYaml = fs.readFileSync(path.join(REPO_ROOT, 'compose.observability.yaml'), 'utf8');
+  assert.match(obsYaml, /APEX_PROMETHEUS_SCRAPE_TARGET/);
+  assert.match(obsYaml, /APEX_PROMETHEUS_BEARER_TOKEN/);
+  assert.match(obsYaml, /MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS/);
+
+  const promYaml = fs.readFileSync(path.join(REPO_ROOT, 'infra/observability/prometheus/prometheus.yml'), 'utf8');
+  assert.match(promYaml, /APEX_PROMETHEUS_SCRAPE_TARGET/);
+  assert.match(promYaml, /metrics_path:\s*\/actuator\/prometheus/);
+
+  const alertsYaml = fs.readFileSync(path.join(REPO_ROOT, 'infra/observability/prometheus/alerts.yml'), 'utf8');
+  assert.match(alertsYaml, /MeterRegistry/);
+  assert.match(alertsYaml, /uri=~"\/api\(\/v1\)\?\/\(fiscal\/notas\|nfs\)\.\*"/);
+  assert.match(alertsYaml, /uri=~"\/api\(\/v1\)\?\/pdv\/sync\.\*"/);
+  assert.match(alertsYaml, /ApexJvmGcPauseHigh/);
+
+  const verifyPs1 = fs.readFileSync(path.join(REPO_ROOT, 'scripts/verify-backup-restore.ps1'), 'utf8');
+  const verifySh = fs.readFileSync(path.join(REPO_ROOT, 'scripts/verify-backup-restore.sh'), 'utf8');
+  assert.ok(!verifyPs1.includes("TO '$dbUser'@'%'"));
+  assert.ok(!verifySh.includes("TO '${DB_USER_VAL}'@'%'"));
+  assert.match(verifyPs1, /UseLocalMySql/);
+  assert.match(verifyPs1, /apex_backup_drill_src/);
+  assert.match(verifyPs1, /apex_backup_drill_dst/);
+  assert.match(verifySh, /--local-mysql/);
+  assert.match(verifySh, /apex_backup_drill_src/);
+  assert.match(verifySh, /apex_backup_drill_dst/);
+
+  const restorePs1 = fs.readFileSync(path.join(REPO_ROOT, 'scripts/restore-mysql.ps1'), 'utf8');
+  const restoreSh = fs.readFileSync(path.join(REPO_ROOT, 'scripts/restore-mysql.sh'), 'utf8');
+  assert.match(restorePs1, /binlogPosition/);
+  assert.match(restorePs1, /--start-position=/);
+  assert.match(restorePs1, /--skip-gtids/);
+  assert.match(restoreSh, /binlogPosition/);
+  assert.match(restoreSh, /--start-position=/);
+  assert.match(restoreSh, /--skip-gtids/);
+
+  const backupPs1 = fs.readFileSync(path.join(REPO_ROOT, 'scripts/backup-mysql.ps1'), 'utf8');
+  const backupSh = fs.readFileSync(path.join(REPO_ROOT, 'scripts/backup-mysql.sh'), 'utf8');
+  assert.match(backupPs1, /binlogPosition/);
+  assert.match(backupSh, /"binlogPosition"/);
+
+  for (const k6File of ['pdv-checkout-load.js', 'finance-reports-load.js', 'auth-spike.js']) {
+    const src = fs.readFileSync(path.join(REPO_ROOT, 'tests/load/k6', k6File), 'utf8');
+    assert.match(src, /acceptedPrivacyTerms:\s*true/);
+    assert.match(src, /consentVersion:/);
+  }
+  const pdvK6 = fs.readFileSync(path.join(REPO_ROOT, 'tests/load/k6/pdv-checkout-load.js'), 'utf8');
+  assert.match(pdvK6, /clienteId:/);
+  assert.match(pdvK6, /condicaoPagamentoId:/);
+  assert.match(pdvK6, /\/api\/v1\/vendas/);
+
+  const ciYml = fs.readFileSync(path.join(REPO_ROOT, '.github/workflows/main.yml'), 'utf8');
+  assert.match(ciYml, /MySql84SchemaAndQueryIT/);
+  assert.ok(!ciYml.includes('e2e-pdv-stock-envers:'));
+  assert.match(ciYml, /verify-backup-restore\.sh --ephemeral-container/);
+  assert.match(ciYml, /only\|or-later/);
 });

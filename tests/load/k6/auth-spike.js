@@ -5,6 +5,7 @@ import { Counter } from 'k6/metrics';
 const BASE_URL = __ENV.APEX_BASE_URL || 'http://127.0.0.1:8080';
 const LOGIN = __ENV.APEX_K6_USER || 'v5_vendedor';
 const PASSWORD = __ENV.APEX_K6_PASSWORD || 'WrongPassword#K6Test';
+const CONSENT_VERSION = __ENV.APEX_K6_CONSENT_VERSION || '2026-01';
 
 const rateLimitedCount = new Counter('auth_429_rate_limited');
 const validRetryAfterCount = new Counter('auth_429_with_retry_after');
@@ -34,7 +35,12 @@ export const options = {
 export default function () {
   const res = http.post(
     `${BASE_URL}/api/auth/login`,
-    JSON.stringify({ login: LOGIN, senha: PASSWORD }),
+    JSON.stringify({
+      login: LOGIN,
+      senha: PASSWORD,
+      acceptedPrivacyTerms: true,
+      consentVersion: CONSENT_VERSION
+    }),
     { headers: { 'Content-Type': 'application/json' } }
   );
 

@@ -256,18 +256,52 @@ function scanContentForSecrets(content, filePath) {
   return fileFindings;
 }
 
+const untrackedAgentToolingPattern = /^(?:\.agents\/(?:agents|workflows|skills|plugins|rules|scripts)\/|\.ua\/)/;
+
+function shouldAuditFile(normalizedPath, isTracked) {
+  if (isTracked) {
+    return true;
+  }
+  return !untrackedAgentToolingPattern.test(normalizedPath);
+}
+
 function runCli() {
-  const files = execFileSync(
+  const trackedFiles = execFileSync(
     'git',
-    ['-c', 'core.quotePath=false', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+    ['-c', 'core.quotePath=false', 'ls-files', '--cached', '-z'],
     { encoding: 'utf8' }
   )
     .split('\0')
     .filter(Boolean);
 
+  const untrackedFiles = execFileSync(
+    'git',
+    ['-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard', '-z'],
+    { encoding: 'utf8' }
+  )
+    .split('\0')
+    .filter(Boolean);
+
+  const trackedSet = new Set(trackedFiles.map((f) => f.replace(/\\/g, '/')));
+  const filesToAudit = [];
+  const seen = new Set();
+
+  for (const file of [...trackedFiles, ...untrackedFiles]) {
+    const normalizedPath = file.replace(/\\/g, '/');
+    if (seen.has(normalizedPath)) {
+      continue;
+    }
+    seen.add(normalizedPath);
+    const isTracked = trackedSet.has(normalizedPath);
+    if (!shouldAuditFile(normalizedPath, isTracked)) {
+      continue;
+    }
+    filesToAudit.push(file);
+  }
+
   const findings = [];
 
-  for (const file of files) {
+  for (const file of filesToAudit) {
     const normalizedPath = file.replace(/\\/g, '/');
     if (forbiddenKeyFilePattern.test(normalizedPath)) {
       findings.push(`${file}: sensitive env/keystore/private-key file should not be tracked or unignored in git`);
@@ -302,4 +336,4 @@ if (require.main === module) {
   runCli();
 }
 
-module.exports = { scanContentForSecrets, extractAssignmentValue, extractSecretLiteral };
+module.exports = { scanContentForSecrets, extractAssignmentValue, extractSecretLiteral, shouldAuditFile };

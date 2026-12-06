@@ -79,9 +79,11 @@ services:
       JPA_DDL_AUTO: validate
       APEX_SECURITY_REQUIRE_AUTH: "true"
       APEX_SEED_HOMOLOGACAO: "false"
-      DB_SSL_MODE: ${DB_SSL_MODE:-VERIFY_IDENTITY}
+      # Containerized MySQL uses self-signed TLS without SAN 'apex-db': REQUIRED encrypts traffic out of the box.
+      # For managed MySQL (RDS/Cloud SQL/Azure) with a mounted CA truststore, set DB_SSL_MODE=VERIFY_IDENTITY and provide trustCertificateKeyStoreUrl in DB_URL.
+      DB_SSL_MODE: ${DB_SSL_MODE:-REQUIRED}
       DB_ALLOW_PUBLIC_KEY_RETRIEVAL: ${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:-false}
-      DB_URL: ${DB_URL:-jdbc:mysql://apex-db:3306/${DB_NAME:-apex_db}?sslMode=${DB_SSL_MODE:-VERIFY_IDENTITY}&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:-false}&serverTimezone=UTC&characterEncoding=utf8&useUnicode=true}
+      DB_URL: ${DB_URL:-jdbc:mysql://apex-db:3306/${DB_NAME:-apex_db}?sslMode=${DB_SSL_MODE:-REQUIRED}&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:-false}&serverTimezone=UTC&characterEncoding=utf8&useUnicode=true}
       DB_USERNAME: ${CONTAINER_DB_USERNAME:-apex_app}
       DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD em segredo de producao}
       APEX_JWT_SECRET: ${APEX_JWT_SECRET:?Defina APEX_JWT_SECRET (min 32 chars) em producao}
@@ -95,9 +97,16 @@ services:
       - /tmp:rw,noexec,nosuid,size=128m,uid=10001,gid=10001,mode=0700
     cap_drop:
       - ALL
-    mem_limit: 1024m
+    mem_limit: ${BACKEND_MEM_LIMIT:-1536m}
     cpus: "1.5"
     pids_limit: 256
+    healthcheck:
+      # Override JAVA_TOOL_OPTIONS so the short-lived HealthProbe JVM does not reserve 40% heap every 10s
+      test: ["CMD", "env", "JAVA_TOOL_OPTIONS=-XX:InitialRAMPercentage=2.0 -XX:MaxRAMPercentage=5.0", "java", "-cp", "/app", "HealthProbe"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 45s
     labels:
       com.apex.gestor.managed: "true"
       com.apex.gestor.env: "prod"
@@ -106,7 +115,8 @@ services:
     ports:
       - "127.0.0.1:${HOST_WEB_CLIENT_PORT:-8081}:8080"
     environment:
-      APEX_TRUST_X_FORWARDED_PROTO: ${APEX_TRUST_X_FORWARDED_PROTO:-false}
+      # web-client binds exclusively to 127.0.0.1 behind Caddy (--profile tls) or host TLS terminator
+      APEX_TRUST_X_FORWARDED_PROTO: ${APEX_TRUST_X_FORWARDED_PROTO:-true}
     networks:
       - apex_edge
     read_only: true
@@ -128,7 +138,8 @@ services:
     ports:
       - "127.0.0.1:${HOST_WEB_STAFF_PORT:-8082}:8080"
     environment:
-      APEX_TRUST_X_FORWARDED_PROTO: ${APEX_TRUST_X_FORWARDED_PROTO:-false}
+      # web-staff binds exclusively to 127.0.0.1 behind Caddy (--profile tls) or host TLS terminator
+      APEX_TRUST_X_FORWARDED_PROTO: ${APEX_TRUST_X_FORWARDED_PROTO:-true}
     networks:
       - apex_edge
     read_only: true

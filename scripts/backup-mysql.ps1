@@ -513,18 +513,20 @@ try {
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText($shaFile, "$checksum *$($finalInfo.Name)`n", $utf8NoBom)
 
+    $binlogPosNum = if ([string]::IsNullOrWhiteSpace($binlogPos)) { $null } else { [int64]$binlogPos }
     $manifestObj = [ordered]@{
-        file          = $finalInfo.Name
-        sizeBytes     = $finalInfo.Length
-        sha256        = $checksum
-        database      = $dbName
-        mode          = $effectiveMode
-        compressed    = (-not $NoCompress)
-        encrypted     = $isEncrypted
-        pitrBinlog    = $pitrIncluded
-        binlogFile    = $binlogFile
-        binlogPos     = $binlogPos
-        createdAtUtc  = (Get-Date).ToUniversalTime().ToString("o")
+        file           = $finalInfo.Name
+        sizeBytes      = $finalInfo.Length
+        sha256         = $checksum
+        database       = $dbName
+        mode           = $effectiveMode
+        compressed     = (-not $NoCompress)
+        encrypted      = $isEncrypted
+        pitrBinlog     = $pitrIncluded
+        binlogFile     = $binlogFile
+        binlogPos      = $binlogPos
+        binlogPosition = $binlogPosNum
+        createdAtUtc   = (Get-Date).ToUniversalTime().ToString("o")
     }
     $manifestFile = "$finalFile.manifest.json"
     [System.IO.File]::WriteAllText($manifestFile, ($manifestObj | ConvertTo-Json -Depth 4), $utf8NoBom)

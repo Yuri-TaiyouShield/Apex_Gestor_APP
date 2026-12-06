@@ -5,8 +5,12 @@ import { Rate, Trend } from 'k6/metrics';
 const BASE_URL = __ENV.APEX_BASE_URL || 'http://127.0.0.1:8080';
 const LOGIN = __ENV.APEX_K6_USER || 'v5_dono';
 const PASSWORD = __ENV.APEX_K6_PASSWORD || 'Apex@2026';
+const CONSENT_VERSION = __ENV.APEX_K6_CONSENT_VERSION || '2026-01';
 const FILIAL_ID = __ENV.APEX_K6_FILIAL_ID || '1';
+const CLIENTE_ID = Number(__ENV.APEX_K6_CLIENTE_ID || '1');
+const CONDICAO_PAGAMENTO_ID = Number(__ENV.APEX_K6_CONDICAO_PAGAMENTO_ID || '1');
 const PRODUTO_ID = Number(__ENV.APEX_K6_PRODUTO_ID || '1');
+const LICENSE_KEY = __ENV.APEX_K6_LICENSE_KEY || '';
 
 const checkoutDuration = new Trend('pdv_checkout_duration', true);
 const checkoutErrors = new Rate('pdv_checkout_errors');
@@ -27,10 +31,19 @@ export const options = {
 };
 
 export function setup() {
+  const loginHeaders = { 'Content-Type': 'application/json' };
+  if (LICENSE_KEY) {
+    loginHeaders['X-Apex-License-Key'] = LICENSE_KEY;
+  }
   const loginRes = http.post(
     `${BASE_URL}/api/auth/login`,
-    JSON.stringify({ login: LOGIN, senha: PASSWORD }),
-    { headers: { 'Content-Type': 'application/json' } }
+    JSON.stringify({
+      login: LOGIN,
+      senha: PASSWORD,
+      acceptedPrivacyTerms: true,
+      consentVersion: CONSENT_VERSION
+    }),
+    { headers: loginHeaders }
   );
   check(loginRes, { 'setup login status 200': (r) => r.status === 200 });
   const body = loginRes.json();
@@ -55,14 +68,19 @@ export default function (data) {
     'X-Filial-Id': FILIAL_ID,
     'Idempotency-Key': idemKey
   };
+  if (LICENSE_KEY) {
+    headers['X-Apex-License-Key'] = LICENSE_KEY;
+  }
 
   const payload = JSON.stringify({
+    clienteId: CLIENTE_ID,
+    condicaoPagamentoId: CONDICAO_PAGAMENTO_ID,
     itens: [{ produtoId: PRODUTO_ID, quantidade: 1 }],
     observacao: `k6 load vu=${__VU} iter=${__ITER}`
   });
 
   const start = Date.now();
-  const res = http.post(`${BASE_URL}/api/vendas`, payload, { headers });
+  const res = http.post(`${BASE_URL}/api/v1/vendas`, payload, { headers });
   checkoutDuration.add(Date.now() - start);
 
   const ok = check(res, {

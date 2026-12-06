@@ -15,7 +15,9 @@ param(
     [int]$TargetPort = 0,
     [string]$DatabaseName = "",
     [string]$PitrStopDateTime = "",
-    [string]$BinlogDir = ""
+    [string]$BinlogDir = "",
+    [string]$ManifestFile = "",
+    [switch]$SkipGtids
 )
 
 Set-StrictMode -Version Latest
@@ -536,19 +538,87 @@ try {
         if ($null -eq $mysqlbinlog) {
             throw "PITR solicitado, mas 'mysqlbinlog' nao foi encontrado no PATH."
         }
-        $binlogFiles = Get-ChildItem -LiteralPath $BinlogDir -Filter "mysql-bin.*" -File |
-            Where-Object { $_.Extension -ne ".index" } |
-            Sort-Object Name |
-            Select-Object -ExpandProperty FullName
-        if (-not $binlogFiles) {
-            throw "Nenhum arquivo mysql-bin.* encontrado em '$BinlogDir'."
+
+        $resolvedManifest = if (-not [string]::IsNullOrWhiteSpace($ManifestFile)) { Resolve-CallerPath $ManifestFile } else { "$resolvedInputFile.manifest.json" }
+        if (-not (Test-Path -LiteralPath $resolvedManifest -PathType Leaf)) {
+            throw "PITR exige manifesto com coordenadas de binlog (binlogFile/binlogPosition), mas '$resolvedManifest' nao foi encontrado."
         }
+        $manifestJson = Get-Content -LiteralPath $resolvedManifest -Raw -Encoding UTF8 | ConvertFrom-Json
+        $startBinlogFile = if ($null -ne $manifestJson.binlogFile) { [string]$manifestJson.binlogFile } else { "" }
+        $startBinlogPosRaw = if ($null -ne $manifestJson.binlogPosition -and -not [string]::IsNullOrWhiteSpace([string]$manifestJson.binlogPosition)) {
+            [string]$manifestJson.binlogPosition
+        } elseif ($null -ne $manifestJson.binlogPos) {
+            [string]$manifestJson.binlogPos
+        } else {
+            ""
+        }
+        if ([string]::IsNullOrWhiteSpace($startBinlogFile) -or $startBinlogPosRaw -notmatch '^\d+$' -or [int64]$startBinlogPosRaw -le 0) {
+            throw "Manifesto '$resolvedManifest' nao contem coordenadas PITR validas (binlogFile='$startBinlogFile', binlogPosition='$startBinlogPosRaw')."
+        }
+        if ($startBinlogFile -notmatch '^(.+)\.(\d+)$') {
+            throw "Formato de arquivo binlog invalido no manifesto: '$startBinlogFile'."
+        }
+        $binlogPrefix = $Matches[1]
+        $startBinlogSeq = [int64]$Matches[2]
+
+        $allBinlogs = Get-ChildItem -LiteralPath $BinlogDir -Filter "$binlogPrefix.*" -File |
+            Where-Object { $_.Extension -ne ".index" -and $_.Name -match ('^' + [regex]::Escape($binlogPrefix) + '\.\d+$') } |
+            Sort-Object {
+                if ($_.Name -match '\.(\d+)$') { [int64]$Matches[1] } else { 0L }
+            }
+        if (-not $allBinlogs) {
+            throw "Nenhum arquivo $binlogPrefix.* encontrado em '$BinlogDir'."
+        }
+
+        $hasStartFile = $allBinlogs | Where-Object { $_.Name -eq $startBinlogFile } | Select-Object -First 1
+        if ($null -eq $hasStartFile) {
+            throw "Binlog inicial '$startBinlogFile' referenciado pelo manifesto nao foi encontrado em '$BinlogDir'."
+        }
+
+        $binlogFiles = @(
+            $allBinlogs | Where-Object {
+                if ($_.Name -match '\.(\d+)$') {
+                    [int64]$Matches[1] -ge $startBinlogSeq
+                } else {
+                    [string]::CompareOrdinal($_.Name, $startBinlogFile) -ge 0
+                }
+            } | Select-Object -ExpandProperty FullName
+        )
+
+        $gtidEnabled = $SkipGtids.IsPresent
+        if (-not $gtidEnabled) {
+            $gtidPsi = New-Object System.Diagnostics.ProcessStartInfo
+            $gtidPsi.FileName = $psi.FileName
+            if ($effectiveMode -eq "native") {
+                $gtidPsi.Arguments = (@("--host=$dbHost", "--port=$dbPortRaw", "--user=$effectiveUser", "-N", "-B", "-e", "SELECT @@GLOBAL.gtid_mode;") | ForEach-Object { Quote-Arg $_ }) -join " "
+            } else {
+                $gtidPsi.Arguments = (@("exec", "-i", "-e", "MYSQL_PWD", $resolvedContainer, "mysql", "--host=127.0.0.1", "--port=3306", "--user=$effectiveUser", "-N", "-B", "-e", "SELECT @@GLOBAL.gtid_mode;") | ForEach-Object { Quote-Arg $_ }) -join " "
+            }
+            $gtidPsi.UseShellExecute = $false
+            $gtidPsi.RedirectStandardOutput = $true
+            $gtidPsi.RedirectStandardError = $true
+            $gtidPsi.CreateNoWindow = $true
+            $gtidPsi.EnvironmentVariables["MYSQL_PWD"] = $dbPassword
+            $gtidProc = [System.Diagnostics.Process]::Start($gtidPsi)
+            $gtidOut = $gtidProc.StandardOutput.ReadToEnd()
+            $null = $gtidProc.StandardError.ReadToEnd()
+            $gtidProc.WaitForExit()
+            if ($gtidProc.ExitCode -eq 0 -and $gtidOut.Trim().ToUpperInvariant().StartsWith("ON")) {
+                $gtidEnabled = $true
+            }
+        }
+
         $pitrSql = [System.IO.Path]::GetTempFileName()
         $tempFiles.Add($pitrSql)
-        $pitrArgs = @("--database=$dbName", "--stop-datetime=$PitrStopDateTime", "--result-file=$pitrSql") + $binlogFiles
+        $pitrArgs = @("--database=$dbName", "--start-position=$startBinlogPosRaw", "--stop-datetime=$PitrStopDateTime")
+        if ($gtidEnabled) {
+            $pitrArgs += "--skip-gtids"
+        }
+        $pitrArgs += "--result-file=$pitrSql"
+        $pitrArgs += $binlogFiles
         & $mysqlbinlog @pitrArgs
         if ($LASTEXITCODE -ne 0) {
-            throw "mysqlbinlog falhou ao extrair eventos ate '$PitrStopDateTime'."
+            throw "mysqlbinlog falhou ao extrair eventos a partir de '${startBinlogFile}:${startBinlogPosRaw}' ate '$PitrStopDateTime'."
         }
         $pitrPsi = New-Object System.Diagnostics.ProcessStartInfo
         $pitrPsi.FileName = $psi.FileName
@@ -576,7 +646,7 @@ try {
         if ($pitrProc.ExitCode -ne 0) {
             throw "Replay PITR falhou (exit $($pitrProc.ExitCode)): $($pitrErr.Trim())"
         }
-        Write-Output "PITR aplicado via mysqlbinlog ate '$PitrStopDateTime'."
+        Write-Output "PITR aplicado via mysqlbinlog a partir de '${startBinlogFile}:${startBinlogPosRaw}' (skip-gtids=$gtidEnabled) ate '$PitrStopDateTime'."
     }
 
     Write-Output "SHA-256 validado ($actualHash)."

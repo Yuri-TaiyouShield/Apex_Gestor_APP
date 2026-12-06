@@ -13,6 +13,13 @@ scrape_configs:
     static_configs:
       - targets: ["localhost:9090"]
 
+  # Em compose.observability.yaml, APEX_PROMETHEUS_SCRAPE_TARGET permite apontar para
+  # backend-api:8081 (porta de gestao interna) e APEX_PROMETHEUS_BEARER_TOKEN[_FILE]
+  # injeta authorization Bearer quando /actuator/prometheus exigir autenticacao.
+  # Para uso standalone fora do Compose com arquivo de credencial montado:
+  #   authorization:
+  #     type: Bearer
+  #     credentials_file: /etc/prometheus/secrets/actuator_bearer_token
   - job_name: apex-gestor-backend
     metrics_path: /actuator/prometheus
     scrape_interval: 15s

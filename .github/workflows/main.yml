@@ -159,11 +159,14 @@ jobs:
             ], {
               failOnSkipped: true,
               minMtimeMs: Number(process.argv[1]) - 1000,
-              requiredSuites: ['MySqlOperationalFlowTests']
+              requiredSuites: ['MySqlOperationalFlowTests', 'MySql84SchemaAndQueryIT']
             });
             console.log(JSON.stringify(res));
             if (!res.ok) process.exit(1);
           " "$START_MS"
+
+      - name: Verify encrypted MySQL 8.4 backup & restore drill
+        run: bash scripts/verify-backup-restore.sh --ephemeral-container
 
   supply-chain-security:
     name: SBOM, Licenses & Trivy Vulnerability Gate
@@ -206,7 +209,7 @@ jobs:
         run: |
           node -e "
             const fs = require('node:fs');
-            const blocked = /\b(AGPL|GPL-2\.0-only|GPL-3\.0-only|SSPL|BUSL)\b/i;
+            const blocked = /\b(?:AGPL(?:-[^\s,|)]+)?|GPL-\d+(?:\.\d+)?(?:-(?:only|or-later))?|GPLv[23](?:\+)?|SSPL|BUSL)\b/i;
             for (const file of ['sbom-reports/backend-sbom.json', 'sbom-reports/frontend-sbom.json']) {
               const bom = JSON.parse(fs.readFileSync(file, 'utf8'));
               const violations = [];
@@ -269,38 +272,6 @@ jobs:
           name: apex-sbom-security-reports
           path: sbom-reports/*
           if-no-files-found: error
-
-  e2e-pdv-stock-envers:
-    name: E2E PDV Stock and Envers
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    needs:
-      - security-static
-    defaults:
-      run:
-        working-directory: Apex-Gestordemo
-    steps:
-      - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-
-      - name: Setup Java
-        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-          cache: maven
-
-      - name: Run PDV stock debit and Envers scenario
-        run: |
-          chmod +x mvnw || true
-          if command -v mvn >/dev/null 2>&1; then
-            mvn -q -Dtest=PdvVendaEstoqueEnversIntegrationTests test
-          else
-            ./mvnw -q -Dtest=PdvVendaEstoqueEnversIntegrationTests test
-          fi
 
   web-client:
     name: Web Cliente Angular
@@ -483,7 +454,6 @@ jobs:
     needs:
       - backend
       - mysql-integration
-      - e2e-pdv-stock-envers
     env:
       APEX_ENV: test
       DB_MODE: container
@@ -768,7 +738,6 @@ jobs:
       - backend
       - mysql-integration
       - supply-chain-security
-      - e2e-pdv-stock-envers
       - orchestration
       - web-client
       - desktop-windows

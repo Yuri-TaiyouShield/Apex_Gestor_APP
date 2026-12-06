@@ -324,6 +324,10 @@ printf '%s *%s\n' "$CHECKSUM" "$FINAL_NAME" > "$SHA_FILE"
 
 MANIFEST_FILE="${FINAL_FILE}.manifest.json"
 CREATED_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+BINLOG_POS_JSON="null"
+if [[ -n "$BINLOG_POS" && "$BINLOG_POS" =~ ^[0-9]+$ ]]; then
+  BINLOG_POS_JSON="$BINLOG_POS"
+fi
 cat > "$MANIFEST_FILE" <<EOF
 {
   "file": "${FINAL_NAME}",
@@ -336,6 +340,7 @@ cat > "$MANIFEST_FILE" <<EOF
   "pitrBinlog": $( [[ "$PITR_INCLUDED" -eq 1 ]] && echo true || echo false ),
   "binlogFile": "${BINLOG_FILE}",
   "binlogPos": "${BINLOG_POS}",
+  "binlogPosition": ${BINLOG_POS_JSON},
   "createdAtUtc": "${CREATED_UTC}"
 }
 EOF
