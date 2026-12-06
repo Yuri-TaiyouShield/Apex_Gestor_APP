@@ -66,7 +66,7 @@ public class AuthCookieService {
                 .httpOnly(true)
                 .secure(resolveSecure(request))
                 .sameSite("Strict")
-                .path("/api/auth")
+                .path("/api")
                 .maxAge(Duration.ofDays(refreshTokenDays))
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
@@ -80,7 +80,7 @@ public class AuthCookieService {
                 .httpOnly(true)
                 .secure(resolveSecure(request))
                 .sameSite("Strict")
-                .path("/api/auth")
+                .path("/api")
                 .maxAge(0)
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cleared.toString());

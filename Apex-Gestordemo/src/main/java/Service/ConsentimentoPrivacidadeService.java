@@ -3,6 +3,7 @@ package Service;
 import DTO.ConsentimentoRequestDTO;
 import DTO.ConsentimentoResponseDTO;
 import Model.ConsentimentoPrivacidade;
+import Model.Usuario;
 import Repository.ClienteRepository;
 import Repository.ConsentimentoPrivacidadeRepository;
 import Repository.UsuarioRepository;
@@ -10,11 +11,15 @@ import com.apexgestor.shared.web.TenantContext;
 import com.apexgestor.shared.web.TenantContextMissingException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.LocalDateTime;
 import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ConsentimentoPrivacidadeService {
@@ -86,6 +91,134 @@ public class ConsentimentoPrivacidadeService {
                 salvo.getVersaoTermo(),
                 salvo.getStatus(),
                 salvo.getAceitoEm());
+    }
+
+    @Transactional
+    public ConsentimentoResponseDTO registrarAcessoSistema(
+            Usuario usuario,
+            String consentVersion,
+            HttpServletRequest httpRequest) {
+        if (usuario == null || usuario.getIdUsuario() == null) {
+            throw new IllegalArgumentException("Usuario autenticado obrigatorio para registrar consentimento.");
+        }
+        Long empresaId = usuario.getEmpresaId();
+        Long filialId = usuario.getFilialId();
+        requireTenant(empresaId, filialId);
+
+        String titularId = String.valueOf(usuario.getIdUsuario());
+        String versao = defaultText(consentVersion, "2026-01");
+        String canal = resolveCanal(httpRequest);
+
+        var existenteAtivo = repository.findByTitularIdAndTipoTitularAndFinalidadeAndStatus(
+                        titularId, "USUARIO", "ACESSO_SISTEMA", "ATIVO")
+                .stream()
+                .filter(c -> Objects.equals(c.getEmpresaId(), empresaId)
+                        && Objects.equals(c.getFilialId(), filialId)
+                        && versao.equalsIgnoreCase(c.getVersaoTermo()))
+                .findFirst();
+        if (existenteAtivo.isPresent()) {
+            ConsentimentoPrivacidade c = existenteAtivo.get();
+            return toResponse(c);
+        }
+
+        ConsentimentoPrivacidade consentimento = new ConsentimentoPrivacidade();
+        consentimento.setTitularId(titularId);
+        consentimento.setTipoTitular("USUARIO");
+        consentimento.setFinalidade("ACESSO_SISTEMA");
+        consentimento.setVersaoTermo(versao);
+        consentimento.setOrigem(canal);
+        consentimento.setStatus("ATIVO");
+        consentimento.setEmpresaId(empresaId);
+        consentimento.setFilialId(filialId);
+
+        ConsentimentoPrivacidade salvo = repository.save(consentimento);
+        auditTrailService.registrarSistema(
+                "CONSENTIMENTO_REGISTRADO",
+                "ConsentimentoPrivacidade",
+                salvo.getIdConsentimento(),
+                null,
+                "titular=" + salvo.getTitularId() + ";finalidade=ACESSO_SISTEMA;versao=" + salvo.getVersaoTermo(),
+                empresaId,
+                filialId);
+
+        return toResponse(salvo);
+    }
+
+    @Transactional
+    public ConsentimentoResponseDTO revogar(Long consentId, String motivo, HttpServletRequest httpRequest) {
+        Long empresaId = resolveEmpresaId(httpRequest);
+        Long filialId = resolveFilialId(httpRequest);
+        requireTenant(empresaId, filialId);
+
+        ConsentimentoPrivacidade consentimento = repository.findById(consentId)
+                .orElseThrow(() -> new EntityNotFoundException("Consentimento nao encontrado."));
+        if (!Objects.equals(consentimento.getEmpresaId(), empresaId)
+                || !Objects.equals(consentimento.getFilialId(), filialId)) {
+            throw new EntityNotFoundException("Consentimento nao encontrado.");
+        }
+
+        boolean privacyOwner = httpRequest != null && privacyGuardService.isPrivacyOwner(httpRequest);
+        Long actorUserId = httpRequest != null ? privacyGuardService.currentUserId(httpRequest) : null;
+        String actorLogin = httpRequest != null ? privacyGuardService.currentUserLogin(httpRequest) : null;
+        boolean sameUserTitular = "USUARIO".equalsIgnoreCase(consentimento.getTipoTitular())
+                && ((actorUserId != null && String.valueOf(actorUserId).equals(consentimento.getTitularId()))
+                        || (actorLogin != null && !actorLogin.isBlank()
+                                && actorLogin.equalsIgnoreCase(consentimento.getTitularId())));
+        if (!privacyOwner && !sameUserTitular) {
+            throw new AccessDeniedException("Permissao insuficiente para revogar este consentimento LGPD.");
+        }
+
+        if ("REVOGADO".equalsIgnoreCase(consentimento.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Consentimento ja foi revogado anteriormente.");
+        }
+
+        String anterior = "status=" + consentimento.getStatus();
+        consentimento.setStatus("REVOGADO");
+        consentimento.setRevogadoEm(LocalDateTime.now());
+        ConsentimentoPrivacidade salvo = repository.save(consentimento);
+
+        String justificativa = (motivo != null && !motivo.isBlank())
+                ? motivo.trim()
+                : "Revogacao de consentimento LGPD solicitada pelo titular/responsavel.";
+        auditTrailService.registrarPrivacidade(
+                "CONSENTIMENTO_REVOGADO",
+                "ConsentimentoPrivacidade",
+                salvo.getIdConsentimento(),
+                "Privacidade",
+                anterior,
+                "status=REVOGADO;titular=" + salvo.getTitularId() + ";finalidade=" + salvo.getFinalidade(),
+                httpRequest,
+                justificativa);
+
+        return toResponse(salvo);
+    }
+
+    private ConsentimentoResponseDTO toResponse(ConsentimentoPrivacidade salvo) {
+        return new ConsentimentoResponseDTO(
+                salvo.getIdConsentimento(),
+                salvo.getTitularId(),
+                salvo.getTipoTitular(),
+                salvo.getFinalidade(),
+                salvo.getVersaoTermo(),
+                salvo.getStatus(),
+                salvo.getAceitoEm());
+    }
+
+    private String resolveCanal(HttpServletRequest httpRequest) {
+        if (httpRequest == null) {
+            return "WEB";
+        }
+        String platform = httpRequest.getHeader("X-Client-Platform");
+        if (platform != null && !platform.isBlank()) {
+            String trimmed = platform.trim().toUpperCase(java.util.Locale.ROOT);
+            return trimmed.length() <= 40 ? trimmed : trimmed.substring(0, 40);
+        }
+        String client = httpRequest.getHeader("X-Apex-Client");
+        if (client != null && !client.isBlank()) {
+            String trimmed = client.trim().toUpperCase(java.util.Locale.ROOT);
+            return trimmed.length() <= 40 ? trimmed : trimmed.substring(0, 40);
+        }
+        return "WEB";
     }
 
     public boolean possuiConsentimentoAtivo(String titularId, String tipoTitular, String finalidade) {

@@ -453,8 +453,9 @@ public class ForecastSupport {
                 contextoService.validarCentroCustoDoTenant(
                         empresaId, currentFilialId, filialAlvo, escopoMultifilial, r.centroCustoId());
             }
+            PlanoContasGerencial conta = null;
             if (r.planoContaId() != null) {
-                PlanoContasGerencial conta = contextoService.validarContaAnaliticaDoTenant(
+                conta = contextoService.validarContaAnaliticaDoTenant(
                         empresaId, currentFilialId, filialAlvo, escopoMultifilial, r.planoContaId());
                 if (conta.getGrupoDre() == GrupoDreGerencial.NAO_APLICAVEL_DRE) {
                     throw new IllegalArgumentException(
@@ -462,9 +463,12 @@ public class ForecastSupport {
                 }
             }
             if (r.ajustesManuaisPorMes() != null) {
+                boolean sinalizadaPorLinha = r.numeroLinhaDre() != null && (r.numeroLinhaDre() == 12 || r.numeroLinhaDre() == 14);
+                boolean sinalizadaPorConta = conta != null && (conta.getGrupoDre() == GrupoDreGerencial.DESPESA_FINANCEIRA
+                        || conta.getGrupoDre() == GrupoDreGerencial.OUTRAS_DESPESAS);
+                boolean sinalizada = sinalizadaPorLinha || sinalizadaPorConta;
                 for (Map.Entry<String, BigDecimal> entry : r.ajustesManuaisPorMes().entrySet()) {
                     parseYm(entry.getKey());
-                    boolean sinalizada = r.numeroLinhaDre() != null && (r.numeroLinhaDre() == 12 || r.numeroLinhaDre() == 14);
                     if (!sinalizada && entry.getValue() != null && entry.getValue().compareTo(BigDecimal.ZERO) < 0) {
                         throw new IllegalArgumentException("Valor manual nao pode ser negativo em linha nao sinalizada.");
                     }

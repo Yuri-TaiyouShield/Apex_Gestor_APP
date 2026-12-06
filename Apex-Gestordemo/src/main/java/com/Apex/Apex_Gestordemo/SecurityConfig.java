@@ -2,6 +2,7 @@ package com.Apex.Apex_Gestordemo;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -151,73 +152,73 @@ public class SecurityConfig {
                         .hasAnyRole("SYSADMIN", "ADMIN_MASTER")
                         .requestMatchers("/actuator/**")
                         .hasAnyRole("SYSADMIN", "ADMIN_MASTER")
-                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/refresh",
-                                "/api/licenses/validate").permitAll()
-                        .requestMatchers("/api/privacy/admin/**", "/api/privacy/requests", "/api/privacy/export/**",
-                                "/api/privacy/clientes/**")
+                        .requestMatchers(HttpMethod.GET, api("/auth/csrf")).permitAll()
+                        .requestMatchers(HttpMethod.POST, api("/auth/login", "/auth/refresh",
+                                "/licenses/validate", "/pagamentos/pix/webhook")).permitAll()
+                        .requestMatchers(api("/privacy/admin/**", "/privacy/requests", "/privacy/export/**",
+                                "/privacy/clientes/**"))
                         .hasAnyRole(PRIVACY_OWNER_ROLES)
-                        .requestMatchers("/api/financeiro/documentos/**")
+                        .requestMatchers(api("/financeiro/documentos/**"))
                         .hasAnyRole(FINANCE_COMPLIANCE_ROLES)
-                        .requestMatchers(HttpMethod.GET, "/api/financeiro/**")
+                        .requestMatchers(HttpMethod.GET, api("/financeiro/**"))
                         .hasAnyRole(FINANCE_READ_ROLES)
-                        .requestMatchers("/api/financeiro/plano-contas/**", "/api/financeiro/centros-custo/**",
-                                "/api/financeiro/classificacoes/**", "/api/financeiro/consolidacao/**")
+                        .requestMatchers(api("/financeiro/plano-contas/**", "/financeiro/centros-custo/**",
+                                "/financeiro/classificacoes/**", "/financeiro/consolidacao/**"))
                         .hasAnyRole(FINANCE_CLASSIFICATION_ROLES)
-                        .requestMatchers("/api/financeiro/**")
+                        .requestMatchers(api("/financeiro/**"))
                         .hasAnyRole(FINANCE_ROLES)
-                        .requestMatchers(HttpMethod.GET, "/api/formaspagamento/**", "/api/condicoes-pagamento/**",
-                                "/api/categorias/**", "/api/grupos-produtos/**")
+                        .requestMatchers(HttpMethod.GET, api("/formaspagamento/**", "/condicoes-pagamento/**",
+                                "/categorias/**", "/grupos-produtos/**"))
                         .hasAnyRole(STAFF_READ_ROLES)
-                        .requestMatchers(HttpMethod.GET, "/api/despesas/**", "/api/relatorios/**")
+                        .requestMatchers(HttpMethod.GET, api("/despesas/**", "/relatorios/**"))
                         .hasAnyRole(FINANCE_READ_ROLES)
-                        .requestMatchers(HttpMethod.POST, "/api/despesas/tipos")
+                        .requestMatchers(HttpMethod.POST, api("/despesas/tipos"))
                         .hasAnyRole(FINANCE_CLASSIFICATION_ROLES)
-                        .requestMatchers(HttpMethod.PUT, "/api/despesas/tipos/**")
+                        .requestMatchers(HttpMethod.PUT, api("/despesas/tipos/**"))
                         .hasAnyRole(FINANCE_CLASSIFICATION_ROLES)
-                        .requestMatchers("/api/despesas/**", "/api/relatorios/**", "/api/admcalc/**",
-                                "/api/condicoes-pagamento/**")
+                        .requestMatchers(api("/despesas/**", "/relatorios/**", "/admcalc/**",
+                                "/condicoes-pagamento/**"))
                         .hasAnyRole(FINANCE_ROLES)
-                        .requestMatchers(HttpMethod.GET, "/api/caixa/atual", "/api/caixa/historico",
-                                "/api/caixa/operacao/atual", "/api/caixa/operacao/*/conferencia",
-                                "/api/caixa/terminais", "/api/caixa/sessoes-abertas")
+                        .requestMatchers(HttpMethod.GET, api("/caixa/atual", "/caixa/historico",
+                                "/caixa/operacao/atual", "/caixa/operacao/*/conferencia",
+                                "/caixa/terminais", "/caixa/sessoes-abertas"))
                         .hasAnyRole(CASHIER_VIEW_ROLES)
-                        .requestMatchers(HttpMethod.POST, "/api/caixa/operacao/**", "/api/caixa/terminais/**",
-                                "/api/caixa/abrir", "/api/caixa/*/fechar")
+                        .requestMatchers(HttpMethod.POST, api("/caixa/operacao/**", "/caixa/terminais/**",
+                                "/caixa/abrir", "/caixa/*/fechar"))
                         .hasAnyRole(CASHIER_ADMIN_ROLES)
-                        .requestMatchers("/api/caixa/**")
+                        .requestMatchers(api("/caixa/**"))
                         .hasAnyRole(CASHIER_ROLES)
-                        .requestMatchers(HttpMethod.GET, "/api/filiais/minhas")
+                        .requestMatchers(HttpMethod.GET, api("/filiais/minhas"))
                         .hasAnyRole(STAFF_READ_ROLES)
-                        .requestMatchers("/api/filiais/**")
+                        .requestMatchers(api("/filiais/**"))
                         .hasAnyRole(PRIVACY_OWNER_ROLES)
-                        .requestMatchers("/api/grupos-produtos/**", "/api/categorias/**", "/api/formaspagamento/**")
+                        .requestMatchers(api("/grupos-produtos/**", "/categorias/**", "/formaspagamento/**"))
                         .hasAnyRole(ADMIN_ROLES)
-                        .requestMatchers(HttpMethod.GET, "/api/perfis/**", "/api/menus/**")
+                        .requestMatchers(HttpMethod.GET, api("/perfis/**", "/menus/**"))
                         .hasAnyRole(ADMIN_ROLES)
-                        .requestMatchers("/api/perfis/**", "/api/menus/**")
-                        .hasAnyRole("SYSADMIN", "ADMIN_MASTER")
-                        .requestMatchers("/api/usuarios/**")
+                        .requestMatchers(api("/perfis/**", "/menus/**"))
+                        .hasRole("SYSADMIN")
+                        .requestMatchers(api("/usuarios/**"))
                         .hasAnyRole(ADMIN_ROLES)
-                        .requestMatchers("/api/auditoria/**")
+                        .requestMatchers(api("/auditoria/**"))
                         .hasAnyRole(AUDIT_VIEW_ROLES)
-                        .requestMatchers(HttpMethod.GET, "/api/nfs/**")
+                        .requestMatchers(HttpMethod.GET, api("/nfs/**"))
                         .hasAnyRole(NF_ROLES)
-                        .requestMatchers(HttpMethod.POST, "/api/nfs/**")
+                        .requestMatchers(HttpMethod.POST, api("/nfs/**"))
                         .hasAnyRole(NF_ROLES)
-                        .requestMatchers("/api/estoque/**")
+                        .requestMatchers(api("/estoque/**"))
                         .hasAnyRole(STOCK_ROLES)
-                        .requestMatchers(HttpMethod.PATCH, "/api/produtos/**")
+                        .requestMatchers(HttpMethod.PATCH, api("/produtos/**"))
                         .hasAnyRole(STOCK_ROLES)
-                        .requestMatchers(HttpMethod.POST, "/api/produtos/**")
+                        .requestMatchers(HttpMethod.POST, api("/produtos/**"))
                         .hasAnyRole(STOCK_ROLES)
-                        .requestMatchers(HttpMethod.PUT, "/api/produtos/**")
+                        .requestMatchers(HttpMethod.PUT, api("/produtos/**"))
                         .hasAnyRole(STOCK_ROLES)
-                        .requestMatchers(HttpMethod.PATCH, "/api/vendas/*/cancelar")
+                        .requestMatchers(HttpMethod.PATCH, api("/vendas/*/cancelar"))
                         .hasAnyRole(MANAGER_ROLES)
-                        .requestMatchers(HttpMethod.POST, "/api/vendas/**")
+                        .requestMatchers(HttpMethod.POST, api("/vendas/**"))
                         .hasAnyRole(SALES_ROLES)
-                        .requestMatchers(HttpMethod.PATCH, "/api/vendas/**")
+                        .requestMatchers(HttpMethod.PATCH, api("/vendas/**"))
                         .hasAnyRole(SALES_ROLES)
                         .anyRequest().authenticated());
 
@@ -287,6 +288,16 @@ public class SecurityConfig {
             }
         }
         return false;
+    }
+
+    private static String[] api(String... suffixes) {
+        List<String> expanded = new ArrayList<>(suffixes.length * 2);
+        for (String suffix : suffixes) {
+            String normalized = suffix.startsWith("/") ? suffix : "/" + suffix;
+            expanded.add("/api" + normalized);
+            expanded.add("/api/v1" + normalized);
+        }
+        return expanded.toArray(String[]::new);
     }
 
     private List<String> parseAllowedOrigins() {

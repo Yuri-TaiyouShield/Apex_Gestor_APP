@@ -12,6 +12,10 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -22,17 +26,20 @@ public class UsuarioService {
     private final PasswordEncoder passwordEncoder;
     private final PerfilRepository perfilRepository;
     private final JwtSessionDenylistService jwtSessionDenylistService;
+    private final AuthorizationService authorizationService;
 
     @Autowired
     public UsuarioService(
             UsuarioRepository usuarioRepository,
             PasswordEncoder passwordEncoder,
             PerfilRepository perfilRepository,
-            ObjectProvider<JwtSessionDenylistService> jwtSessionDenylistProvider) {
+            ObjectProvider<JwtSessionDenylistService> jwtSessionDenylistProvider,
+            ObjectProvider<AuthorizationService> authorizationServiceProvider) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.perfilRepository = perfilRepository;
         this.jwtSessionDenylistService = jwtSessionDenylistProvider == null ? null : jwtSessionDenylistProvider.getIfAvailable();
+        this.authorizationService = authorizationServiceProvider == null ? null : authorizationServiceProvider.getIfAvailable();
     }
 
     public List<Usuario> listarTodos(Long empresaId, Long filialId) {
@@ -65,6 +72,7 @@ public class UsuarioService {
         if (usuario.getIdUsuario() != null && anterior.isEmpty()) {
             throw new EntityNotFoundException("Usuario nao encontrado no escopo da empresa/filial.");
         }
+        validarEscopoPerfilSeAutenticado(usuario, anterior.orElse(null));
         if (usuario.getSenha() == null || usuario.getSenha().isBlank()) {
             usuario.setSenha(anterior.map(Usuario::getSenha)
                     .orElseThrow(() -> new IllegalArgumentException("Senha inicial e obrigatoria.")));
@@ -106,6 +114,46 @@ public class UsuarioService {
             jwtSessionDenylistService.revokeUserSessions(saved.getIdUsuario());
         }
         return saved;
+    }
+
+    private void validarEscopoPerfilSeAutenticado(Usuario alvo, Usuario anterior) {
+        if (authorizationService == null) {
+            return;
+        }
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+            return;
+        }
+        boolean ownerOrSysadmin = auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(role -> authorizationService.isOwnerOrSysadminRole(role));
+        if (ownerOrSysadmin) {
+            return;
+        }
+        if (anterior != null && anterior.getPerfil() != null
+                && authorizationService.isRoleOutsideAdminMasterScope(anterior.getPerfil().getNome())) {
+            throw new AccessDeniedException(
+                    "Apenas proprietario (DONO/DONO_GERENTE) ou SYSADMIN pode alterar ou redefinir senha desta conta.");
+        }
+        String targetRoleName = resolverNomePerfil(alvo.getPerfil());
+        if (targetRoleName != null && authorizationService.isRoleOutsideAdminMasterScope(targetRoleName)) {
+            throw new AccessDeniedException(
+                    "Apenas proprietario (DONO/DONO_GERENTE) ou SYSADMIN pode gerenciar ou atribuir o perfil "
+                            + targetRoleName + ".");
+        }
+    }
+
+    private String resolverNomePerfil(Perfil perfil) {
+        if (perfil == null) {
+            return null;
+        }
+        if (perfil.getNome() != null && !perfil.getNome().isBlank()) {
+            return perfil.getNome();
+        }
+        if (perfil.getIdPerfil() != null) {
+            return perfilRepository.findById(perfil.getIdPerfil()).map(Perfil::getNome).orElse(null);
+        }
+        return null;
     }
 
     private void requireTenant(Long empresaId, Long filialId) {

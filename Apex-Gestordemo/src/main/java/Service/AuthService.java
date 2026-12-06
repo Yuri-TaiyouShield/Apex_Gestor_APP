@@ -53,6 +53,7 @@ public class AuthService {
     private final FilialRepository filialRepository;
     private final FilialAccessGuardService filialAccessGuardService;
     private final AuditTrailService auditTrailService;
+    private final ConsentimentoPrivacidadeService consentimentoPrivacidadeService;
 
     @Value("${apex.security.jwt.refresh-token-days:30}")
     private long refreshTokenDays;
@@ -72,6 +73,7 @@ public class AuthService {
         this.filialRepository = null;
         this.filialAccessGuardService = null;
         this.auditTrailService = null;
+        this.consentimentoPrivacidadeService = null;
         String encodedDummy = passwordEncoder != null ? passwordEncoder.encode("apex-constant-time-dummy") : null;
         this.dummyPasswordHash = (encodedDummy == null || encodedDummy.isBlank()) ? FALLBACK_DUMMY_BCRYPT : encodedDummy;
     }
@@ -85,7 +87,8 @@ public class AuthService {
             DataProtectionService dataProtectionService,
             ObjectProvider<FilialRepository> filialRepositoryProvider,
             ObjectProvider<FilialAccessGuardService> filialAccessGuardProvider,
-            ObjectProvider<AuditTrailService> auditTrailProvider
+            ObjectProvider<AuditTrailService> auditTrailProvider,
+            ObjectProvider<ConsentimentoPrivacidadeService> consentimentoPrivacidadeProvider
     ) {
         this.usuarioRepository = usuarioRepository;
         this.refreshTokenRepository = refreshTokenRepository;
@@ -95,6 +98,8 @@ public class AuthService {
         this.filialRepository = filialRepositoryProvider == null ? null : filialRepositoryProvider.getIfAvailable();
         this.filialAccessGuardService = filialAccessGuardProvider == null ? null : filialAccessGuardProvider.getIfAvailable();
         this.auditTrailService = auditTrailProvider == null ? null : auditTrailProvider.getIfAvailable();
+        this.consentimentoPrivacidadeService = consentimentoPrivacidadeProvider == null
+                ? null : consentimentoPrivacidadeProvider.getIfAvailable();
         String encodedDummy = passwordEncoder != null ? passwordEncoder.encode("apex-constant-time-dummy") : null;
         this.dummyPasswordHash = (encodedDummy == null || encodedDummy.isBlank()) ? FALLBACK_DUMMY_BCRYPT : encodedDummy;
     }
@@ -122,6 +127,11 @@ public class AuthService {
             throw new AccessDeniedException("Acesso de login para perfil cliente foi desabilitado.");
         }
 
+        if (consentimentoPrivacidadeService != null && Boolean.TRUE.equals(request.acceptedPrivacyTerms())) {
+            consentimentoPrivacidadeService.registrarAcessoSistema(
+                    usuario, request.consentVersion(), servletRequest);
+        }
+
         String refreshToken = issueRefreshToken(usuario, usuario.getFilialId(), servletRequest);
         return authResponseComFilial(usuario, usuario.getFilialId(), refreshToken);
     }
@@ -129,7 +139,7 @@ public class AuthService {
     @Transactional(noRollbackFor = BadCredentialsException.class)
     public AuthResponseDTO refresh(RefreshTokenRequestDTO request, HttpServletRequest servletRequest) {
         String hash = dataProtectionService.hash(request.refreshToken());
-        RefreshToken current = refreshTokenRepository.findByTokenHash(hash)
+        RefreshToken current = refreshTokenRepository.findForUpdateByTokenHash(hash)
                 .orElseThrow(() -> new BadCredentialsException("Refresh token invalido"));
 
         if (current.getRevokedAt() != null) {
@@ -225,6 +235,9 @@ public class AuthService {
     @Transactional
     public void logout(RefreshTokenRequestDTO request, Long authenticatedUserId) {
         if (request == null || request.refreshToken() == null || request.refreshToken().isBlank()) {
+            if (authenticatedUserId != null) {
+                usuarioRepository.findById(authenticatedUserId).ifPresent(this::revokeActiveTokens);
+            }
             return;
         }
         String hash = dataProtectionService.hash(request.refreshToken());

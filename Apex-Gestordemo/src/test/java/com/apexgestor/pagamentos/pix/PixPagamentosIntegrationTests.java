@@ -7,14 +7,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import Model.Cliente;
 import Model.Empresa;
 import Model.Filial;
 import Model.Perfil;
 import Model.Usuario;
+import Model.Venda;
+import Model.VendaStatus;
+import Repository.ClienteRepository;
 import Repository.EmpresaRepository;
 import Repository.FilialRepository;
 import Repository.PerfilRepository;
 import Repository.UsuarioRepository;
+import Repository.VendaRepository;
 import com.apexgestor.pagamentos.config.PagamentosEnvironmentGuard;
 import com.apexgestor.pagamentos.config.PagamentosProperties;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -69,6 +74,12 @@ class PixPagamentosIntegrationTests {
     private UsuarioRepository usuarioRepository;
 
     @Autowired
+    private ClienteRepository clienteRepository;
+
+    @Autowired
+    private VendaRepository vendaRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     private final ObjectMapper json = new ObjectMapper();
@@ -117,9 +128,27 @@ class PixPagamentosIntegrationTests {
         String tokenCaixa = login("v5_caixa", "Apex@2026");
         String tokenGerente = login("v5_gerente", "Apex@2026");
 
+        Usuario caixaUser = usuarioRepository.findByLogin("v5_caixa").orElseThrow();
+        Cliente clienteTenant = clienteRepository.findByEmpresaIdAndFilialIdOrderByNomeRazaoAsc(
+                        caixaUser.getEmpresaId(), caixaUser.getFilialId())
+                .stream().findFirst().orElseThrow();
+        Venda vendaTenant = new Venda();
+        vendaTenant.setUsuario(caixaUser);
+        vendaTenant.setCliente(clienteTenant);
+        vendaTenant.setEmpresaId(caixaUser.getEmpresaId());
+        vendaTenant.setFilialId(caixaUser.getFilialId());
+        vendaTenant.setDataVenda(java.time.LocalDateTime.now());
+        vendaTenant.setValorTotal(new BigDecimal("200.00"));
+        vendaTenant.setDesconto(BigDecimal.ZERO);
+        vendaTenant.setStatus(1);
+        vendaTenant.setStatusOperacional(VendaStatus.AGUARDANDO_CAIXA);
+        vendaTenant.setEstoqueMovimentado(false);
+        vendaTenant.setVersion(0L);
+        vendaTenant = vendaRepository.save(vendaTenant);
+
         String createBody = json.writeValueAsString(Map.of(
-                "vendaId", 101,
-                "clienteId", 1,
+                "vendaId", vendaTenant.getIdVenda(),
+                "clienteId", clienteTenant.getIdCliente(),
                 "chavePix", "financeiro@apexgestor.local",
                 "nomeRecebedor", "Apex Gestor Matriz",
                 "cidadeRecebedor", "Brasilia",

@@ -48,6 +48,10 @@ public class RefreshToken {
     @Column(name = "user_agent_hash", length = 128)
     private String userAgentHash;
 
+    @Version
+    @Column(nullable = false)
+    private Long version = 0L;
+
     @Override
     public final boolean equals(Object o) {
         if (this == o) {

@@ -1,5 +1,6 @@
 package com.apexgestor.pagamentos.pix;
 
+import Service.JwtTokenService;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
 import com.apexgestor.pagamentos.config.PagamentosProperties;
 import com.apexgestor.pagamentos.config.PagamentosTenantSupport;
@@ -23,6 +24,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -112,15 +115,21 @@ public class PixCobrancaController {
     }
 
     @PostMapping("/webhook")
-    @PreAuthorize("hasAnyRole('CAIXA','FINANCEIRO','FINANCAS','SUPERVISOR','GESTOR','GERENTE','ADMIN','ADMINISTRACAO','ADMIN_MASTER','DONO','DONO_GERENTE','SYSADMIN')")
     @Operation(summary = "Processar webhook PIX com validacao HMAC-SHA256/mTLS e idempotencia")
     public ResponseEntity<PixWebhookResponse> webhook(
             @Valid @RequestBody PixWebhookRequest body,
+            @RequestHeader(value = "X-Apex-Pix-Signature", required = false) String apexPixSignature,
             @RequestHeader(value = "X-Pix-Signature", required = false) String pixSignature,
             @RequestHeader(value = "X-Webhook-Signature", required = false) String webhookSignature,
             HttpServletRequest request) {
-        var scope = tenantSupport.requireScope(request);
-        String signature = (pixSignature != null && !pixSignature.isBlank()) ? pixSignature : webhookSignature;
+        Long expectedEmpresaId = null;
+        Long expectedFilialId = null;
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getDetails() instanceof JwtTokenService.JwtClaims claims) {
+            expectedEmpresaId = claims.empresaId();
+            expectedFilialId = claims.filialId();
+        }
+        String signature = firstNonBlank(apexPixSignature, pixSignature, webhookSignature);
         String mtlsVerify = request.getHeader(properties.getPix().getMtlsVerifyHeader());
         String mtlsFingerprint = request.getHeader(properties.getPix().getMtlsFingerprintHeader());
         String canonicalPayload = body.txid() + "|" + body.e2eId() + "|" + body.valorPago().toPlainString();
@@ -130,9 +139,18 @@ public class PixCobrancaController {
                 signature,
                 mtlsVerify,
                 mtlsFingerprint,
-                scope.empresaId(),
-                scope.filialId(),
+                expectedEmpresaId,
+                expectedFilialId,
                 request));
+    }
+
+    private static String firstNonBlank(String... candidates) {
+        for (String candidate : candidates) {
+            if (candidate != null && !candidate.isBlank()) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     @PostMapping("/cobrancas/{id}/devolucoes")

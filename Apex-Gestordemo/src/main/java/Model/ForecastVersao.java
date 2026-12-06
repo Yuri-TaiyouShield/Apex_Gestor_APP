@@ -123,37 +123,37 @@ public class ForecastVersao {
     @Column(length = 500)
     private String observacoes;
 
-    @Column(name = "receita_bruta_projetada", precision = 15, scale = 2)
+    @Column(name = "receita_bruta_projetada", precision = 19, scale = 2)
     private BigDecimal receitaBrutaProjetada;
 
-    @Column(name = "deducoes_projetadas", precision = 15, scale = 2)
+    @Column(name = "deducoes_projetadas", precision = 19, scale = 2)
     private BigDecimal deducoesProjetadas;
 
-    @Column(name = "receita_liquida_projetada", precision = 15, scale = 2)
+    @Column(name = "receita_liquida_projetada", precision = 19, scale = 2)
     private BigDecimal receitaLiquidaProjetada;
 
-    @Column(name = "cmv_projetado", precision = 15, scale = 2)
+    @Column(name = "cmv_projetado", precision = 19, scale = 2)
     private BigDecimal cmvProjetado;
 
-    @Column(name = "despesas_projetadas", precision = 15, scale = 2)
+    @Column(name = "despesas_projetadas", precision = 19, scale = 2)
     private BigDecimal despesasProjetadas;
 
-    @Column(name = "resultado_operacional_projetado", precision = 15, scale = 2)
+    @Column(name = "resultado_operacional_projetado", precision = 19, scale = 2)
     private BigDecimal resultadoOperacionalProjetado;
 
-    @Column(name = "lucro_liquido_projetado", precision = 15, scale = 2)
+    @Column(name = "lucro_liquido_projetado", precision = 19, scale = 2)
     private BigDecimal lucroLiquidoProjetado;
 
     @Column(name = "margem_liquida_projetada_pct", precision = 12, scale = 4)
     private BigDecimal margemLiquidaProjetadaPct;
 
-    @Column(name = "geracao_caixa_acumulada", precision = 15, scale = 2)
+    @Column(name = "geracao_caixa_acumulada", precision = 19, scale = 2)
     private BigDecimal geracaoCaixaAcumulada;
 
-    @Column(name = "saldo_caixa_final_projetado", precision = 15, scale = 2)
+    @Column(name = "saldo_caixa_final_projetado", precision = 19, scale = 2)
     private BigDecimal saldoCaixaFinalProjetado;
 
-    @Column(name = "ncg_final_projetada", precision = 15, scale = 2)
+    @Column(name = "ncg_final_projetada", precision = 19, scale = 2)
     private BigDecimal ncgFinalProjetada;
 
     @Column(name = "idempotency_key", length = 128)
