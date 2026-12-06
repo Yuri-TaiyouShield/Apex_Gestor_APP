@@ -9,6 +9,7 @@ const hardwareBridge = require('./hardware-bridge.cjs');
 const { createUpdaterManager } = require('./updater.cjs');
 const {
   assertSecureStoreKey,
+  buildElectronCsp,
   decryptSecretValue,
   encryptSecretValue,
   isAllowedNavigationUrl,
@@ -212,18 +213,7 @@ function configureIpcHandlers() {
 }
 
 function configureSecurityHeaders() {
-  const csp = [
-    "default-src 'self' app:",
-    "script-src 'self' app:",
-    "style-src 'self' 'unsafe-inline' app:",
-    "img-src 'self' data: blob: app:",
-    "font-src 'self' data: app:",
-    "connect-src 'self' app: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:* https:",
-    "object-src 'none'",
-    "frame-ancestors 'none'",
-    "base-uri 'self'",
-    "form-action 'self'"
-  ].join('; ');
+  const csp = buildElectronCsp(configuredApiBaseUrl());
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     const cleanedHeaders = Object.fromEntries(

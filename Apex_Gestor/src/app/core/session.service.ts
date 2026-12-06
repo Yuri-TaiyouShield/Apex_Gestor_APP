@@ -39,6 +39,7 @@ export class SessionService {
       ROLE_CONTADOR: 'Contador',
       ROLE_AUDITOR: 'Auditor',
       ROLE_DESPACHANTE: 'Despachante',
+      ROLE_ESTOQUISTA: 'Estoquista',
       ROLE_CLIENTE_B2C: 'Cliente'
     };
     if (primaryRole && roleLabels[primaryRole]) {

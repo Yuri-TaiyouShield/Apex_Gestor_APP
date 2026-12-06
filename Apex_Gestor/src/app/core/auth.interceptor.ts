@@ -172,7 +172,29 @@ function executeWithRefreshHandling(
 function forceExpiredLogout(auth: AuthService, session: SessionService, router: Router): void {
   auth.logout('expired');
   session.setAccessIssue('Sessão expirada. Entre novamente para continuar.');
-  void router.navigate(['/login'], { queryParams: { reason: 'session-expired', redirect: router.url } });
+  const redirect = resolveExpiredRedirect(router.url);
+  void router.navigate(['/login'], {
+    queryParams: redirect ? { reason: 'session-expired', redirect } : { reason: 'session-expired' }
+  });
+}
+
+function resolveExpiredRedirect(url: string | undefined): string | undefined {
+  if (!url) {
+    return undefined;
+  }
+  const qIndex = url.indexOf('?');
+  const path = (qIndex >= 0 ? url.slice(0, qIndex) : url).split('#')[0];
+  if (path !== '/login') {
+    return url;
+  }
+  if (qIndex < 0) {
+    return undefined;
+  }
+  const existing = new URLSearchParams(url.slice(qIndex + 1).split('#')[0]).get('redirect')?.trim();
+  if (!existing) {
+    return undefined;
+  }
+  return existing.split(/[?#]/)[0] === '/login' ? undefined : existing;
 }
 
 function isRefreshExcludedUrl(url: string): boolean {

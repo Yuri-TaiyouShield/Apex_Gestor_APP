@@ -52,6 +52,9 @@ describe('SessionService', () => {
     service.setRoles(['ROLE_CAIXA']);
     expect(service.roleLabel()).toBe('Caixa');
 
+    service.setRoles(['ROLE_ESTOQUISTA']);
+    expect(service.roleLabel()).toBe('Estoquista');
+
     service.clearAuthContext();
     expect(service.roleLabel()).toBe('Gerente');
   });

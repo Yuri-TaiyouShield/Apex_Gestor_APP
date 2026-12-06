@@ -5,6 +5,18 @@ const path = require('node:path');
 const PROD_ORIGIN = 'app://localhost';
 const DEFAULT_DEV_ORIGINS = ['http://localhost:4200', 'http://127.0.0.1:4200'];
 const SECURE_STORE_KEY_PATTERN = /^apex\.[a-zA-Z0-9._-]{1,64}$/;
+const BASE_CSP_DIRECTIVES = [
+  "default-src 'self' app:",
+  "script-src 'self' app:",
+  "style-src 'self' 'unsafe-inline' app:",
+  "img-src 'self' data: blob: app:",
+  "font-src 'self' data: app:",
+  "connect-src 'self' app: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:* https:",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'"
+];
 
 function isLoopbackHostname(hostname) {
   const normalized = String(hostname || '').toLowerCase();
@@ -265,6 +277,51 @@ function decryptSecretValue(entry, { safeStorage, isPackaged }) {
   return Buffer.from(entry.value, 'base64').toString('utf8');
 }
 
+function resolveCspApiOrigin(rawApiBaseUrl) {
+  if (typeof rawApiBaseUrl !== 'string' || !rawApiBaseUrl.trim()) {
+    return null;
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(rawApiBaseUrl.trim());
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return null;
+  }
+
+  if (!parsed.hostname || parsed.username || parsed.password) {
+    return null;
+  }
+
+  const origin = parsed.origin.toLowerCase();
+  if (!/^https?:\/\/[^\s;'"]+$/.test(origin)) {
+    return null;
+  }
+
+  return origin;
+}
+
+function buildElectronCsp(rawApiBaseUrl) {
+  const apiOrigin = resolveCspApiOrigin(rawApiBaseUrl);
+  return BASE_CSP_DIRECTIVES.map((directive) => {
+    if (!apiOrigin) {
+      return directive;
+    }
+    if (directive.startsWith('img-src ') || directive.startsWith('connect-src ')) {
+      const parts = directive.split(' ');
+      if (!parts.includes(apiOrigin)) {
+        parts.push(apiOrigin);
+      }
+      return parts.join(' ');
+    }
+    return directive;
+  }).join('; ');
+}
+
 module.exports = {
   PROD_ORIGIN,
   DEFAULT_DEV_ORIGINS,
@@ -279,5 +336,7 @@ module.exports = {
   verifyIntegrityManifest,
   assertSecureStoreKey,
   encryptSecretValue,
-  decryptSecretValue
+  decryptSecretValue,
+  resolveCspApiOrigin,
+  buildElectronCsp
 };

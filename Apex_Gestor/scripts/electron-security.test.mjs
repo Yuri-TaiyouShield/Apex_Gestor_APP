@@ -351,3 +351,31 @@ test('electron-package.cjs gates Windows Authenticode signing strictly by env ce
   assert.equal(signed.config.signAndEditExecutable, true);
   assert.deepEqual(signed.config.signingHashAlgorithms, ['sha256']);
 });
+
+test('buildElectronCsp allows validated LAN HTTP/HTTPS --api-url origins in connect-src and img-src without weakening CSP', () => {
+  const lanCsp = security.buildElectronCsp('http://192.168.1.50:8080/api/v1');
+  assert.match(lanCsp, /connect-src [^;]*http:\/\/192\.168\.1\.50:8080/);
+  assert.match(lanCsp, /img-src [^;]*http:\/\/192\.168\.1\.50:8080/);
+  assert.match(lanCsp, /default-src 'self' app:/);
+  assert.match(lanCsp, /script-src 'self' app:/);
+  assert.match(lanCsp, /object-src 'none'/);
+  assert.match(lanCsp, /frame-ancestors 'none'/);
+
+  const httpsCsp = security.buildElectronCsp('https://loja.apexgestor.com.br:8443/');
+  assert.match(httpsCsp, /connect-src [^;]*https:\/\/loja\.apexgestor\.com\.br:8443/);
+  assert.match(httpsCsp, /img-src [^;]*https:\/\/loja\.apexgestor\.com\.br:8443/);
+
+  const baselineCsp = security.buildElectronCsp(null);
+  for (const dangerous of [
+    'javascript:alert(1)',
+    'file:///C:/Windows/System32',
+    'ftp://192.168.1.50:21',
+    'http://user:pass@192.168.1.50:8080',
+    "http://192.168.1.50:8080; script-src 'unsafe-eval'",
+    'not-a-valid-url',
+    ''
+  ]) {
+    assert.equal(security.resolveCspApiOrigin(dangerous), null, `Should reject ${dangerous}`);
+    assert.equal(security.buildElectronCsp(dangerous), baselineCsp);
+  }
+});

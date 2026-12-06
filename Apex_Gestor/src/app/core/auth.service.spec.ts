@@ -1,6 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom, of, throwError } from 'rxjs';
+import { Subject, firstValueFrom, of, throwError } from 'rxjs';
+
+import { routes } from '../app.routes';
 
 import { ApiConfigService } from './api-config.service';
 import { ApiReadinessService } from './api-readiness.service';
@@ -213,18 +215,37 @@ describe('AuthService session lifecycle', () => {
   });
 
   describe('logout', () => {
-    it('clears session, user, permissions and tenant-sensitive cache on inactivity', () => {
-      const { service, secureStorage, session } = configureAuthService({
+    it('clears session, user, permissions and tenant-sensitive cache on inactivity after logout request completes', async () => {
+      const { service, http, secureStorage, session } = configureAuthService({
         accessToken: 'access-secret',
         refreshToken: 'refresh-secret',
         user: { login: 'v5_vendedor', roles: ['ROLE_VENDEDOR'] }
       });
+      const logoutSubject = new Subject<null>();
+      http.post.and.returnValue(logoutSubject.asObservable());
 
       let clearedDetail: unknown;
       const listener = (event: Event): void => { clearedDetail = (event as CustomEvent).detail; };
       window.addEventListener('apex-auth-cleared', listener);
       try {
         service.logout('idle');
+        await Promise.resolve();
+        await Promise.resolve();
+
+        // Token and storage remain intact until logout HTTP completes (no revocation race).
+        expect(http.post).toHaveBeenCalledWith(
+          'http://127.0.0.1:8080/api/auth/logout',
+          { reason: 'idle', refreshToken: 'refresh-secret' },
+          jasmine.objectContaining({
+            withCredentials: true,
+            headers: { Authorization: 'Bearer access-secret' }
+          })
+        );
+        expect(service.accessToken()).toBe('access-secret');
+        expect(secureStorage.removeItem).not.toHaveBeenCalled();
+
+        logoutSubject.next(null);
+        logoutSubject.complete();
       } finally {
         window.removeEventListener('apex-auth-cleared', listener);
       }
@@ -243,7 +264,7 @@ describe('AuthService session lifecycle', () => {
       expect(clearedDetail).toEqual({ reason: 'idle' });
     });
 
-    it('envia reason, withCredentials e refreshToken (quando presente no storage seguro) no POST /api/auth/logout', async () => {
+    it('envia Authorization Bearer, reason, withCredentials e refreshToken (quando presente no storage seguro) no POST /api/auth/logout', async () => {
       const { service, http, secureStorage } = configureAuthService({
         accessToken: 'access-secret',
         refreshToken: 'refresh-secret'
@@ -251,22 +272,29 @@ describe('AuthService session lifecycle', () => {
 
       service.logout('idle');
       await Promise.resolve();
+      await Promise.resolve();
 
       expect(http.post).toHaveBeenCalledWith(
         'http://127.0.0.1:8080/api/auth/logout',
         { reason: 'idle', refreshToken: 'refresh-secret' },
-        { withCredentials: true }
+        { withCredentials: true, headers: { Authorization: 'Bearer access-secret' } }
       );
 
       http.post.calls.reset();
-      secureStorage.getItem.and.resolveTo(null);
-      service.logout('manual');
+      const { service: manualService, http: manualHttp, secureStorage: manualStorage } = configureAuthService({
+        accessToken: 'manual-token'
+      });
+      manualStorage.getItem.and.resolveTo(null);
+      manualService.logout('manual');
       await Promise.resolve();
-      expect(http.post).toHaveBeenCalledWith(
+      await Promise.resolve();
+
+      expect(manualHttp.post).toHaveBeenCalledWith(
         'http://127.0.0.1:8080/api/auth/logout',
         { reason: 'manual' },
-        { withCredentials: true }
+        { withCredentials: true, headers: { Authorization: 'Bearer manual-token' } }
       );
+      void secureStorage;
     });
 
     it('armazena sessão com expiração em milissegundos, formato ISO e data inválida', async () => {
@@ -350,7 +378,10 @@ describe('AuthService session lifecycle', () => {
       expect(service.personaFromRoles(['ROLE_CONTADOR'])).toBe('gerente');
       expect(service.personaFromRoles(['ROLE_FINANCAS'])).toBe('gerente');
       expect(service.personaFromRoles(['ROLE_VENDEDOR'])).toBe('vendedor');
+      expect(service.personaFromRoles(['ROLE_ESTOQUISTA'])).toBe('vendedor');
       expect(service.personaFromRoles(['ROLE_CLIENTE_B2C'])).toBe('cliente');
+      const dashboardRoute = routes.find((r) => r.path === '');
+      expect(dashboardRoute?.data?.['roles']).toContain('ROLE_ESTOQUISTA');
     });
   });
 });
