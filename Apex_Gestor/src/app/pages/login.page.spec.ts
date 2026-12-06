@@ -42,10 +42,8 @@ describe('LoginPage', () => {
     auth = jasmine.createSpyObj<AuthService>('AuthService', [
       'login',
       'logout',
-      'registerConsent',
       'enterDemoSession'
     ]);
-    auth.registerConsent.and.returnValue(of({}));
     auth.login.and.returnValue(of(buildAuthResponse(['ROLE_GERENTE'])));
     auth.enterDemoSession.and.returnValue(true);
 
@@ -186,7 +184,12 @@ describe('LoginPage', () => {
 
     defaultRedirect.enter();
 
-    expect(auth.login).toHaveBeenCalledWith(jasmine.objectContaining({ login: 'v5_caixa' }));
+    expect(auth.login).toHaveBeenCalledWith({
+      login: 'v5_caixa',
+      senha: 'Apex@2026',
+      acceptedPrivacyTerms: true,
+      consentVersion: '1.0'
+    });
     expect(defaultRedirect.messageColor()).toBe('primary');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/');
 
@@ -199,6 +202,27 @@ describe('LoginPage', () => {
     customRedirect.enter();
 
     expect(router.navigateByUrl).toHaveBeenCalledWith('/pos');
+  });
+
+  it('bloqueia envio quando acceptedPrivacyTerms é falso e não exibe campo TOTP ignorado', () => {
+    localStorage.setItem('apex.feature.2fa', 'enabled');
+    try {
+      const { fixture, component } = createComponent({ demoMode: false });
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('input[placeholder*="autenticador"]')).toBeNull();
+
+      component.login = 'v5_gerente';
+      component.senha = 'Apex@2026';
+      component.acceptedPrivacyTerms = false;
+
+      component.enter();
+
+      expect(auth.login).not.toHaveBeenCalled();
+      expect(component.messageColor()).toBe('danger');
+      expect(component.message()).toContain('política de privacidade');
+    } finally {
+      localStorage.removeItem('apex.feature.2fa');
+    }
   });
 
   it('exibe mensagens amigáveis para erros 401, 403, 402 e 0', () => {

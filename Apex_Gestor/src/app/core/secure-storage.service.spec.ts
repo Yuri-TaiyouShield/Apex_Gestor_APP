@@ -1,7 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, CapacitorException, ExceptionCode } from '@capacitor/core';
 
-import { SecureStorageService } from './secure-storage.service';
+import {
+  APEX_SECURE_STORAGE_PLUGIN,
+  ApexSecureStoragePlugin,
+  SecureStorageService
+} from './secure-storage.service';
 
 describe('SecureStorageService', () => {
   let service: SecureStorageService;
@@ -14,10 +18,6 @@ describe('SecureStorageService', () => {
 
   afterEach(() => {
     delete window.apexDesktop;
-    const cap = Capacitor as unknown as { Plugins?: Record<string, unknown> };
-    if (cap.Plugins) {
-      delete cap.Plugins['ApexSecureStorage'];
-    }
     localStorage.clear();
   });
 
@@ -52,16 +52,21 @@ describe('SecureStorageService', () => {
     expect(secureStorage.removeItem).toHaveBeenCalledWith('apex.refreshToken');
   });
 
-  it('usa plugin nativo ApexSecureStorage no Capacitor Android sem fallback em localStorage', async () => {
+  it('usa plugin nativo ApexSecureStorage registrado via Capacitor 8 sem fallback em localStorage', async () => {
     spyOn(Capacitor, 'isNativePlatform').and.returnValue(true);
-    const nativePlugin = {
-      getItem: jasmine.createSpy('getItem').and.resolveTo({ value: 'keystore-secret' }),
-      setItem: jasmine.createSpy('setItem').and.resolveTo({ ok: true }),
-      removeItem: jasmine.createSpy('removeItem').and.resolveTo({ ok: true })
-    };
-    (Capacitor as unknown as { Plugins: Record<string, unknown> }).Plugins = {
-      ApexSecureStorage: nativePlugin
-    };
+    const nativePlugin: jasmine.SpyObj<ApexSecureStoragePlugin> = jasmine.createSpyObj<ApexSecureStoragePlugin>(
+      'ApexSecureStoragePlugin',
+      ['getItem', 'setItem', 'removeItem']
+    );
+    nativePlugin.getItem.and.resolveTo({ value: 'keystore-secret' });
+    nativePlugin.setItem.and.resolveTo({ ok: true });
+    nativePlugin.removeItem.and.resolveTo({ ok: true });
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: APEX_SECURE_STORAGE_PLUGIN, useValue: () => nativePlugin }]
+    });
+    service = TestBed.inject(SecureStorageService);
 
     await service.setItem('apex.refreshToken', 'android-refresh');
     const value = await service.getItem('apex.refreshToken');
@@ -74,14 +79,36 @@ describe('SecureStorageService', () => {
     expect(localStorage.getItem('apex.refreshToken')).toBeNull();
   });
 
-  it('falha fechado no Capacitor nativo quando plugin ApexSecureStorage está indisponível', async () => {
+  it('falha fechado no Capacitor nativo quando plugin ApexSecureStorage está indisponível ou UNIMPLEMENTED', async () => {
     spyOn(Capacitor, 'isNativePlatform').and.returnValue(true);
-    (Capacitor as unknown as { Plugins: Record<string, unknown> }).Plugins = {};
+    spyOn(Capacitor, 'isPluginAvailable').and.returnValue(false);
 
     await expectAsync(service.setItem('apex.refreshToken', 'sem-plugin')).toBeRejectedWithError(
       /ApexSecureStorage nativo indisponível/
     );
     await expectAsync(service.getItem('apex.refreshToken')).toBeResolvedTo(null);
+    expect(localStorage.getItem('apex.refreshToken')).toBeNull();
+
+    const unimplementedPlugin: jasmine.SpyObj<ApexSecureStoragePlugin> = jasmine.createSpyObj<ApexSecureStoragePlugin>(
+      'ApexSecureStoragePlugin',
+      ['getItem', 'setItem', 'removeItem']
+    );
+    const err = new CapacitorException('UNIMPLEMENTED', ExceptionCode.Unimplemented);
+    unimplementedPlugin.setItem.and.rejectWith(err);
+    unimplementedPlugin.getItem.and.rejectWith(err);
+    unimplementedPlugin.removeItem.and.rejectWith(err);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: APEX_SECURE_STORAGE_PLUGIN, useValue: () => unimplementedPlugin }]
+    });
+    const unimplementedService = TestBed.inject(SecureStorageService);
+
+    await expectAsync(unimplementedService.setItem('apex.refreshToken', 'sem-plugin')).toBeRejectedWithError(
+      /ApexSecureStorage nativo indisponível/
+    );
+    await expectAsync(unimplementedService.getItem('apex.refreshToken')).toBeResolvedTo(null);
+    await expectAsync(unimplementedService.removeItem('apex.refreshToken')).toBeResolved();
     expect(localStorage.getItem('apex.refreshToken')).toBeNull();
   });
 });

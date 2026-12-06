@@ -55,12 +55,6 @@
         </div>
       }
 
-      @if (twoFactorEnabled) {
-        <label class="field">
-          <span>Código 2FA</span>
-          <input [(ngModel)]="totpCode" placeholder="Código do autenticador" inputmode="numeric">
-        </label>
-      }
       <label class="check-row">
         <input type="checkbox" [(ngModel)]="acceptedPrivacyTerms">
         <span>Li e aceito a política de privacidade v1.0</span>

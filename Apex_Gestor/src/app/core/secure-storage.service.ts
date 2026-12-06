@@ -1,35 +1,48 @@
-import { Injectable } from '@angular/core';
-import { Capacitor } from '@capacitor/core';
+import { Injectable, InjectionToken, inject } from '@angular/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 
-interface ApexSecureStoragePlugin {
+export interface ApexSecureStoragePlugin {
   getItem(options: { key: string }): Promise<{ value?: string | null } | string | null>;
-  setItem(options: { key: string; value: string }): Promise<void>;
-  removeItem(options: { key: string }): Promise<void>;
+  setItem(options: { key: string; value: string }): Promise<{ ok?: boolean } | void>;
+  removeItem(options: { key: string }): Promise<{ ok?: boolean } | void>;
 }
+
+const DEFAULT_PLUGIN = registerPlugin<ApexSecureStoragePlugin>('ApexSecureStorage');
+const UNAVAILABLE_MSG = 'ApexSecureStorage nativo indisponível nesta plataforma.';
+
+export const APEX_SECURE_STORAGE_PLUGIN = new InjectionToken<() => ApexSecureStoragePlugin | null>(
+  'APEX_SECURE_STORAGE_PLUGIN',
+  {
+    providedIn: 'root',
+    factory: () => () => (Capacitor.isPluginAvailable('ApexSecureStorage') ? DEFAULT_PLUGIN : null)
+  }
+);
 
 @Injectable({ providedIn: 'root' })
 export class SecureStorageService {
   // Web targets rely on HttpOnly cookies for refresh persistence; keep in-memory only and never touch localStorage.
   private readonly memoryStore = new Map<string, string>();
+  private readonly pluginProvider = inject(APEX_SECURE_STORAGE_PLUGIN, { optional: true });
 
   async getItem(key: string): Promise<string | null> {
     if (window.apexDesktop?.secureStorage) {
       return window.apexDesktop.secureStorage.getItem(key);
     }
-
-    const nativePlugin = this.nativeSecurePlugin();
-    if (nativePlugin) {
-      const result = await nativePlugin.getItem({ key });
-      if (typeof result === 'string') {
-        return result;
-      }
-      return result?.value ?? null;
-    }
-
     if (this.isNativeCapacitor()) {
-      return null;
+      const native = this.nativeSecurePlugin();
+      if (!native) {
+        return null;
+      }
+      try {
+        const res = await native.getItem({ key });
+        return typeof res === 'string' ? res : (res?.value ?? null);
+      } catch (err) {
+        if (this.isUnimplemented(err)) {
+          return null;
+        }
+        throw err;
+      }
     }
-
     return this.memoryStore.get(key) ?? null;
   }
 
@@ -38,17 +51,18 @@ export class SecureStorageService {
       await window.apexDesktop.secureStorage.setItem(key, value);
       return;
     }
-
-    const nativePlugin = this.nativeSecurePlugin();
-    if (nativePlugin) {
-      await nativePlugin.setItem({ key, value });
-      return;
-    }
-
     if (this.isNativeCapacitor()) {
-      throw new Error('ApexSecureStorage nativo indisponível nesta plataforma.');
+      const native = this.nativeSecurePlugin();
+      if (!native) {
+        throw new Error(UNAVAILABLE_MSG);
+      }
+      try {
+        await native.setItem({ key, value });
+        return;
+      } catch (err) {
+        throw this.isUnimplemented(err) ? new Error(UNAVAILABLE_MSG) : err;
+      }
     }
-
     this.memoryStore.set(key, value);
     this.scrubLegacyLocalStorage(key);
   }
@@ -58,37 +72,34 @@ export class SecureStorageService {
       await window.apexDesktop.secureStorage.removeItem(key);
       return;
     }
-
-    const nativePlugin = this.nativeSecurePlugin();
-    if (nativePlugin) {
-      await nativePlugin.removeItem({ key });
-      return;
+    if (this.isNativeCapacitor()) {
+      const native = this.nativeSecurePlugin();
+      if (native) {
+        try {
+          await native.removeItem({ key });
+          return;
+        } catch (err) {
+          if (!this.isUnimplemented(err)) {
+            throw err;
+          }
+        }
+      }
     }
-
     this.memoryStore.delete(key);
     this.scrubLegacyLocalStorage(key);
   }
 
   private isNativeCapacitor(): boolean {
-    if (Capacitor.isNativePlatform()) {
-      return true;
-    }
     const protocol = globalThis.location?.protocol ?? '';
-    return protocol === 'capacitor:' || protocol === 'ionic:';
+    return Capacitor.isNativePlatform() || protocol === 'capacitor:' || protocol === 'ionic:';
   }
 
   private nativeSecurePlugin(): ApexSecureStoragePlugin | null {
-    const plugins = (Capacitor as unknown as { Plugins?: Record<string, unknown> }).Plugins;
-    const candidate = plugins?.['ApexSecureStorage'] as Partial<ApexSecureStoragePlugin> | undefined;
-    if (
-      candidate
-      && typeof candidate.getItem === 'function'
-      && typeof candidate.setItem === 'function'
-      && typeof candidate.removeItem === 'function'
-    ) {
-      return candidate as ApexSecureStoragePlugin;
-    }
-    return null;
+    return this.pluginProvider?.() ?? null;
+  }
+
+  private isUnimplemented(err: unknown): boolean {
+    return (err as { code?: string } | null)?.code === 'UNIMPLEMENTED';
   }
 
   private scrubLegacyLocalStorage(key: string): void {

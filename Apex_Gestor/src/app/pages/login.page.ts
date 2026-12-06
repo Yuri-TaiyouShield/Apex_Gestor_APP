@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { catchError, of, switchMap } from 'rxjs';
+import { catchError, of } from 'rxjs';
 
 import { AuthService } from '../core/auth.service';
 import { DEMO_MODE, DEMO_PASSWORD } from '../core/app-variant';
@@ -44,12 +44,10 @@ export class LoginPage {
     { label: 'Vendedor', login: 'v5_vendedor' }
   ];
   readonly testPassword = DEMO_PASSWORD;
-  readonly twoFactorEnabled = this.isTwoFactorEnabled();
 
   demoPersona: DemoPersona = this.initialDemoPersona();
   login = '';
   senha = '';
-  totpCode = '';
   acceptedPrivacyTerms = false;
 
   constructor() {
@@ -78,22 +76,18 @@ export class LoginPage {
     this.message.set('');
     this.login = this.login.trim();
 
-    const consent$ = this.auth.registerConsent({
-      titularId: this.login,
-      tipoTitular: 'USUARIO',
-      documento: this.login,
-      versao: '1.0',
-      canal: 'WEB'
-    }).pipe(catchError(() => of(null)));
+    if (!this.acceptedPrivacyTerms) {
+      this.messageColor.set('danger');
+      this.message.set('Aceite a política de privacidade para acessar o ambiente.');
+      return;
+    }
 
-    consent$.pipe(
-      switchMap(() => this.auth.login({
-        login: this.login,
-        senha: this.senha,
-        totpCode: this.twoFactorEnabled ? this.totpCode : undefined,
-        acceptedPrivacyTerms: this.acceptedPrivacyTerms,
-        consentVersion: '1.0'
-      })),
+    this.auth.login({
+      login: this.login,
+      senha: this.senha,
+      acceptedPrivacyTerms: true,
+      consentVersion: '1.0'
+    }).pipe(
       catchError((error: unknown) => {
         this.messageColor.set('danger');
         this.message.set(this.friendlyAuthError(error));
@@ -212,13 +206,5 @@ export class LoginPage {
       return payload.error;
     }
     return error.message || '';
-  }
-
-  private isTwoFactorEnabled(): boolean {
-    try {
-      return globalThis.localStorage?.getItem('apex.feature.2fa') === 'enabled';
-    } catch {
-      return false;
-    }
   }
 }

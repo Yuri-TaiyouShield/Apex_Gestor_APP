@@ -1,11 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, from, switchMap, tap } from 'rxjs';
+import { Observable, finalize, from, switchMap, tap } from 'rxjs';
 
 import { ApiConfigService } from './api-config.service';
 import { ApiReadinessService } from './api-readiness.service';
 import { DEMO_MODE } from './app-variant';
-import { AuthResponse, ConsentRequest, LoginRequest, Persona } from './models';
+import { AuthResponse, LoginRequest, Persona } from './models';
 import { SecureStorageService } from './secure-storage.service';
 import { SessionService } from './session.service';
 
@@ -105,25 +105,26 @@ export class AuthService {
   }
 
   logout(reason: LogoutReason = 'manual'): void {
-    // Capture stored refreshToken (when present on non-cookie targets) before clearing local state
-    // so the backend revokes both cookie and token-based sessions.
+    // Capture accessToken and stored refreshToken BEFORE clearing local state so the backend
+    // always receives a valid authenticated logout request and revokes sid + refreshToken + cookie.
     const revokeUrl = this.apiConfig.apiUrl('/api/auth/logout');
+    const token = this.accessToken();
+    const requestOptions = token
+      ? { withCredentials: true, headers: { Authorization: `Bearer ${token}` } }
+      : { withCredentials: true };
+    const clearSession = (): void => {
+      this.clearStoredSession();
+      window.dispatchEvent(new CustomEvent('apex-auth-cleared', { detail: { reason } }));
+    };
+
     void this.secureStorage.getItem(REFRESH_TOKEN_KEY)
+      .catch(() => null)
       .then((refreshToken) => {
         const body = refreshToken ? { reason, refreshToken } : { reason };
-        this.http.post(revokeUrl, body, { withCredentials: true }).subscribe({ error: () => undefined });
-      })
-      .catch(() => {
-        this.http.post(revokeUrl, { reason }, { withCredentials: true }).subscribe({ error: () => undefined });
+        this.http.post(revokeUrl, body, requestOptions)
+          .pipe(finalize(clearSession))
+          .subscribe({ error: () => undefined });
       });
-    this.clearStoredSession();
-    window.dispatchEvent(new CustomEvent('apex-auth-cleared', { detail: { reason } }));
-  }
-
-  registerConsent(request: ConsentRequest): Observable<unknown> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post(this.apiConfig.apiUrl('/api/privacy/consents'), request))
-    );
   }
 
   personaFromRoles(roles: string[]): Persona {
@@ -152,7 +153,7 @@ export class AuthService {
     ].includes(role))) {
       return 'gerente';
     }
-    if (normalized.includes('ROLE_VENDEDOR')) {
+    if (normalized.some((role) => ['ROLE_VENDEDOR', 'ROLE_ESTOQUISTA'].includes(role))) {
       return 'vendedor';
     }
     return 'cliente';
@@ -191,14 +192,7 @@ export class AuthService {
     }
     localStorage.setItem(USER_KEY, JSON.stringify(safeUser));
     this.user.set(safeUser);
-    this.session.setRoles(response.roles);
-    this.session.setPersona(this.personaFromRoles(response.roles));
-    this.session.setTenantBranchContext?.({
-      empresaId: response.empresaId,
-      filialId: response.filialId,
-      filialNome: response.filialNome,
-      filialCnpj: response.filialCnpj
-    });
+    this.syncSessionContext(response);
     this.session.setAccessIssue(null);
   }
 
@@ -210,15 +204,19 @@ export class AuthService {
     }
     const storedUser = this.user();
     if (storedUser) {
-      this.session.setRoles(storedUser.roles);
-      this.session.setPersona(this.personaFromRoles(storedUser.roles));
-      this.session.setTenantBranchContext?.({
-        empresaId: storedUser.empresaId,
-        filialId: storedUser.filialId,
-        filialNome: storedUser.filialNome,
-        filialCnpj: storedUser.filialCnpj
-      });
+      this.syncSessionContext(storedUser);
     }
+  }
+
+  private syncSessionContext(user: AuthResponse): void {
+    this.session.setRoles(user.roles);
+    this.session.setPersona(this.personaFromRoles(user.roles));
+    this.session.setTenantBranchContext?.({
+      empresaId: user.empresaId,
+      filialId: user.filialId,
+      filialNome: user.filialNome,
+      filialCnpj: user.filialCnpj
+    });
   }
 
   private isUsableNow(): boolean {

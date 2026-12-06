@@ -49,7 +49,7 @@ describe('authInterceptor', () => {
     return runInInjectionContext(TestBed.inject(EnvironmentInjector), () => authInterceptor(request, next));
   }
 
-  function configureTestBed(options: { accessToken?: string | null } = {}): {
+  function configureTestBed(options: { accessToken?: string | null; routerUrl?: string } = {}): {
     logout: jasmine.Spy;
     setAccessIssue: jasmine.Spy;
     navigate: jasmine.Spy;
@@ -62,7 +62,7 @@ describe('authInterceptor', () => {
         { provide: AuthService, useValue: { accessToken: () => options.accessToken ?? null, logout } },
         { provide: LicenseContextService, useValue: { licenseHeaders: () => Promise.resolve({ 'X-License-Tenant': 'hml' }) } },
         { provide: SessionService, useValue: { setAccessIssue } },
-        { provide: Router, useValue: { navigate, url: '/pos' } }
+        { provide: Router, useValue: { navigate, url: options.routerUrl ?? '/pos' } }
       ]
     });
     return { logout, setAccessIssue, navigate };
@@ -256,5 +256,40 @@ describe('authInterceptor', () => {
     expect((res1 as unknown as { body: { auth: string } }).body.auth).toBe('Bearer fresh-token-999');
     expect((res2 as unknown as { body: { auth: string } }).body.auth).toBe('Bearer fresh-token-999');
     expect(logout).not.toHaveBeenCalled();
+  });
+
+  it('preserva o query param redirect ao expirar sessão já na rota /login sem sobrescrever com /login', async () => {
+    const spies = configureTestBed({
+      accessToken: 'token-secret',
+      routerUrl: '/login?reason=inactivity&redirect=%2Fcashier'
+    });
+    configureBackend('unauthorized');
+
+    try {
+      await firstValueFrom(runInterceptor(new HttpRequest('GET', 'http://127.0.0.1:8080/api/produtos')));
+    } catch {
+      // esperado
+    }
+
+    expect(spies.navigate).toHaveBeenCalledWith(['/login'], {
+      queryParams: { reason: 'session-expired', redirect: '/cashier' }
+    });
+
+    TestBed.resetTestingModule();
+    const bareLoginSpies = configureTestBed({
+      accessToken: 'token-secret',
+      routerUrl: '/login'
+    });
+    configureBackend('unauthorized');
+
+    try {
+      await firstValueFrom(runInterceptor(new HttpRequest('GET', 'http://127.0.0.1:8080/api/produtos')));
+    } catch {
+      // esperado
+    }
+
+    expect(bareLoginSpies.navigate).toHaveBeenCalledWith(['/login'], {
+      queryParams: { reason: 'session-expired' }
+    });
   });
 });
