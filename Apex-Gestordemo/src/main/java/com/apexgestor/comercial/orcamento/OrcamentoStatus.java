@@ -4,6 +4,7 @@ public enum OrcamentoStatus {
     RASCUNHO,
     ENVIADO,
     APROVADO,
+    RECUSADO,
     CONVERTIDO,
     EXPIRADO,
     CANCELADO

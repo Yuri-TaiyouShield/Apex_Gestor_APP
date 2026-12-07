@@ -14,6 +14,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.Set;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -34,7 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Comercial Entregas", description = "Roteirizacao, despacho, ocorrencias, comprovante de entrega e hooks de estoque/vendas")
 public class EntregaPedidoController {
 
-    private static final Set<String> ALLOWED_SORTS = Set.of("criadoEm", "prazo", "status", "codigoRastreio");
+    private static final Set<String> ALLOWED_SORTS = Set.of("criadoEm", "prazo", "status", "codigoRastreio", "rotaCodigo");
 
     private final EntregaPedidoService entregaService;
     private final ComercialTenantSupport tenantSupport;
@@ -78,9 +81,13 @@ public class EntregaPedidoController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('VENDEDOR','CAIXA','ESTOQUISTA','DESPACHANTE','SUPERVISOR','FINANCEIRO','FINANCAS','AUDITOR','GESTOR','GERENTE','ADMIN','ADMINISTRACAO','DONO','DONO_GERENTE','SYSADMIN')")
-    @Operation(summary = "Listar entregas paginadas do tenant")
+    @Operation(summary = "Listar entregas paginadas do tenant com filtros de prazo, rota e responsavel")
     public PageResponse<EntregaPedidoResponse> listar(
             @RequestParam(required = false) EntregaStatus status,
+            @RequestParam(required = false) String prazoInicio,
+            @RequestParam(required = false) String prazoFim,
+            @RequestParam(required = false) String rotaCodigo,
+            @RequestParam(required = false) String responsavel,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
             @RequestParam(required = false) String sort,
@@ -89,7 +96,15 @@ public class EntregaPedidoController {
         var scope = tenantSupport.requireScope(request);
         Pageable pageable = PaginationUtils.toPageable(
                 page, size, sort, ALLOWED_SORTS, Sort.by(Sort.Direction.ASC, "prazo"));
-        return entregaService.listar(status, scope.empresaId(), scope.filialId(), pageable);
+        return entregaService.listar(
+                status,
+                parseFilterDateTime(prazoInicio, false),
+                parseFilterDateTime(prazoFim, true),
+                rotaCodigo,
+                responsavel,
+                scope.empresaId(),
+                scope.filialId(),
+                pageable);
     }
 
     @GetMapping("/{id}")
@@ -160,5 +175,21 @@ public class EntregaPedidoController {
         var scope = tenantSupport.requireScope(request);
         return entregaService.cancelarEntrega(
                 id, body, scope.empresaId(), scope.filialId(), scope.userLogin(), request);
+    }
+
+    private LocalDateTime parseFilterDateTime(String raw, boolean endOfDay) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        try {
+            if (trimmed.length() == 10) {
+                LocalDate date = LocalDate.parse(trimmed);
+                return endOfDay ? date.atTime(LocalTime.MAX) : date.atStartOfDay();
+            }
+            return LocalDateTime.parse(trimmed);
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Formato de data/hora invalido para filtro de prazo: " + trimmed);
+        }
     }
 }

@@ -229,12 +229,18 @@ class EmissaoFiscalAndDanfeTests {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray();
         assertThat(new String(danfe80mm, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+        try (var reader = new org.openpdf.text.pdf.PdfReader(danfe80mm)) {
+            assertThat(reader.getNumberOfPages()).isEqualTo(1);
+            String nfcePdfText = new org.openpdf.text.pdf.parser.PdfTextExtractor(reader).getTextFromPage(1);
+            assertThat(nfcePdfText).contains("R$ 17,00", "QR Code NFC-e");
+        }
 
         byte[] escPos = mvc.perform(get("/api/v1/fiscal/notas/" + idNfce + "/escpos")
                         .header("Authorization", bearer(gerenteToken)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray();
-        assertThat(new String(escPos, StandardCharsets.UTF_8)).contains("EMITIDA EM CONTINGENCIA", "QRCODE:");
+        assertThat(new String(escPos, java.nio.charset.Charset.forName("IBM850")))
+                .contains("EMITIDA EM CONTINGENCIA", "QRCODE:", "R$ 17,00");
 
         // Retransmitir contingencia -> AUTORIZADA
         mvc.perform(post("/api/v1/fiscal/contingencia/outbox/" + idNfce + "/reenviar")

@@ -3,7 +3,6 @@ package com.apexgestor.comercial.orcamento;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -20,16 +19,16 @@ public final class OrcamentoDtos {
     public record OrcamentoItemRequest(
             Long produtoId,
             @Size(max = 60) String codigoItem,
-            @NotBlank @Size(max = 180) String descricaoItem,
+            @Size(max = 180) String descricaoItem,
             @Size(max = 12) String unidadeMedida,
             @NotNull @DecimalMin("0.0001") BigDecimal quantidade,
-            @NotNull @DecimalMin("0.0001") BigDecimal valorUnitario,
+            @DecimalMin("0.0001") BigDecimal valorUnitario,
             @DecimalMin("0.00") @DecimalMax("100.00") BigDecimal descontoPercentual) {
     }
 
     public record CriarOrcamentoRequest(
             Long clienteId,
-            @NotBlank @Size(max = 120) String clienteNome,
+            @Size(max = 120) String clienteNome,
             @Size(max = 18) String clienteDocumento,
             @Size(max = 20) String clienteTelefone,
             Long vendedorUsuarioId,
@@ -50,8 +49,17 @@ public final class OrcamentoDtos {
             String mensagemAdicional) {
     }
 
+    public record RecusarOrcamentoRequest(
+            @Size(max = 500) String motivo) {
+    }
+
     public record ConverterOrcamentoRequest(
-            @NotNull Long vendaConvertidaId) {
+            Long clienteId,
+            Long condicaoPagamentoId,
+            @Size(max = 500) String observacao,
+            @Size(max = 500) String observacaoEntrega,
+            @Size(max = 500) String observacaoFinanceira,
+            Long vendaConvertidaId) {
     }
 
     public record OrcamentoItemResponse(
@@ -90,6 +98,7 @@ public final class OrcamentoDtos {
             String numeroOrcamento,
             Long clienteId,
             String clienteNome,
+            String clienteDocumento,
             String clienteTelefone,
             Long vendedorUsuarioId,
             LocalDate validade,
@@ -121,6 +130,7 @@ public final class OrcamentoDtos {
                     entity.getNumeroOrcamento(),
                     entity.getClienteId(),
                     entity.getClienteNome(),
+                    entity.getClienteDocumento(),
                     entity.getClienteTelefone(),
                     entity.getVendedorUsuarioId(),
                     entity.getValidade(),
@@ -155,6 +165,7 @@ public final class OrcamentoDtos {
             BigDecimal valorLiquido,
             OrcamentoStatus status,
             boolean jaConvertidoIdempotente,
-            List<OrcamentoItemResponse> itens) {
+            List<OrcamentoItemResponse> itens,
+            String numeroVenda) {
     }
 }

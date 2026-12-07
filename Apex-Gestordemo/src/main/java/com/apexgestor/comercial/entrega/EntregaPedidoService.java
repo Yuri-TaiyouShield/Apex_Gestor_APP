@@ -1,5 +1,8 @@
 package com.apexgestor.comercial.entrega;
 
+import Repository.ClienteRepository;
+import Repository.ProdutoRepository;
+import Repository.VendaRepository;
 import com.apexgestor.comercial.config.ComercialTenantSupport;
 import com.apexgestor.comercial.entrega.EntregaDtos.CancelarEntregaRequest;
 import com.apexgestor.comercial.entrega.EntregaDtos.ConfirmarEntregaRequest;
@@ -8,8 +11,10 @@ import com.apexgestor.comercial.entrega.EntregaDtos.DespacharEntregaRequest;
 import com.apexgestor.comercial.entrega.EntregaDtos.EntregaItemRequest;
 import com.apexgestor.comercial.entrega.EntregaDtos.EntregaPedidoResponse;
 import com.apexgestor.comercial.entrega.EntregaDtos.RegistrarOcorrenciaRequest;
+import com.apexgestor.comercial.orcamento.OrcamentoComercialRepository;
 import com.apexgestor.shared.pagination.PageResponse;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.criteria.Predicate;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -21,6 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,18 +38,30 @@ public class EntregaPedidoService {
     private final EntregaOcorrenciaRepository ocorrenciaRepository;
     private final EntregaIntegracaoHook integracaoHook;
     private final ComercialTenantSupport tenantSupport;
+    private final VendaRepository vendaRepository;
+    private final OrcamentoComercialRepository orcamentoRepository;
+    private final ClienteRepository clienteRepository;
+    private final ProdutoRepository produtoRepository;
 
     public EntregaPedidoService(
             EntregaPedidoRepository pedidoRepository,
             EntregaPedidoItemRepository itemRepository,
             EntregaOcorrenciaRepository ocorrenciaRepository,
             EntregaIntegracaoHook integracaoHook,
-            ComercialTenantSupport tenantSupport) {
+            ComercialTenantSupport tenantSupport,
+            VendaRepository vendaRepository,
+            OrcamentoComercialRepository orcamentoRepository,
+            ClienteRepository clienteRepository,
+            ProdutoRepository produtoRepository) {
         this.pedidoRepository = pedidoRepository;
         this.itemRepository = itemRepository;
         this.ocorrenciaRepository = ocorrenciaRepository;
         this.integracaoHook = integracaoHook;
         this.tenantSupport = tenantSupport;
+        this.vendaRepository = vendaRepository;
+        this.orcamentoRepository = orcamentoRepository;
+        this.clienteRepository = clienteRepository;
+        this.produtoRepository = produtoRepository;
     }
 
     @Transactional
@@ -61,9 +79,16 @@ public class EntregaPedidoService {
             }
         }
 
+        validarReferenciasTenant(request, empresaId, filialId);
+
         BigDecimal totalItens = BigDecimal.ZERO;
         List<EntregaPedidoItem> itens = new ArrayList<>(request.itens().size());
         for (EntregaItemRequest itemReq : request.itens()) {
+            if (itemReq.produtoId() != null) {
+                produtoRepository.findByIdProdutoAndEmpresaIdAndFilialId(itemReq.produtoId(), empresaId, filialId)
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Produto #" + itemReq.produtoId() + " nao encontrado no escopo da empresa/filial."));
+            }
             BigDecimal qtd = itemReq.quantidade().setScale(4, RoundingMode.HALF_UP);
             totalItens = totalItens.add(qtd);
 
@@ -323,11 +348,57 @@ public class EntregaPedidoService {
 
     @Transactional(readOnly = true)
     public PageResponse<EntregaPedidoResponse> listar(
-            EntregaStatus status, Long empresaId, Long filialId, Pageable pageable) {
-        Page<EntregaPedido> page = status == null
-                ? pedidoRepository.findByEmpresaIdAndFilialId(empresaId, filialId, pageable)
-                : pedidoRepository.findByEmpresaIdAndFilialIdAndStatus(empresaId, filialId, status, pageable);
+            EntregaStatus status,
+            LocalDateTime prazoInicio,
+            LocalDateTime prazoFim,
+            String rotaCodigo,
+            String responsavel,
+            Long empresaId,
+            Long filialId,
+            Pageable pageable) {
+        Specification<EntregaPedido> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("empresaId"), empresaId));
+            predicates.add(cb.equal(root.get("filialId"), filialId));
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (prazoInicio != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("prazo"), prazoInicio));
+            }
+            if (prazoFim != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("prazo"), prazoFim));
+            }
+            if (rotaCodigo != null && !rotaCodigo.isBlank()) {
+                predicates.add(cb.equal(
+                        cb.lower(cb.coalesce(root.get("rotaCodigo"), "")),
+                        rotaCodigo.trim().toLowerCase(Locale.ROOT)));
+            }
+            if (responsavel != null && !responsavel.isBlank()) {
+                String pattern = "%" + responsavel.trim().toLowerCase(Locale.ROOT) + "%";
+                predicates.add(cb.like(cb.lower(cb.coalesce(root.get("responsavel"), "")), pattern));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+        Page<EntregaPedido> page = pedidoRepository.findAll(spec, pageable);
         return PageResponse.from(page, this::toResponse);
+    }
+
+    private void validarReferenciasTenant(CriarEntregaRequest request, Long empresaId, Long filialId) {
+        vendaRepository.findByIdVendaAndEmpresaIdAndFilialId(request.vendaId(), empresaId, filialId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Venda #" + request.vendaId() + " nao encontrada no escopo da empresa/filial."));
+        if (request.orcamentoId() != null) {
+            orcamentoRepository.findByIdOrcamentoComercialAndEmpresaIdAndFilialId(
+                    request.orcamentoId(), empresaId, filialId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Orcamento #" + request.orcamentoId() + " nao encontrado no escopo da empresa/filial."));
+        }
+        if (request.clienteId() != null) {
+            clienteRepository.findByIdClienteAndEmpresaIdAndFilialId(request.clienteId(), empresaId, filialId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Cliente #" + request.clienteId() + " nao encontrado no escopo da empresa/filial."));
+        }
     }
 
     private void registrarOcorrenciaInterna(
