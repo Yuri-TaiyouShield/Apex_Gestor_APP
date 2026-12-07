@@ -742,7 +742,7 @@ class Onda1Fase4SecurityRegressionTests {
         oldToken.setExpiresAt(LocalDateTime.now().minusDays(60));
         oldToken = refreshTokenRepository.save(oldToken);
 
-        // 2) Consentimento revogado ha 400 dias (>365d) -> deve ser purgado
+        // 2) Consentimento revogado ha 400 dias (>365d) -> deve ser purgado; recente e ativo -> preservados
         ConsentimentoPrivacidade oldRevoked = new ConsentimentoPrivacidade();
         oldRevoked.setTitularId(String.valueOf(user.getIdUsuario()));
         oldRevoked.setTipoTitular("USUARIO");
@@ -755,6 +755,31 @@ class Onda1Fase4SecurityRegressionTests {
         oldRevoked.setEmpresaId(tenant.empresaId);
         oldRevoked.setFilialId(tenant.filialId);
         oldRevoked = consentimentoRepository.save(oldRevoked);
+
+        ConsentimentoPrivacidade recentRevoked = new ConsentimentoPrivacidade();
+        recentRevoked.setTitularId(String.valueOf(user.getIdUsuario()));
+        recentRevoked.setTipoTitular("USUARIO");
+        recentRevoked.setFinalidade("MARKETING");
+        recentRevoked.setVersaoTermo("2026-01");
+        recentRevoked.setOrigem("WEB");
+        recentRevoked.setStatus("REVOGADO");
+        recentRevoked.setAceitoEm(LocalDateTime.now().minusDays(30));
+        recentRevoked.setRevogadoEm(LocalDateTime.now().minusDays(10));
+        recentRevoked.setEmpresaId(tenant.empresaId);
+        recentRevoked.setFilialId(tenant.filialId);
+        recentRevoked = consentimentoRepository.save(recentRevoked);
+
+        ConsentimentoPrivacidade activeConsent = new ConsentimentoPrivacidade();
+        activeConsent.setTitularId(String.valueOf(user.getIdUsuario()));
+        activeConsent.setTipoTitular("USUARIO");
+        activeConsent.setFinalidade("ACESSO_SISTEMA");
+        activeConsent.setVersaoTermo("2025-01");
+        activeConsent.setOrigem("WEB");
+        activeConsent.setStatus("ATIVO");
+        activeConsent.setAceitoEm(LocalDateTime.now().minusDays(500));
+        activeConsent.setEmpresaId(tenant.empresaId);
+        activeConsent.setFilialId(tenant.filialId);
+        activeConsent = consentimentoRepository.save(activeConsent);
 
         // 3) Cliente inativo antigo COM venda e NF-e emitida (retencao fiscal): anonimiza PII cadastral, NUNCA deleta venda/NF
         Cliente oldInactiveWithFiscal = criarCliente(
@@ -822,6 +847,8 @@ class Onda1Fase4SecurityRegressionTests {
 
         assertThat(refreshTokenRepository.findById(oldToken.getIdRefreshToken())).isEmpty();
         assertThat(consentimentoRepository.findById(oldRevoked.getIdConsentimento())).isEmpty();
+        assertThat(consentimentoRepository.findById(recentRevoked.getIdConsentimento())).isPresent();
+        assertThat(consentimentoRepository.findById(activeConsent.getIdConsentimento())).isPresent();
 
         Cliente reloadedWithFiscal = clienteRepository.findById(oldInactiveWithFiscal.getIdCliente()).orElseThrow();
         assertThat(reloadedWithFiscal.getAnonimizadoEm()).isNotNull();

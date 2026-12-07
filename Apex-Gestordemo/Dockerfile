@@ -54,6 +54,6 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=40.0 -
 EXPOSE 8080
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=45s --retries=12 \
-  CMD ["java", "-cp", "/app", "HealthProbe"]
+  CMD ["env", "JAVA_TOOL_OPTIONS=-XX:InitialRAMPercentage=2.0 -XX:MaxRAMPercentage=5.0", "java", "-cp", "/app", "HealthProbe"]
 
 ENTRYPOINT ["java", "-Djava.io.tmpdir=/tmp", "-jar", "/app/apex-gestor-api.jar"]

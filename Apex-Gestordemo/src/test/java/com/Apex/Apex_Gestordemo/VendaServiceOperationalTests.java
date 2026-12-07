@@ -1,6 +1,7 @@
 package com.Apex.Apex_Gestordemo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -8,6 +9,7 @@ import DTO.RecebimentoVendaRequestDTO;
 import Model.*;
 import Repository.*;
 import Service.*;
+import com.apexgestor.shared.web.TenantContextMissingException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,8 +61,8 @@ class VendaServiceOperationalTests {
         cliente = new Cliente(); cliente.setIdCliente(4L); cliente.setNomeRazao("Cliente");
         vendedor = new Usuario(); vendedor.setIdUsuario(5L); vendedor.setNome("Vendedor");
         request = new MockHttpServletRequest();
-        when(privacyGuardService.currentUserLogin(any())).thenReturn("vendedor");
-        when(vendaRepository.save(any(Venda.class))).thenAnswer(invocation -> {
+        lenient().when(privacyGuardService.currentUserLogin(any())).thenReturn("vendedor");
+        lenient().when(vendaRepository.save(any(Venda.class))).thenAnswer(invocation -> {
             Venda venda = invocation.getArgument(0);
             if (venda.getIdVenda() == null) venda.setIdVenda(11L);
             return venda;
@@ -121,6 +123,72 @@ class VendaServiceOperationalTests {
         assertThat(recusada.getStatusOperacional()).isEqualTo(VendaStatus.EM_ATENDIMENTO);
         assertThat(recusada.getMotivoRecusa()).isEqualTo("Preço divergente");
         verify(vendaEventoRepository).save(argThat(e -> "RECUSADA_CAIXA".equals(e.getEvento())));
+    }
+
+    @Test
+    void cancelarVendaSemTenantFalhaFechadoComTenantContextMissingException() {
+        assertThatThrownBy(() -> service.cancelarVenda(11L))
+                .isInstanceOf(TenantContextMissingException.class);
+        assertThatThrownBy(() -> service.cancelarVenda(11L, null, 2L))
+                .isInstanceOf(TenantContextMissingException.class);
+        assertThatThrownBy(() -> service.cancelarVenda(11L, 1L, 0L, "Erro", request))
+                .isInstanceOf(TenantContextMissingException.class);
+        verify(vendaRepository, never()).findById(any());
+        verify(caixaService, never()).registrarEstornoVenda(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void cancelarVendaEmDinheiroComTrocoEstornaLiquidoSemSuperEstornarCaixa() {
+        FormaPagamento dinheiro = new FormaPagamento();
+        dinheiro.setIdFormaPagamento(9L);
+        dinheiro.setNome("Dinheiro");
+        dinheiro.setModalidadePadrao("DINHEIRO");
+
+        // Caso 1: registro legado/bruto em que valorPago (100.00) inclui valorTroco (20.00) sobre venda de 80.00
+        Venda vendaBruta = vendaParaTeste();
+        vendaBruta.setIdVenda(11L);
+        vendaBruta.setEmpresaId(1L);
+        vendaBruta.setFilialId(2L);
+        vendaBruta.setCaixaSessaoId(8L);
+        vendaBruta.setValorTotal(new BigDecimal("80.00"));
+        vendaBruta.setStatusOperacional(VendaStatus.FINALIZADA);
+        VendaPagamento pagBruto = new VendaPagamento();
+        pagBruto.setVenda(vendaBruta);
+        pagBruto.setFormaPagamento(dinheiro);
+        pagBruto.setValorPago(new BigDecimal("100.00"));
+        pagBruto.setValorTroco(new BigDecimal("20.00"));
+        pagBruto.setStatusPagamento("RECEBIDO");
+        vendaBruta.setPagamentos(new ArrayList<>(List.of(pagBruto)));
+        when(vendaRepository.findByIdVendaAndEmpresaIdAndFilialId(11L, 1L, 2L)).thenReturn(Optional.of(vendaBruta));
+
+        Venda canceladaBruta = service.cancelarVenda(11L, 1L, 2L, "Desistencia do cliente", request);
+
+        assertThat(canceladaBruta.getStatusOperacional()).isEqualTo(VendaStatus.CANCELADA);
+        assertThat(pagBruto.getStatusPagamento()).isEqualTo("CANCELADO");
+        verify(caixaService).registrarEstornoVenda(
+                8L, new BigDecimal("80.00"), 11L, 1L, 2L, request);
+
+        // Caso 2: fluxo receberNoCaixa onde valorPago ja foi salvo liquido (20.00) com valorTroco (5.00)
+        Venda vendaLiquida = vendaParaTeste();
+        vendaLiquida.setIdVenda(12L);
+        vendaLiquida.setEmpresaId(1L);
+        vendaLiquida.setFilialId(2L);
+        vendaLiquida.setCaixaSessaoId(8L);
+        vendaLiquida.setValorTotal(new BigDecimal("20.00"));
+        vendaLiquida.setStatusOperacional(VendaStatus.FINALIZADA);
+        VendaPagamento pagLiquido = new VendaPagamento();
+        pagLiquido.setVenda(vendaLiquida);
+        pagLiquido.setFormaPagamento(dinheiro);
+        pagLiquido.setValorPago(new BigDecimal("20.00"));
+        pagLiquido.setValorTroco(new BigDecimal("5.00"));
+        pagLiquido.setStatusPagamento("RECEBIDO");
+        vendaLiquida.setPagamentos(new ArrayList<>(List.of(pagLiquido)));
+        when(vendaRepository.findByIdVendaAndEmpresaIdAndFilialId(12L, 1L, 2L)).thenReturn(Optional.of(vendaLiquida));
+
+        service.cancelarVenda(12L, 1L, 2L, "Estorno exato", request);
+
+        verify(caixaService).registrarEstornoVenda(
+                8L, new BigDecimal("20.00"), 12L, 1L, 2L, request);
     }
 
     private Venda vendaParaTeste() {
