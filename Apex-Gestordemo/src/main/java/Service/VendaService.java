@@ -7,6 +7,7 @@ import Model.*;
 import Repository.*;
 import com.apexgestor.estoque.UnidadeMedidaConversaoService;
 import jakarta.servlet.http.HttpServletRequest;
+import com.apexgestor.shared.web.TenantContextMissingException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -543,6 +544,10 @@ public class VendaService {
 
     @Transactional
     public Venda cancelarVenda(Long id, Long empresaId, Long filialId, String motivo, HttpServletRequest request) {
+        if (empresaId == null || empresaId <= 0 || filialId == null || filialId <= 0) {
+            throw new TenantContextMissingException(
+                    "Contexto de empresa e filial valido e obrigatorio para cancelar venda.");
+        }
         Venda venda = getScoped(id, empresaId, filialId);
         if (venda.getStatusOperacional() == VendaStatus.CANCELADA) {
             throw new IllegalArgumentException("Venda ja cancelada.");
@@ -551,12 +556,21 @@ public class VendaService {
             devolverEstoque(venda, TipoMovimentacaoEstoque.CANCELAMENTO_VENDA, "Cancelamento de venda");
             venda.setEstoqueMovimentado(false);
         }
+        BigDecimal excessoTrocoRestante = calcularExcessoPagamentosParaTroco(venda);
         BigDecimal estornoDinheiro = BigDecimal.ZERO;
         if (venda.getPagamentos() != null) {
             for (VendaPagamento vp : venda.getPagamentos()) {
                 if (!"CANCELADO".equalsIgnoreCase(vp.getStatusPagamento())) {
                     if (vp.getFormaPagamento() != null && isDinheiro(vp.getFormaPagamento())) {
-                        estornoDinheiro = estornoDinheiro.add(nvl(vp.getValorPago()));
+                        BigDecimal valorPago = nvl(vp.getValorPago());
+                        BigDecimal trocoLinha = nvl(vp.getValorTroco()).max(BigDecimal.ZERO);
+                        BigDecimal abatimentoTroco = excessoTrocoRestante == null
+                                ? trocoLinha
+                                : trocoLinha.min(excessoTrocoRestante);
+                        if (excessoTrocoRestante != null) {
+                            excessoTrocoRestante = excessoTrocoRestante.subtract(abatimentoTroco).max(BigDecimal.ZERO);
+                        }
+                        estornoDinheiro = estornoDinheiro.add(valorPago.subtract(abatimentoTroco).max(BigDecimal.ZERO));
                     }
                     vp.setStatusPagamento("CANCELADO");
                 }
@@ -581,8 +595,23 @@ public class VendaService {
 
     @Transactional
     public Venda cancelarVenda(Long id) {
-        Venda venda = vendaRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Venda nao encontrada"));
-        return cancelarVenda(id, venda.getEmpresaId(), venda.getFilialId(), "Cancelamento administrativo", null);
+        throw new TenantContextMissingException(
+                "Contexto de empresa e filial valido e obrigatorio para cancelar venda.");
+    }
+
+    private BigDecimal calcularExcessoPagamentosParaTroco(Venda venda) {
+        if (venda.getValorTotal() == null) {
+            return null;
+        }
+        BigDecimal somaPagamentosAtivos = BigDecimal.ZERO;
+        if (venda.getPagamentos() != null) {
+            for (VendaPagamento vp : venda.getPagamentos()) {
+                if (!"CANCELADO".equalsIgnoreCase(vp.getStatusPagamento())) {
+                    somaPagamentosAtivos = somaPagamentosAtivos.add(nvl(vp.getValorPago()));
+                }
+            }
+        }
+        return somaPagamentosAtivos.subtract(venda.getValorTotal()).max(BigDecimal.ZERO);
     }
 
     @Transactional

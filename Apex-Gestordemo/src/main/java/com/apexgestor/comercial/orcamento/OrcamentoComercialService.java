@@ -861,7 +861,7 @@ public class OrcamentoComercialService {
             }
         }
 
-        BigDecimal liquidoEsperado = nvl(orc.getValorLiquido()).subtract(nvl(orc.getValorFrete())).max(BigDecimal.ZERO);
+        BigDecimal liquidoEsperado = nvl(orc.getValorLiquido()).max(BigDecimal.ZERO);
         if (vendaCriada.getValorTotal() == null || vendaCriada.getValorTotal().compareTo(liquidoEsperado) != 0
                 || vendaCriada.getDesconto() == null || vendaCriada.getDesconto().compareTo(nvl(orc.getValorDesconto())) != 0) {
             vendaCriada.setValorBruto(nvl(orc.getValorBruto()));

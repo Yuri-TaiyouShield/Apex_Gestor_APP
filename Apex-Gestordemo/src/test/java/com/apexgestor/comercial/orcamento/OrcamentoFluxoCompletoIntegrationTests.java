@@ -274,6 +274,49 @@ class OrcamentoFluxoCompletoIntegrationTests {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void orcamentoComValorFretePreservaFreteNoValorTotalDaVendaConvertida() throws Exception {
+        String tokenVendedor = login("v5_vendedor", "Apex@2026");
+        Cliente cliente = clienteRepository.findByEmpresaIdAndFilialIdOrderByNomeRazaoAsc(1L, 1L)
+                .stream().findFirst().orElseThrow();
+        Produto produto = criarProduto("Disjuntor Frete " + System.nanoTime(), "UN", new BigDecimal("25.00"), new BigDecimal("20.0000"));
+
+        MvcResult createRes = mvc.perform(post("/api/v1/comercial/orcamentos")
+                        .header("Authorization", "Bearer " + tokenVendedor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.ofEntries(
+                                Map.entry("clienteId", cliente.getIdCliente()),
+                                Map.entry("validade", LocalDate.now().plusDays(10).toString()),
+                                Map.entry("valorFrete", new BigDecimal("35.00")),
+                                Map.entry("itens", List.of(Map.of(
+                                        "produtoId", produto.getIdProduto(),
+                                        "unidadeMedida", "UN",
+                                        "quantidade", new BigDecimal("4.0000"))))))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.valorBruto").value(100.00))
+                .andExpect(jsonPath("$.valorFrete").value(35.00))
+                .andExpect(jsonPath("$.valorLiquido").value(135.00))
+                .andReturn();
+        long orcId = json.readTree(createRes.getResponse().getContentAsString()).get("id").asLong();
+
+        MvcResult convRes = mvc.perform(post("/api/v1/comercial/orcamentos/" + orcId + "/converter-venda")
+                        .header("Authorization", "Bearer " + tokenVendedor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valorFrete").value(35.00))
+                .andExpect(jsonPath("$.valorLiquido").value(135.00))
+                .andExpect(jsonPath("$.vendaConvertidaId").isNumber())
+                .andReturn();
+        long vendaId = json.readTree(convRes.getResponse().getContentAsString()).get("vendaConvertidaId").asLong();
+
+        mvc.perform(get("/api/vendas/" + vendaId)
+                        .header("Authorization", "Bearer " + tokenVendedor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valorBruto").value(100.00))
+                .andExpect(jsonPath("$.valorTotal").value(135.00));
+    }
+
     private int countRows(String sql) {
         Integer count = jdbc.queryForObject(sql, Integer.class);
         return count != null ? count : 0;

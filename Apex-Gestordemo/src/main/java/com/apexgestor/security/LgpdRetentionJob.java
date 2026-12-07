@@ -105,11 +105,8 @@ public class LgpdRetentionJob {
     }
 
     private int purgeOldRevokedConsents(LocalDateTime cutoff) {
-        List<ConsentimentoPrivacidade> expiredConsents = consentimentoRepository.findAll().stream()
-                .filter(c -> "REVOGADO".equalsIgnoreCase(c.getStatus())
-                        && c.getRevogadoEm() != null
-                        && c.getRevogadoEm().isBefore(cutoff))
-                .toList();
+        List<ConsentimentoPrivacidade> expiredConsents = consentimentoRepository
+                .findByStatusAndRevogadoEmBefore("REVOGADO", cutoff);
         if (expiredConsents.isEmpty()) {
             return 0;
         }

@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, tap } from 'rxjs';
+import { Observable, map, tap } from 'rxjs';
 
 import { Cliente, EstoqueMovimentacao, Fornecedor, Produto } from '../models/catalog.models';
 import { PageQueryParams, PageResponse } from '../models/pagination.models';
@@ -14,7 +14,7 @@ export class CatalogApiService {
   }
 
   productsPage(query: PageQueryParams = {}): Observable<PageResponse<Produto>> {
-    return this.transport.listPage<Produto>('/api/produtos', query);
+    return this.transport.listPage<Produto>('/api/produtos/paginado', query);
   }
 
   clients(): Observable<Cliente[]> {
@@ -22,18 +22,22 @@ export class CatalogApiService {
   }
 
   clientsPage(query: PageQueryParams = {}): Observable<PageResponse<Cliente>> {
-    return this.transport.listPage<Cliente>('/api/clientes', query);
+    return this.transport.listPage<Cliente>('/api/clientes/paginado', query);
   }
 
   suppliersPage(query: PageQueryParams = {}): Observable<PageResponse<Fornecedor>> {
-    return this.transport.listPage<Fornecedor>('/api/fornecedores', query);
+    return this.transport.listPage<Fornecedor>('/api/fornecedores/paginado', query);
   }
 
   listEstoqueMovimentacoes(produtoId?: number): Observable<EstoqueMovimentacao[]> {
-    const params = this.transport.buildParams({
-      produtoId: produtoId !== undefined ? String(produtoId) : undefined
-    });
-    return this.transport.getWithOptionalParams<EstoqueMovimentacao[]>('/api/estoque/movimentacoes', params);
+    if (produtoId !== undefined && produtoId !== null) {
+      return this.transport.getWithOptionalParams<EstoqueMovimentacao[]>(
+        `/api/estoque/movimentacoes/produto/${produtoId}`
+      );
+    }
+    return this.transport
+      .listPage<EstoqueMovimentacao>('/api/estoque/movimentacoes/paginado', { size: 100 })
+      .pipe(map((page) => page.content));
   }
 
   registrarMovimentacaoEstoque(payload: EstoqueMovimentacao): Observable<EstoqueMovimentacao> {
