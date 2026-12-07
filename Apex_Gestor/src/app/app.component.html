@@ -203,7 +203,9 @@
       </ion-header>
 
       @if (!isCommerce()) {
-        <app-workspace-tab-bar></app-workspace-tab-bar>
+        @defer (when workspaceTabs.tabs().length > 0; prefetch on idle) {
+          <app-workspace-tab-bar></app-workspace-tab-bar>
+        }
       }
 
       <ion-router-outlet [animated]="false"></ion-router-outlet>
@@ -223,6 +225,10 @@
     </div>
   }
 
-  <app-dialog-host></app-dialog-host>
-  <app-toast-host></app-toast-host>
+  @defer (when dialog?.active(); prefetch on idle) {
+    <app-dialog-host></app-dialog-host>
+  }
+  @defer (when (toast?.items()?.length ?? 0) > 0; prefetch on idle) {
+    <app-toast-host></app-toast-host>
+  }
 </ion-app>

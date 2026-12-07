@@ -1,4 +1,3 @@
-import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -13,7 +12,7 @@ import { currency } from '../core/view-utils';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, IonContent, IonSearchbar, IonButton, IonIcon, IonChip, IonLabel, IonBadge, RouterLink],
+  imports: [FormsModule, IonContent, IonSearchbar, IonButton, IonIcon, IonChip, IonLabel, IonBadge, RouterLink],
   template: `
     <ion-content>
       <main class="store-page">
@@ -51,7 +50,9 @@ import { currency } from '../core/view-utils';
                 }
               </div>
               <div class="product-body">
-                <ion-badge color="success" *ngIf="product.quantidadeEstoque > 0">Disponível</ion-badge>
+                @if (product.quantidadeEstoque > 0) {
+                  <ion-badge color="success">Disponível</ion-badge>
+                }
                 <h2>{{ product.descricao }}</h2>
                 <p>{{ product.marca || 'Apex' }} | {{ product.categoria?.descricao || 'Geral' }}</p>
                 <strong>{{ money(product.valorVenda) }}</strong>

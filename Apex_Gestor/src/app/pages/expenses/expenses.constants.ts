@@ -1,36 +1,12 @@
 import { CrudListDefaults } from '../../core/crud-list-state';
-import { ApexRole, Despesa } from '../../core/models';
+import { Despesa } from '../../core/models';
 import { ApexBadgeTone } from '../../shared/ui';
+import { EXPENSE_MANAGE_ROLES } from '../tier-b-role-policies';
 
-export const EXPENSE_VIEW_ROLES: ApexRole[] = [
-  'ROLE_SYSADMIN',
-  'ROLE_DONO',
-  'ROLE_DONO_GERENTE',
-  'ROLE_ADMIN',
-  'ROLE_ADMINISTRACAO',
-  'ROLE_GERENTE',
-  'ROLE_GESTOR',
-  'ROLE_ADMIN_MASTER',
-  'ROLE_FINANCEIRO',
-  'ROLE_FINANCAS',
-  'ROLE_AUDITOR',
-  'ROLE_CONTADOR'
-];
+export { EXPENSE_MANAGE_ROLES, EXPENSE_VIEW_ROLES } from '../tier-b-role-policies';
 
-export const EXPENSE_MANAGE_ROLES: ApexRole[] = [
-  'ROLE_SYSADMIN',
-  'ROLE_DONO',
-  'ROLE_DONO_GERENTE',
-  'ROLE_ADMIN',
-  'ROLE_ADMINISTRACAO',
-  'ROLE_GERENTE',
-  'ROLE_GESTOR',
-  'ROLE_FINANCEIRO',
-  'ROLE_FINANCAS'
-];
-
-export const EXPENSE_SETTLE_ROLES: ApexRole[] = EXPENSE_MANAGE_ROLES;
-export const EXPENSE_CANCEL_ROLES: ApexRole[] = EXPENSE_MANAGE_ROLES;
+export const EXPENSE_SETTLE_ROLES = EXPENSE_MANAGE_ROLES;
+export const EXPENSE_CANCEL_ROLES = EXPENSE_MANAGE_ROLES;
 
 export const EXPENSE_LIST_DEFAULTS: CrudListDefaults = {
   status: 'all',

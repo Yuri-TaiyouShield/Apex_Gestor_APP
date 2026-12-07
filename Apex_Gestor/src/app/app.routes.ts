@@ -1,19 +1,21 @@
 import { Routes } from '@angular/router';
 
 import { featureGuard, requireAuthGuard, roleGuard } from './core/auth.guard';
-import { TIER_B_ROLE_POLICIES } from './pages/entity-crud.constants';
-import { EXPENSE_MANAGE_ROLES, EXPENSE_VIEW_ROLES } from './pages/expenses/expenses.constants';
 import {
+  EXPENSE_MANAGE_ROLES,
+  EXPENSE_VIEW_ROLES,
   PAYMENT_CONDITION_MANAGE_ROLES,
-  PAYMENT_CONDITION_VIEW_ROLES
-} from './pages/payment-conditions.constants';
-import {
+  PAYMENT_CONDITION_VIEW_ROLES,
   PRODUCT_CREATE_ROLES,
   PRODUCT_EDIT_ROLES,
-  PRODUCT_VIEW_ROLES
-} from './pages/products/products.constants';
-import { SUPPLIER_VIEW_ROLES, SUPPLIER_WRITE_ROLES } from './pages/suppliers/suppliers.constants';
-import { USER_MANAGE_ROLES, USER_VIEW_ROLES } from './pages/users/users.constants';
+  PRODUCT_VIEW_ROLES,
+  SUPPLIER_VIEW_ROLES,
+  SUPPLIER_WRITE_ROLES,
+  TIER_B_ROLE_POLICIES,
+  USER_MANAGE_ROLES,
+  USER_VIEW_ROLES
+} from './pages/tier-b-role-policies';
+import { ApexFeatureKey } from './core/feature-menu.config';
 
 const MANAGER_ROLES = ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_GERENTE'];
 const ADMIN_MANAGEMENT_ROLES = [...MANAGER_ROLES, 'ROLE_ADMIN_MASTER', 'ROLE_ADMINISTRACAO'];
@@ -41,6 +43,55 @@ const SALES_ROLES = [...CASHIER_ROLES, 'ROLE_VENDEDOR'];
 const CLIENT_EDIT_ROLES = [...MANAGER_ROLES, 'ROLE_ADMINISTRACAO', 'ROLE_GESTOR', 'ROLE_SUPERVISOR'];
 const CLIENT_VIEW_ROLES = [...SALES_ROLES, 'ROLE_ADMINISTRACAO', 'ROLE_GESTOR', 'ROLE_SUPERVISOR', 'ROLE_AUDITOR', 'ROLE_CONTADOR'];
 const INVOICE_ENTRY_ROLES = [...ADMIN_MANAGEMENT_ROLES, 'ROLE_FINANCEIRO', 'ROLE_FINANCAS', 'ROLE_DESPACHANTE', 'ROLE_ESTOQUISTA', 'ROLE_SUPERVISOR', 'ROLE_GESTOR'];
+
+const loadEntityList = () => import('./pages/entity-list.page').then((m) => m.EntityListPage);
+const loadEntityForm = () => import('./pages/entity-form.page').then((m) => m.EntityFormPage);
+const loadEntityDetail = () => import('./pages/entity-detail.page').then((m) => m.EntityDetailPage);
+
+function tierBRoutes(
+  path: string,
+  entity: string,
+  titles: readonly [string, string, string, string],
+  features?: ApexFeatureKey[]
+): Routes {
+  const policy = TIER_B_ROLE_POLICIES[entity];
+  const guards = features?.length ? [roleGuard, featureGuard] : [roleGuard];
+  const extra = features?.length ? { features } : {};
+  return [
+    { path, title: titles[0], canActivate: guards, data: { entity, reuseOnQueryParams: true, roles: policy.view, ...extra }, loadComponent: loadEntityList },
+    { path: `${path}/new`, title: titles[1], canActivate: guards, data: { entity, mode: 'create', roles: policy.create, ...extra }, loadComponent: loadEntityForm },
+    { path: `${path}/:id/edit`, title: titles[2], canActivate: guards, data: { entity, mode: 'edit', roles: policy.edit, ...extra }, loadComponent: loadEntityForm },
+    { path: `${path}/:id`, title: titles[3], canActivate: guards, data: { entity, mode: 'detail', roles: policy.view, ...extra }, loadComponent: loadEntityDetail }
+  ];
+}
+
+function crudRoutes(
+  path: string,
+  entity: string,
+  titles: readonly [string, string, string, string],
+  roles: readonly [readonly string[], readonly string[], readonly string[]],
+  loaders: readonly [NonNullable<Routes[number]['loadComponent']>, NonNullable<Routes[number]['loadComponent']>, NonNullable<Routes[number]['loadComponent']>],
+  features?: ApexFeatureKey[]
+): Routes {
+  const guards = features?.length ? [roleGuard, featureGuard] : [roleGuard];
+  const extra = features?.length ? { features } : {};
+  return [
+    { path, title: titles[0], canActivate: guards, data: { entity, reuseOnQueryParams: true, roles: roles[0], ...extra }, loadComponent: loaders[0] },
+    { path: `${path}/new`, title: titles[1], canActivate: guards, data: { mode: 'create', roles: roles[1], ...extra }, loadComponent: loaders[1] },
+    { path: `${path}/:id/edit`, title: titles[2], canActivate: guards, data: { mode: 'edit', roles: roles[2], ...extra }, loadComponent: loaders[1] },
+    { path: `${path}/:id`, title: titles[3], canActivate: guards, data: { mode: 'detail', roles: roles[0], ...extra }, loadComponent: loaders[2] }
+  ];
+}
+
+function financeRoute(
+  path: string,
+  title: string,
+  roles: readonly string[],
+  loadComponent: NonNullable<Routes[number]['loadComponent']>,
+  features: ApexFeatureKey[] = ['FINANCIAL_CORE']
+): Routes[number] {
+  return { path, title, canActivate: [roleGuard, featureGuard], data: { roles, features }, loadComponent };
+}
 
 export const routes: Routes = [
   {
@@ -71,118 +122,50 @@ export const routes: Routes = [
     title: 'Acesso',
     loadComponent: () => import('./pages/login.page').then((m) => m.LoginPage)
   },
-  {
-    path: 'products',
-    title: 'Produtos',
-    canActivate: [roleGuard],
-    data: { entity: 'products', reuseOnQueryParams: true, roles: PRODUCT_VIEW_ROLES },
-    loadComponent: () => import('./pages/products/products-list.page').then((m) => m.ProductsListPage)
-  },
-  {
-    path: 'products/new',
-    title: 'Novo produto',
-    canActivate: [roleGuard],
-    data: { mode: 'create', roles: PRODUCT_CREATE_ROLES },
-    loadComponent: () => import('./pages/products/product-form.page').then((m) => m.ProductFormPage)
-  },
-  {
-    path: 'products/:id/edit',
-    title: 'Editar produto',
-    canActivate: [roleGuard],
-    data: { mode: 'edit', roles: PRODUCT_EDIT_ROLES },
-    loadComponent: () => import('./pages/products/product-form.page').then((m) => m.ProductFormPage)
-  },
-  {
-    path: 'products/:id',
-    title: 'Detalhes do produto',
-    canActivate: [roleGuard],
-    data: { mode: 'detail', roles: PRODUCT_VIEW_ROLES },
-    loadComponent: () => import('./pages/products/product-detail.page').then((m) => m.ProductDetailPage)
-  },
-  {
-    path: 'clients',
-    title: 'Clientes',
-    canActivate: [roleGuard],
-    data: { entity: 'clients', reuseOnQueryParams: true, roles: CLIENT_VIEW_ROLES },
-    loadComponent: () => import('./pages/clients/clients-list.page').then((m) => m.ClientsListPage)
-  },
-  {
-    path: 'clients/new',
-    title: 'Novo cliente',
-    canActivate: [roleGuard],
-    data: { mode: 'create', roles: [...CLIENT_EDIT_ROLES, 'ROLE_VENDEDOR'] },
-    loadComponent: () => import('./pages/clients/client-form.page').then((m) => m.ClientFormPage)
-  },
-  {
-    path: 'clients/:id/edit',
-    title: 'Editar cliente',
-    canActivate: [roleGuard],
-    data: { mode: 'edit', roles: CLIENT_EDIT_ROLES },
-    loadComponent: () => import('./pages/clients/client-form.page').then((m) => m.ClientFormPage)
-  },
-  {
-    path: 'clients/:id',
-    title: 'Detalhes do cliente',
-    canActivate: [roleGuard],
-    data: { mode: 'detail', roles: CLIENT_VIEW_ROLES },
-    loadComponent: () => import('./pages/clients/client-detail.page').then((m) => m.ClientDetailPage)
-  },
-  {
-    path: 'suppliers',
-    title: 'Fornecedores',
-    canActivate: [roleGuard],
-    data: { entity: 'suppliers', reuseOnQueryParams: true, roles: SUPPLIER_VIEW_ROLES },
-    loadComponent: () => import('./pages/suppliers/suppliers-list.page').then((m) => m.SuppliersListPage)
-  },
-  {
-    path: 'suppliers/new',
-    title: 'Novo fornecedor',
-    canActivate: [roleGuard],
-    data: { mode: 'create', roles: SUPPLIER_WRITE_ROLES },
-    loadComponent: () => import('./pages/suppliers/supplier-form.page').then((m) => m.SupplierFormPage)
-  },
-  {
-    path: 'suppliers/:id/edit',
-    title: 'Editar fornecedor',
-    canActivate: [roleGuard],
-    data: { mode: 'edit', roles: SUPPLIER_WRITE_ROLES },
-    loadComponent: () => import('./pages/suppliers/supplier-form.page').then((m) => m.SupplierFormPage)
-  },
-  {
-    path: 'suppliers/:id',
-    title: 'Detalhes do fornecedor',
-    canActivate: [roleGuard],
-    data: { mode: 'detail', roles: SUPPLIER_VIEW_ROLES },
-    loadComponent: () => import('./pages/suppliers/supplier-detail.page').then((m) => m.SupplierDetailPage)
-  },
-  {
-    path: 'users',
-    title: 'Funcionários e Usuários',
-    canActivate: [roleGuard],
-    data: { entity: 'users', reuseOnQueryParams: true, roles: USER_VIEW_ROLES },
-    loadComponent: () => import('./pages/users/users-list.page').then((m) => m.UsersListPage)
-  },
-  {
-    path: 'users/new',
-    title: 'Novo funcionário',
-    canActivate: [roleGuard],
-    data: { mode: 'create', roles: USER_MANAGE_ROLES },
-    loadComponent: () => import('./pages/users/user-form.page').then((m) => m.UserFormPage)
-  },
-  {
-    path: 'users/:id/edit',
-    title: 'Editar funcionário',
-    canActivate: [roleGuard],
-    data: { mode: 'edit', roles: USER_MANAGE_ROLES },
-    loadComponent: () => import('./pages/users/user-form.page').then((m) => m.UserFormPage)
-  },
-  {
-    path: 'users/:id',
-    title: 'Detalhes do funcionário',
-    canActivate: [roleGuard],
-    data: { mode: 'detail', roles: USER_VIEW_ROLES },
-    loadComponent: () => import('./pages/users/user-detail.page').then((m) => m.UserDetailPage)
-  },
+  ...crudRoutes(
+    'products',
+    'products',
+    ['Produtos', 'Novo produto', 'Editar produto', 'Detalhes do produto'],
+    [PRODUCT_VIEW_ROLES, PRODUCT_CREATE_ROLES, PRODUCT_EDIT_ROLES],
+    [
+      () => import('./pages/products/products-list.page').then((m) => m.ProductsListPage),
+      () => import('./pages/products/product-form.page').then((m) => m.ProductFormPage),
+      () => import('./pages/products/product-detail.page').then((m) => m.ProductDetailPage)
+    ]
+  ),
+  ...crudRoutes(
+    'clients',
+    'clients',
+    ['Clientes', 'Novo cliente', 'Editar cliente', 'Detalhes do cliente'],
+    [CLIENT_VIEW_ROLES, [...CLIENT_EDIT_ROLES, 'ROLE_VENDEDOR'], CLIENT_EDIT_ROLES],
+    [
+      () => import('./pages/clients/clients-list.page').then((m) => m.ClientsListPage),
+      () => import('./pages/clients/client-form.page').then((m) => m.ClientFormPage),
+      () => import('./pages/clients/client-detail.page').then((m) => m.ClientDetailPage)
+    ]
+  ),
+  ...crudRoutes(
+    'suppliers',
+    'suppliers',
+    ['Fornecedores', 'Novo fornecedor', 'Editar fornecedor', 'Detalhes do fornecedor'],
+    [SUPPLIER_VIEW_ROLES, SUPPLIER_WRITE_ROLES, SUPPLIER_WRITE_ROLES],
+    [
+      () => import('./pages/suppliers/suppliers-list.page').then((m) => m.SuppliersListPage),
+      () => import('./pages/suppliers/supplier-form.page').then((m) => m.SupplierFormPage),
+      () => import('./pages/suppliers/supplier-detail.page').then((m) => m.SupplierDetailPage)
+    ]
+  ),
+  ...crudRoutes(
+    'users',
+    'users',
+    ['Funcionários e Usuários', 'Novo funcionário', 'Editar funcionário', 'Detalhes do funcionário'],
+    [USER_VIEW_ROLES, USER_MANAGE_ROLES, USER_MANAGE_ROLES],
+    [
+      () => import('./pages/users/users-list.page').then((m) => m.UsersListPage),
+      () => import('./pages/users/user-form.page').then((m) => m.UserFormPage),
+      () => import('./pages/users/user-detail.page').then((m) => m.UserDetailPage)
+    ]
+  ),
   {
     path: 'pos',
     title: 'PDV',
@@ -215,153 +198,29 @@ export const routes: Routes = [
     data: { roles: INVOICE_ENTRY_ROLES },
     loadComponent: () => import('./pages/invoice-entry.page').then((m) => m.InvoiceEntryPage)
   },
-  {
-    path: 'expenses',
-    title: 'Despesas',
-    canActivate: [roleGuard, featureGuard],
-    data: { entity: 'expenses', reuseOnQueryParams: true, roles: EXPENSE_VIEW_ROLES, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/expenses/expenses-list.page').then((m) => m.ExpensesListPage)
-  },
-  {
-    path: 'expenses/new',
-    title: 'Nova despesa',
-    canActivate: [roleGuard, featureGuard],
-    data: { mode: 'create', roles: EXPENSE_MANAGE_ROLES, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/expenses/expense-form.page').then((m) => m.ExpenseFormPage)
-  },
-  {
-    path: 'expenses/:id/edit',
-    title: 'Editar despesa',
-    canActivate: [roleGuard, featureGuard],
-    data: { mode: 'edit', roles: EXPENSE_MANAGE_ROLES, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/expenses/expense-form.page').then((m) => m.ExpenseFormPage)
-  },
-  {
-    path: 'expenses/:id',
-    title: 'Detalhes da despesa',
-    canActivate: [roleGuard, featureGuard],
-    data: { mode: 'detail', roles: EXPENSE_VIEW_ROLES, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/expenses/expense-detail.page').then((m) => m.ExpenseDetailPage)
-  },
-  {
-    path: 'finance',
-    title: 'Financeiro inteligente',
-    canActivate: [roleGuard, featureGuard],
-    data: { roles: FINANCE_COMPLIANCE_ROLES, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/finance-compliance.page').then((m) => m.FinanceCompliancePage)
-  },
-  {
-    path: 'finance/foundation',
-    title: 'Fundação Financeira',
-    canActivate: [roleGuard, featureGuard],
-    data: { roles: FINANCE_FOUNDATION_ROLES, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/finance-foundation.page').then((m) => m.FinanceFoundationPage)
-  },
-  {
-    path: 'finance/dre',
-    title: 'DRE Gerencial',
-    canActivate: [roleGuard, featureGuard],
-    data: { roles: FINANCE_FOUNDATION_ROLES, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/finance-dre.page').then((m) => m.FinanceDrePage)
-  },
-  {
-    path: 'finance/cash-flow',
-    title: 'Fluxo de Caixa',
-    canActivate: [roleGuard, featureGuard],
-    data: { roles: FINANCE_FOUNDATION_ROLES, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/finance-cash-flow.page').then((m) => m.FinanceCashFlowPage)
-  },
-  {
-    path: 'finance/indicators',
-    title: 'Inteligência Administrativa',
-    canActivate: [roleGuard, featureGuard],
-    data: { roles: FINANCE_FOUNDATION_ROLES, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/finance-indicators.page').then((m) => m.FinanceIndicatorsPage)
-  },
-  {
-    path: 'finance/budget',
-    title: 'Orçamento Empresarial',
-    canActivate: [roleGuard, featureGuard],
-    data: { roles: FINANCE_FOUNDATION_ROLES, features: ['FINANCIAL_CORE', 'ADVANCED_FINANCE'] },
-    loadComponent: () => import('./pages/finance-budget.page').then((m) => m.FinanceBudgetPage)
-  },
-  {
-    path: 'finance/forecast',
-    title: 'Planejamento & Forecast',
-    canActivate: [roleGuard, featureGuard],
-    data: { roles: FINANCE_FOUNDATION_ROLES, features: ['FINANCIAL_CORE', 'ADVANCED_FINANCE'] },
-    loadComponent: () => import('./pages/finance-forecast.page').then((m) => m.FinanceForecastPage)
-  },
-  {
-    path: 'finance-operations',
-    title: 'Financeiro operacional',
-    canActivate: [roleGuard, featureGuard],
-    data: { roles: FINANCE_ROLES, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/finance-operations.page').then((m) => m.FinanceOperationsPage)
-  },
-  {
-    path: 'reports',
-    title: 'Relatorios',
-    canActivate: [roleGuard, featureGuard],
-    data: { roles: FINANCE_FOUNDATION_ROLES, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/reports.page').then((m) => m.ReportsPage)
-  },
-  {
-    path: 'expense-types',
-    title: 'Tipos de Despesa',
-    canActivate: [roleGuard, featureGuard],
-    data: { entity: 'expenseTypes', reuseOnQueryParams: true, roles: TIER_B_ROLE_POLICIES['expenseTypes'].view, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/entity-list.page').then((m) => m.EntityListPage)
-  },
-  {
-    path: 'expense-types/new',
-    title: 'Novo tipo de despesa',
-    canActivate: [roleGuard, featureGuard],
-    data: { entity: 'expenseTypes', mode: 'create', roles: TIER_B_ROLE_POLICIES['expenseTypes'].create, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/entity-form.page').then((m) => m.EntityFormPage)
-  },
-  {
-    path: 'expense-types/:id/edit',
-    title: 'Editar tipo de despesa',
-    canActivate: [roleGuard, featureGuard],
-    data: { entity: 'expenseTypes', mode: 'edit', roles: TIER_B_ROLE_POLICIES['expenseTypes'].edit, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/entity-form.page').then((m) => m.EntityFormPage)
-  },
-  {
-    path: 'expense-types/:id',
-    title: 'Detalhes do tipo de despesa',
-    canActivate: [roleGuard, featureGuard],
-    data: { entity: 'expenseTypes', mode: 'detail', roles: TIER_B_ROLE_POLICIES['expenseTypes'].view, features: ['FINANCIAL_CORE'] },
-    loadComponent: () => import('./pages/entity-detail.page').then((m) => m.EntityDetailPage)
-  },
-  {
-    path: 'payment-methods',
-    title: 'Formas de Pagamento',
-    canActivate: [roleGuard],
-    data: { entity: 'paymentMethods', reuseOnQueryParams: true, roles: TIER_B_ROLE_POLICIES['paymentMethods'].view },
-    loadComponent: () => import('./pages/entity-list.page').then((m) => m.EntityListPage)
-  },
-  {
-    path: 'payment-methods/new',
-    title: 'Nova forma de pagamento',
-    canActivate: [roleGuard],
-    data: { entity: 'paymentMethods', mode: 'create', roles: TIER_B_ROLE_POLICIES['paymentMethods'].create },
-    loadComponent: () => import('./pages/entity-form.page').then((m) => m.EntityFormPage)
-  },
-  {
-    path: 'payment-methods/:id/edit',
-    title: 'Editar forma de pagamento',
-    canActivate: [roleGuard],
-    data: { entity: 'paymentMethods', mode: 'edit', roles: TIER_B_ROLE_POLICIES['paymentMethods'].edit },
-    loadComponent: () => import('./pages/entity-form.page').then((m) => m.EntityFormPage)
-  },
-  {
-    path: 'payment-methods/:id',
-    title: 'Detalhes da forma de pagamento',
-    canActivate: [roleGuard],
-    data: { entity: 'paymentMethods', mode: 'detail', roles: TIER_B_ROLE_POLICIES['paymentMethods'].view },
-    loadComponent: () => import('./pages/entity-detail.page').then((m) => m.EntityDetailPage)
-  },
+  ...crudRoutes(
+    'expenses',
+    'expenses',
+    ['Despesas', 'Nova despesa', 'Editar despesa', 'Detalhes da despesa'],
+    [EXPENSE_VIEW_ROLES, EXPENSE_MANAGE_ROLES, EXPENSE_MANAGE_ROLES],
+    [
+      () => import('./pages/expenses/expenses-list.page').then((m) => m.ExpensesListPage),
+      () => import('./pages/expenses/expense-form.page').then((m) => m.ExpenseFormPage),
+      () => import('./pages/expenses/expense-detail.page').then((m) => m.ExpenseDetailPage)
+    ],
+    ['FINANCIAL_CORE']
+  ),
+  financeRoute('finance', 'Financeiro inteligente', FINANCE_COMPLIANCE_ROLES, () => import('./pages/finance-compliance.page').then((m) => m.FinanceCompliancePage)),
+  financeRoute('finance/foundation', 'Fundação Financeira', FINANCE_FOUNDATION_ROLES, () => import('./pages/finance-foundation.page').then((m) => m.FinanceFoundationPage)),
+  financeRoute('finance/dre', 'DRE Gerencial', FINANCE_FOUNDATION_ROLES, () => import('./pages/finance-dre.page').then((m) => m.FinanceDrePage)),
+  financeRoute('finance/cash-flow', 'Fluxo de Caixa', FINANCE_FOUNDATION_ROLES, () => import('./pages/finance-cash-flow.page').then((m) => m.FinanceCashFlowPage)),
+  financeRoute('finance/indicators', 'Inteligência Administrativa', FINANCE_FOUNDATION_ROLES, () => import('./pages/finance-indicators.page').then((m) => m.FinanceIndicatorsPage)),
+  financeRoute('finance/budget', 'Orçamento Empresarial', FINANCE_FOUNDATION_ROLES, () => import('./pages/finance-budget.page').then((m) => m.FinanceBudgetPage), ['FINANCIAL_CORE', 'ADVANCED_FINANCE']),
+  financeRoute('finance/forecast', 'Planejamento & Forecast', FINANCE_FOUNDATION_ROLES, () => import('./pages/finance-forecast.page').then((m) => m.FinanceForecastPage), ['FINANCIAL_CORE', 'ADVANCED_FINANCE']),
+  financeRoute('finance-operations', 'Financeiro operacional', FINANCE_ROLES, () => import('./pages/finance-operations.page').then((m) => m.FinanceOperationsPage)),
+  financeRoute('reports', 'Relatorios', FINANCE_FOUNDATION_ROLES, () => import('./pages/reports.page').then((m) => m.ReportsPage)),
+  ...tierBRoutes('expense-types', 'expenseTypes', ['Tipos de Despesa', 'Novo tipo de despesa', 'Editar tipo de despesa', 'Detalhes do tipo de despesa'], ['FINANCIAL_CORE']),
+  ...tierBRoutes('payment-methods', 'paymentMethods', ['Formas de Pagamento', 'Nova forma de pagamento', 'Editar forma de pagamento', 'Detalhes da forma de pagamento']),
   {
     path: 'payment-conditions',
     title: 'Condições de Pagamento',
@@ -383,118 +242,10 @@ export const routes: Routes = [
     data: { mode: 'edit', roles: PAYMENT_CONDITION_MANAGE_ROLES },
     loadComponent: () => import('./pages/payment-condition-form.page').then((m) => m.PaymentConditionFormPage)
   },
-  {
-    path: 'categories',
-    title: 'Categorias',
-    canActivate: [roleGuard],
-    data: { entity: 'categories', reuseOnQueryParams: true, roles: TIER_B_ROLE_POLICIES['categories'].view },
-    loadComponent: () => import('./pages/entity-list.page').then((m) => m.EntityListPage)
-  },
-  {
-    path: 'categories/new',
-    title: 'Nova categoria',
-    canActivate: [roleGuard],
-    data: { entity: 'categories', mode: 'create', roles: TIER_B_ROLE_POLICIES['categories'].create },
-    loadComponent: () => import('./pages/entity-form.page').then((m) => m.EntityFormPage)
-  },
-  {
-    path: 'categories/:id/edit',
-    title: 'Editar categoria',
-    canActivate: [roleGuard],
-    data: { entity: 'categories', mode: 'edit', roles: TIER_B_ROLE_POLICIES['categories'].edit },
-    loadComponent: () => import('./pages/entity-form.page').then((m) => m.EntityFormPage)
-  },
-  {
-    path: 'categories/:id',
-    title: 'Detalhes da categoria',
-    canActivate: [roleGuard],
-    data: { entity: 'categories', mode: 'detail', roles: TIER_B_ROLE_POLICIES['categories'].view },
-    loadComponent: () => import('./pages/entity-detail.page').then((m) => m.EntityDetailPage)
-  },
-  {
-    path: 'product-groups',
-    title: 'Grupos de Produtos',
-    canActivate: [roleGuard],
-    data: { entity: 'productGroups', reuseOnQueryParams: true, roles: TIER_B_ROLE_POLICIES['productGroups'].view },
-    loadComponent: () => import('./pages/entity-list.page').then((m) => m.EntityListPage)
-  },
-  {
-    path: 'product-groups/new',
-    title: 'Novo grupo de produtos',
-    canActivate: [roleGuard],
-    data: { entity: 'productGroups', mode: 'create', roles: TIER_B_ROLE_POLICIES['productGroups'].create },
-    loadComponent: () => import('./pages/entity-form.page').then((m) => m.EntityFormPage)
-  },
-  {
-    path: 'product-groups/:id/edit',
-    title: 'Editar grupo de produtos',
-    canActivate: [roleGuard],
-    data: { entity: 'productGroups', mode: 'edit', roles: TIER_B_ROLE_POLICIES['productGroups'].edit },
-    loadComponent: () => import('./pages/entity-form.page').then((m) => m.EntityFormPage)
-  },
-  {
-    path: 'product-groups/:id',
-    title: 'Detalhes do grupo de produtos',
-    canActivate: [roleGuard],
-    data: { entity: 'productGroups', mode: 'detail', roles: TIER_B_ROLE_POLICIES['productGroups'].view },
-    loadComponent: () => import('./pages/entity-detail.page').then((m) => m.EntityDetailPage)
-  },
-  {
-    path: 'menus',
-    title: 'Menus',
-    canActivate: [roleGuard],
-    data: { entity: 'menus', reuseOnQueryParams: true, roles: TIER_B_ROLE_POLICIES['menus'].view },
-    loadComponent: () => import('./pages/entity-list.page').then((m) => m.EntityListPage)
-  },
-  {
-    path: 'menus/new',
-    title: 'Novo menu',
-    canActivate: [roleGuard],
-    data: { entity: 'menus', mode: 'create', roles: TIER_B_ROLE_POLICIES['menus'].create },
-    loadComponent: () => import('./pages/entity-form.page').then((m) => m.EntityFormPage)
-  },
-  {
-    path: 'menus/:id/edit',
-    title: 'Editar menu',
-    canActivate: [roleGuard],
-    data: { entity: 'menus', mode: 'edit', roles: TIER_B_ROLE_POLICIES['menus'].edit },
-    loadComponent: () => import('./pages/entity-form.page').then((m) => m.EntityFormPage)
-  },
-  {
-    path: 'menus/:id',
-    title: 'Detalhes do menu',
-    canActivate: [roleGuard],
-    data: { entity: 'menus', mode: 'detail', roles: TIER_B_ROLE_POLICIES['menus'].view },
-    loadComponent: () => import('./pages/entity-detail.page').then((m) => m.EntityDetailPage)
-  },
-  {
-    path: 'profiles',
-    title: 'Perfis',
-    canActivate: [roleGuard],
-    data: { entity: 'profiles', reuseOnQueryParams: true, roles: TIER_B_ROLE_POLICIES['profiles'].view },
-    loadComponent: () => import('./pages/entity-list.page').then((m) => m.EntityListPage)
-  },
-  {
-    path: 'profiles/new',
-    title: 'Novo perfil',
-    canActivate: [roleGuard],
-    data: { entity: 'profiles', mode: 'create', roles: TIER_B_ROLE_POLICIES['profiles'].create },
-    loadComponent: () => import('./pages/entity-form.page').then((m) => m.EntityFormPage)
-  },
-  {
-    path: 'profiles/:id/edit',
-    title: 'Editar perfil',
-    canActivate: [roleGuard],
-    data: { entity: 'profiles', mode: 'edit', roles: TIER_B_ROLE_POLICIES['profiles'].edit },
-    loadComponent: () => import('./pages/entity-form.page').then((m) => m.EntityFormPage)
-  },
-  {
-    path: 'profiles/:id',
-    title: 'Detalhes do perfil',
-    canActivate: [roleGuard],
-    data: { entity: 'profiles', mode: 'detail', roles: TIER_B_ROLE_POLICIES['profiles'].view },
-    loadComponent: () => import('./pages/entity-detail.page').then((m) => m.EntityDetailPage)
-  },
+  ...tierBRoutes('categories', 'categories', ['Categorias', 'Nova categoria', 'Editar categoria', 'Detalhes da categoria']),
+  ...tierBRoutes('product-groups', 'productGroups', ['Grupos de Produtos', 'Novo grupo de produtos', 'Editar grupo de produtos', 'Detalhes do grupo de produtos']),
+  ...tierBRoutes('menus', 'menus', ['Menus', 'Novo menu', 'Editar menu', 'Detalhes do menu']),
+  ...tierBRoutes('profiles', 'profiles', ['Perfis', 'Novo perfil', 'Editar perfil', 'Detalhes do perfil']),
   {
     path: 'settings',
     title: 'Preferências',

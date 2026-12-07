@@ -1,17 +1,15 @@
-import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { Component, DestroyRef, ElementRef, HostListener, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import { DOCUMENT, isPlatformBrowser } from '@angular/common';
+import { Component, DestroyRef, ElementRef, EnvironmentInjector, HostListener, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, filter, map, of, startWith } from 'rxjs';
 import { IonApp, IonSplitPane, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonList, IonItem, IonIcon, IonLabel, IonMenuToggle, IonButtons, IonButton, IonRouterOutlet, MenuController } from '@ionic/angular/standalone';
 
-import { ApexApiService } from './core/apex-api.service';
+import { ApiTransportService } from './core/api/api-transport.service';
 import { DEFAULT_HOME_ROUTE } from './core/app-variant';
 import { AuthService } from './core/auth.service';
 import { APEX_NAV_ITEMS, ApexNavItem } from './core/feature-menu.config';
-import { LicenseService } from './core/license.service';
 import { FilialInfo } from './core/models';
-import { PdvDraftStateService } from './core/pdv-draft-state.service';
 import { SessionService } from './core/session.service';
 import { SessionTimeoutService } from './core/session-timeout.service';
 import { TenantFeatureService } from './core/tenant-feature.service';
@@ -35,7 +33,7 @@ export interface SidebarTooltipState {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, IonApp, IonSplitPane, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonList, IonItem, IonIcon, IonLabel, IonMenuToggle, IonButtons, IonButton, IonRouterOutlet, RouterLink, RouterLinkActive, ApexLogoComponent, ApexDialogHostComponent, ApexToastHostComponent, WorkspaceTabBarComponent],
+  imports: [IonApp, IonSplitPane, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonList, IonItem, IonIcon, IonLabel, IonMenuToggle, IonButtons, IonButton, IonRouterOutlet, RouterLink, RouterLinkActive, ApexLogoComponent, ApexDialogHostComponent, ApexToastHostComponent, WorkspaceTabBarComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css'
 })
@@ -46,13 +44,12 @@ export class AppComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
   private readonly elementRef = inject(ElementRef<HTMLElement>);
+  private readonly environmentInjector = inject(EnvironmentInjector);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly auth = inject(AuthService, { optional: true });
-  private readonly api = inject(ApexApiService, { optional: true });
-  private readonly licenseService = inject(LicenseService, { optional: true });
-  private readonly dialog = inject(DialogService, { optional: true });
-  private readonly toast = inject(ToastService, { optional: true });
-  private readonly pdvDraft = inject(PdvDraftStateService);
+  private readonly transport = inject(ApiTransportService, { optional: true });
+  readonly dialog = inject(DialogService, { optional: true });
+  readonly toast = inject(ToastService, { optional: true });
   readonly workspaceTabs = inject(WorkspaceTabsService);
   readonly session = inject(SessionService);
   readonly tenantFeatures = inject(TenantFeatureService);
@@ -178,10 +175,10 @@ export class AppComponent implements OnInit {
   ngOnInit(): void {
     this.tenantFeatures.refreshFromCache();
     this.sessionTimeout.start();
-    if (this.auth?.isAuthenticated?.() && this.licenseService) {
-      this.licenseService.loadEntitlement().pipe(catchError(() => of(null))).subscribe();
-    }
     if (this.auth?.isAuthenticated?.()) {
+      void import('./core/license.service').then(({ LicenseService }) => {
+        this.environmentInjector.get(LicenseService, null)?.loadEntitlement().pipe(catchError(() => of(null))).subscribe();
+      });
       this.loadFiliais();
     }
     if (this.router.url && !this.isCommerce()) {
@@ -193,10 +190,10 @@ export class AppComponent implements OnInit {
   }
 
   loadFiliais(): void {
-    if (!this.api) {
+    if (!this.transport) {
       return;
     }
-    this.api.minhasFiliais()
+    this.transport.list<FilialInfo>('/api/filiais/minhas')
       .pipe(catchError(() => of([] as FilialInfo[])))
       .subscribe((rows) => this.filiais.set(rows));
   }
@@ -209,7 +206,9 @@ export class AppComponent implements OnInit {
       return;
     }
 
-    if (this.workspaceTabs.dirtyTabsCount() > 0 || this.pdvDraft.hasDirtyDraft()) {
+    const { PdvDraftStateService } = await import('./core/pdv-draft-state.service');
+    const pdvDraft = this.environmentInjector.get(PdvDraftStateService, null);
+    if (this.workspaceTabs.dirtyTabsCount() > 0 || pdvDraft?.hasDirtyDraft()) {
       const ok = this.dialog
         ? await this.dialog.confirm({
             title: 'Trocar de filial?',
