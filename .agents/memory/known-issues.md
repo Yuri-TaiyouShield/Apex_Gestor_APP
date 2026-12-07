@@ -33,3 +33,22 @@
 3. **Pendencias Operacionais Pre-Piloto (`ARC-05/07`, `DANFE-QR`, Hardware & Servicos Externos):**
    - `DanfeRenderer.desenharMatrizQrVisual` gera matriz visual SHA-256 em **PDF** (exige ZXing ISO 18004 antes de NFC-e em producao; ESC/POS `GS ( k` ja e nativo).
    - Residuais `ARC-05/07` (estorno PIX/Cartao no `CaixaSessao`, movimentos `PERDA`/`AVARIA`, transferencia destino, devolucao/troca parcial), `electron-updater` ausente em deps (`FE-11`), `k6` nao instalado localmente e transmissao SEFAZ/TEF/PIX dependente de certificados/credenciais reais.
+
+
+## Atualização de Problemas Conhecidos — Fase 4.1 (07/12/2026)
+
+### Resolvidos na Fase 4.1
+- Conflitos de reconciliação Git `main` × modernização (`15/15` resolvidos semanticamente em `bf5090a7`).
+- 8 CVEs de produção no Angular `19.2.22` (`0` CVEs de produção em Angular `21.2.27` LTS).
+- Falhas da suíte Playwright E2E (`14/22 -> 24/24 PASS`, `0` skips).
+- Deadlock circular HikariCP × InnoDB sob carga no checkout PDV (`bf86543a`, erro `5.70% -> 0.00%`).
+- `DANFE-QR` sintético substituído por QR Code real ISO/IEC 18004 via ZXing `3.5.3` (`33faa639`).
+- `ARC-07` (`PERDA`, `AVARIA`, `TRANSFERENCIA`, `ESTORNO`, `V30`) implementado e validado (`ee36c589`).
+- Erro de parser em `.github/workflows/main.yml` (`secrets.SONAR_TOKEN` em `jobs.sonarcloud.if`) e divergência em `backend-ci.yml` (`6689d3fa`, `e27a9ae2`).
+
+### Abertos / Monitorados Pós-Fase 4.1
+- **PERF-F5-01 (k6 `finance-reports-load` alto volume):** Com `8.958` vendas no mês, `p95=1.985ms` (>1.500ms) e heap `2.36 GB` (`0.00%` erro). Requer agregação SQL/cache no DRE e Fluxo de Caixa na Fase 5.
+- **PERF-F5-02 (k6 `pdv-checkout-load` SKU único 100 VUs):** `p95=549.77ms` (+`49.77ms` acima de `500ms`, `0.00%` erro) por contenção legítima `PESSIMISTIC_WRITE` no mesmo `produtoId=2`.
+- **SEC-DEV-01:** `39` advisories exclusivamente em `devDependencies` (`1C [tar] / 12H / 26M` em ferramentas de build/Karma); produção zerada (`0`).
+- **OPS-WIP-01:** Working tree local em `F:\Apex_Gestor_APP` contém `51` arquivos externos não commitados (`V31/V32/logistica` + `ADR-010`) que devem permanecer isolados fora da PR da Fase 4.1.
+- **EXT-HOMOL-01:** Homologações externas pendentes para Go-Live comercial: SEFAZ A1/CSC, PSP PIX produção, TEF/Pinpad, hardware físico (ESC/POS/balança/leitor) e certificados Authenticode/Android Keystore.

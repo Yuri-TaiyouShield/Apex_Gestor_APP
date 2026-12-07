@@ -25,3 +25,16 @@
 8. **Resolver `SEC-F4-05` (`@angular/* <=19.2.25`):** Executar `ng update` para versao LTS suportada pelo Ionic 8 (`20.x`/`22.x`) em branch de dependencias ate `npm --prefix Apex_Gestor audit --omit=dev --audit-level=high` zerar sem quebrar `test:coverage`.
 9. **Fechar Bloqueios E2E & Pre-Piloto em Loja:** Implementar validacao de `X-Filial-Id` no backend (`multifilial-isolation`), ajustar `nfe-xml-import` / `operational-flow` e resiliencia do `ApiReadinessService`/Playwright, substituir `desenharMatrizQrVisual` por ZXing no PDF (`DANFE-QR`), fechar residuais `ARC-05/07` (estorno eletronico caixa, `PERDA`/`AVARIA`, transferencia destino, troca/devolucao) e adicionar `electron-updater` + homologacao fisica (ESC/POS, balanca, TEF, A1/CSC).
 10. **Provisionar Credenciais e Observabilidade no Ambiente Piloto:** Injetar `APEX_JWT_SECRET`, `APEX_PRIVACY_HASH_PEPPER`, `APEX_FISCAL_MASTER_KEY`, `APEX_BACKUP_ENCRYPTION_KEY`, `APEX_PROMETHEUS_BEARER_TOKEN` (ou porta `8081`), `DB_SSL_MODE=VERIFY_IDENTITY` com CA gerenciada, storage S3/R2 para backups PITR e executar `k6` em staging.
+
+
+## Próximas Ações — Pós-Fase 4.1 (07/12/2026)
+
+1. **Aprovação humana para push e abertura de PR Draft:**
+   - Garantir que os `51` arquivos externos não commitados (`V31/V32/logistica`) permaneçam fora do commit/push (ou movidos para branch própria).
+   - Confirmar estratégia para os `4` commits locais de `main` (`a78e8f7d`) vs `origin/main` (`00036415`), já incluídos em `integration/reconcile-main-fase-4-1`.
+   - Executar `git push -u origin integration/reconcile-main-fase-4-1` e `gh pr create --base main --head integration/reconcile-main-fase-4-1 --draft --body-file docs/modernizacao/FASE_4_1/RELATORIO_EXECUTIVO_FASE_4_1.md`.
+2. **Validar 100% verde dos workflows remotos na PR** (`main.yml`, `backend-ci.yml`, `security-sast.yml`) antes da revisão humana e merge na `main`.
+3. **Fase 5 (Otimização de Escala + Homologação Comercial Piloto):**
+   - Implementar agregação SQL / cache nos relatórios gerenciais (DRE/Fluxo de Caixa) para sustentar >10k vendas/mês abaixo de `1.500ms` p95 e reduzir pressão de heap.
+   - Executar homologação externa com certificado A1/CSC SEFAZ, PSP PIX real, TEF/Pinpad e hardware físico de PDV.
+   - Planejar saneamento das `39` vulnerabilidades *dev-only* (build/Karma) e manter folga no budget inicial de `1.25 MB`.
