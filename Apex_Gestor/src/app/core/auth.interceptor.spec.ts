@@ -292,4 +292,16 @@ describe('authInterceptor', () => {
       queryParams: { reason: 'session-expired' }
     });
   });
+
+  it('não anexa withCredentials nem headers customizados em probes /actuator/health', async () => {
+    configureTestBed({ accessToken: 'token-secret' });
+    configureBackend('ok');
+
+    await firstValueFrom(runInterceptor(new HttpRequest('GET', 'http://127.0.0.1:8080/actuator/health')));
+
+    expect(captured?.withCredentials).toBeFalse();
+    expect(captured?.headers.get('Authorization')).toBeNull();
+    expect(captured?.headers.get('X-Client-Platform')).toBeNull();
+    expect(captured?.headers.get('X-License-Tenant')).toBeNull();
+  });
 });

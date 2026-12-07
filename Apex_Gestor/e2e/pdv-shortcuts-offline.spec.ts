@@ -19,31 +19,29 @@ test.describe('PDV Atalhos, Rascunho Persistente e Fila Offline', () => {
     await expect(searchInput).toBeVisible();
     await searchInput.fill('7890000001001');
 
-    const firstProductCard = page.locator('.catalog-list button, .product-card button').first();
-    if (await firstProductCard.isVisible()) {
-      await firstProductCard.click();
-      await expect(page.locator('.cart-line')).toHaveCount(1);
+    const addProductBtn = page.locator('.product-row', { hasText: '7890000001001' }).locator('ion-button').first();
+    await expect(addProductBtn).toBeVisible();
+    await addProductBtn.click();
+    await expect(page.locator('.cart-item-card')).toHaveCount(1);
 
-      await page.reload();
-      await expect(page).toHaveURL(/\/pos$/);
-      await expect(page.locator('.cart-line')).toHaveCount(1);
+    await page.reload();
+    await expect(page).toHaveURL(/\/pos$/);
+    await expect(page.locator('.cart-item-card')).toHaveCount(1);
 
-      // Simula perda de rede e valida resiliencia sem crash
-      await context.setOffline(true);
-      await page.evaluate(() => window.dispatchEvent(new Event('offline')));
-      await expect(page.locator('.cart-line')).toHaveCount(1);
+    // Simula perda de rede e valida resiliencia sem crash
+    await context.setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await expect(page.locator('.cart-item-card')).toHaveCount(1);
 
-      await context.setOffline(false);
-      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await context.setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
 
-      const clearBtn = page.getByRole('button', { name: 'Limpar rascunho' });
-      if (await clearBtn.isVisible()) {
-        await clearBtn.click();
-        const confirmBtn = page.locator('[role="alertdialog"], [role="dialog"]').getByRole('button', { name: /Limpar|Confirmar/i });
-        if (await confirmBtn.isVisible()) {
-          await confirmBtn.click();
-        }
-      }
-    }
+    const clearBtn = page.getByRole('button', { name: 'Limpar rascunho (Alt+⌫)' });
+    await expect(clearBtn).toBeVisible();
+    await clearBtn.click();
+    const confirmBtn = page.locator('[role="alertdialog"], [role="dialog"]').getByRole('button', { name: /Limpar|Confirmar/i });
+    await expect(confirmBtn).toBeVisible();
+    await confirmBtn.click();
+    await expect(page.locator('.cart-item-card')).toHaveCount(0);
   });
 });

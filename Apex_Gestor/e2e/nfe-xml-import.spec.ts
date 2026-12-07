@@ -26,7 +26,7 @@ const SAMPLE_NFE_XML = `<?xml version="1.0" encoding="UTF-8"?>
 
 test.describe('Entrada de NF-e por XML com De-Para e Conversao de Unidade', () => {
   test('pre-analisa XML de NF-e, ajusta fator de conversao e habilita efetivacao auditada', async ({ page }) => {
-    await page.route('**/api/notas-entrada/pre-analisar-xml-texto', async (route) => {
+    await page.route('**/api/nfs/xml/pre-analisar', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -42,6 +42,12 @@ test.describe('Entrada de NF-e por XML com De-Para e Conversao de Unidade', () =
           sefazVerificada: false,
           avisos: [],
           impedimentos: [],
+          totalItens: 1,
+          itensDePara: 0,
+          itensEan: 0,
+          itensNovos: 1,
+          itensRevisao: 1,
+          xmlOriginal: SAMPLE_NFE_XML,
           fornecedor: {
             existente: false,
             cnpj: '33445566000100',
@@ -83,7 +89,7 @@ test.describe('Entrada de NF-e por XML com De-Para e Conversao de Unidade', () =
       });
     });
 
-    await page.route('**/api/notas-entrada/efetivar-xml', async (route) => {
+    await page.route('**/api/nfs/xml/efetivar', async (route) => {
       await route.fulfill({
         status: 201,
         contentType: 'application/json',

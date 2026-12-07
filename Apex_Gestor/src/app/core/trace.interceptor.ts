@@ -39,7 +39,7 @@ export const traceInterceptor: HttpInterceptorFn = (request, next) => {
     ? apiConfig.isApiRequest(request.url)
     : request.url.startsWith('/api/') || request.url.startsWith('/actuator/');
 
-  if (!isApiTarget) {
+  if (!isApiTarget || isHealthProbeRequest(request.url)) {
     return next(request);
   }
 
@@ -66,3 +66,16 @@ export const traceInterceptor: HttpInterceptorFn = (request, next) => {
     })
   );
 };
+
+function isHealthProbeRequest(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return false;
+  }
+  try {
+    const pathname = trimmed.startsWith('/') ? trimmed.split(/[?#]/)[0] : new URL(trimmed).pathname;
+    return pathname === '/actuator/health' || pathname.startsWith('/actuator/health/');
+  } catch {
+    return false;
+  }
+}

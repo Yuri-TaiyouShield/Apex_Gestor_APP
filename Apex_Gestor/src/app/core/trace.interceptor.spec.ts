@@ -58,4 +58,26 @@ describe('traceInterceptor', () => {
 
     expect(capturedHeaders?.has(TRACE_ID_HEADER)).toBeFalse();
   });
+
+  it('não injeta X-Trace-Id em probes /actuator/health para evitar preflight CORS', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        TraceContextService,
+        { provide: ApiConfigService, useValue: { isApiRequest: () => true } }
+      ]
+    });
+
+    let capturedHeaders: HttpHeaders | undefined;
+
+    await firstValueFrom(
+      runInInjectionContext(TestBed.inject(EnvironmentInjector), () =>
+        traceInterceptor(new HttpRequest('GET', 'http://127.0.0.1:8080/actuator/health'), (req) => {
+          capturedHeaders = req.headers;
+          return of(new HttpResponse({ status: 200, body: { status: 'UP' } }));
+        })
+      )
+    );
+
+    expect(capturedHeaders?.has(TRACE_ID_HEADER)).toBeFalse();
+  });
 });

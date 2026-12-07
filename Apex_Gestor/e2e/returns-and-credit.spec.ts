@@ -5,7 +5,7 @@ const PASSWORD = process.env.APEX_E2E_PASSWORD || 'Apex@2026';
 
 test.describe('Devolucoes, Trocas e Credito do Cliente em Loja', () => {
   test('abre historico de vendas, aciona devolucao parcial com motivo e gera credito para cliente', async ({ page }) => {
-    await page.route('**/api/vendas*', async (route) => {
+    await page.route('**/api/vendas/historico*', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({
           status: 200,
@@ -17,6 +17,7 @@ test.describe('Devolucoes, Trocas e Credito do Cliente em Loja', () => {
               status: 'FINALIZADA',
               clienteId: 44,
               clienteNome: 'Maria Silva',
+              usuarioId: 1,
               usuarioNome: 'v5_vendedor',
               empresaId: 1,
               filialId: 1,
@@ -25,10 +26,10 @@ test.describe('Devolucoes, Trocas e Credito do Cliente em Loja', () => {
               valorTotal: 200,
               dataVenda: '2026-12-01T10:30:00',
               itens: [
-                { produtoId: 10, descricao: 'Tinta Acrilica 18L', quantidade: 1, valorUnitario: 200, subtotal: 200 }
+                { produtoId: 10, descricao: 'Tinta Acrilica 18L', quantidade: 1, precoUnitario: 200, precoTotal: 200 }
               ],
               pagamentos: [
-                { nome: 'PIX', numeroParcelas: 1, valorPago: 200, statusPagamento: 'APROVADO' }
+                { formaPagamentoId: 2, nome: 'PIX', numeroParcelas: 1, valorPago: 200, statusPagamento: 'APROVADO' }
               ]
             }
           ])
@@ -38,7 +39,7 @@ test.describe('Devolucoes, Trocas e Credito do Cliente em Loja', () => {
       await route.continue();
     });
 
-    await page.route('**/api/vendas/701/devolucao', async (route) => {
+    await page.route('**/api/vendas/701/devolucoes', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -77,6 +78,7 @@ test.describe('Devolucoes, Trocas e Credito do Cliente em Loja', () => {
 
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: /Confirmar|Enviar|Devolver/i }).click();
+    await expect(page.getByText(/PARCIAL registrada com vínculo à venda original/i)).toBeVisible();
 
     const token = await page.evaluate(() => sessionStorage.getItem('apex.accessToken') || '');
     expect(token.length).toBeGreaterThan(0);

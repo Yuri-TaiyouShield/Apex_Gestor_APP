@@ -20,7 +20,7 @@ async function token(page: Page): Promise<string> {
 }
 
 function menuLink(page: Page, name: string) {
-  return page.locator('ion-menu ion-item').getByRole('button', { name, exact: true });
+  return page.locator('ion-menu ion-item').getByRole('link', { name, exact: true });
 }
 
 async function stock(page: Page): Promise<number> {
@@ -44,23 +44,57 @@ test.describe.serial('homologação operacional v1', () => {
 
     const navigationCount = await page.evaluate(() => performance.getEntriesByType('navigation').length);
     const stockBefore = await stock(page);
-    await page.locator('ion-router-outlet').getByRole('button', { name: 'Abrir PDV', exact: true }).click();
+    await page.locator('ion-router-outlet').getByRole('link', { name: 'Abrir PDV', exact: true }).click();
     await expect(page).toHaveURL(/\/pos$/);
     expect(await page.evaluate(() => performance.getEntriesByType('navigation').length)).toBe(navigationCount);
 
     await page.locator('ion-searchbar input').fill(BARCODE);
-    await page.getByRole('button', { name: /Cimento HML 50kg/ }).click();
-    await page.getByRole('button', { name: 'Adicionar unidade' }).click();
-    await expect(page.locator('.cart-line ion-badge')).toHaveText('2');
-    await expect(page.locator('.checkout-panel .total')).toContainText('R$');
-    await page.getByRole('button', { name: 'Enviar para o Caixa' }).click();
-    const sent = page.locator('.checkout-panel .state-line');
-    await expect(sent).toContainText('AGUARDANDO_CAIXA');
-    const saleId = Number((await sent.textContent())?.match(/#(\d+)/)?.[1]);
+    const productRow = page.locator('.product-row', { hasText: 'Cimento HML 50kg' }).first();
+    await expect(productRow).toBeVisible();
+    await productRow.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    await expect(page.locator('.cart-item-card')).toHaveCount(1);
+    await page.locator('.cart-item-card').getByRole('button', { name: '+', exact: true }).click();
+    await expect(page.locator('.cart-item-card .qty-input')).toHaveValue('2');
+    await expect(page.locator('.summary-total')).toContainText('R$');
+
+    const checkoutResponsePromise = page.waitForResponse(
+      (res) => res.url().includes('/api/vendas') && res.request().method() === 'POST'
+    );
+    await page.getByRole('button', { name: /Enviar para o Caixa/ }).click();
+    const checkoutResponse = await checkoutResponsePromise;
+    expect(checkoutResponse.ok()).toBeTruthy();
+    const createdSale = await checkoutResponse.json();
+    const saleId = Number(createdSale.idVenda);
+    const createdSaleNumber = String(createdSale.numeroVenda || `#${saleId}`);
     expect(saleId).toBeGreaterThan(0);
+    await expect(page.locator('.pdv-page')).toContainText('enviada para pagamento no Caixa');
 
     await page.goto('/cashier');
     await expect(page).toHaveURL(/\/login\?redirect=%2Fcashier&reason=forbidden/);
+
+    // Garante operacao da filial e sessao de caixa abertas para v5_caixa via gerente (hierarquia real)
+    await login(page, 'v5_gerente');
+    await menuLink(page, 'Caixa').click();
+    await expect(page).toHaveURL(/\/cashier$/);
+    const cashierPage = page.locator('.cashier-page:visible');
+    await expect(cashierPage.getByRole('button', { name: 'Atualizar' })).toBeEnabled();
+    const openOpBtn = cashierPage.getByRole('button', { name: 'Abrir Operação da Filial' });
+    if (await openOpBtn.isVisible().catch(() => false)) {
+      await openOpBtn.click();
+      await expect(cashierPage.getByText(/Operação da filial #\d+ aberta/)).toBeVisible();
+    }
+    const openSessionsRes = await page.request.get(`${API}/api/caixa/sessoes-abertas`, {
+      headers: { Authorization: `Bearer ${await token(page)}` }
+    });
+    expect(openSessionsRes.ok()).toBeTruthy();
+    const openSessions: Array<{ operadorLogin?: string; status?: string }> = await openSessionsRes.json();
+    const hasCaixaSession = openSessions.some((s) => s.operadorLogin === 'v5_caixa' && s.status === 'ABERTO');
+    if (!hasCaixaSession) {
+      const opLoginInput = cashierPage.locator('ion-input[label="Login do operador"] input');
+      await opLoginInput.fill('v5_caixa');
+      await cashierPage.getByRole('button', { name: 'Abrir sessão individual' }).click();
+      await expect(cashierPage.getByText(/Sessão #\d+ aberta para v5_caixa/)).toBeVisible();
+    }
 
     await login(page, 'v5_caixa');
     await expect(menuLink(page, 'Financeiro')).toHaveCount(0);
@@ -71,25 +105,31 @@ test.describe.serial('homologação operacional v1', () => {
     await menuLink(page, 'Caixa').click();
     await expect(page).toHaveURL(/\/cashier$/);
 
-    const currentCashier = await page.request.get(`${API}/api/caixa/atual`, {
-      headers: { Authorization: `Bearer ${await token(page)}` }
-    });
-    expect([200, 204]).toContain(currentCashier.status());
-    if (currentCashier.status() === 204) {
-      const open = page.locator('.cashier-page:visible').getByRole('button', { name: 'Abrir caixa' });
-      await open.click();
-      await expect(page.getByText('Caixa aberto.')).toBeVisible();
-    }
-    await page.getByRole('button', { name: new RegExp(`#${saleId}\\b`) }).click();
-    const paymentValues = page.locator('.payment-row ion-input[label="Valor"] input');
-    await paymentValues.nth(0).fill('20');
-    await paymentValues.nth(0).blur();
-    await page.getByRole('button', { name: 'Adicionar forma' }).click();
-    await expect(page.locator('.payment-row')).toHaveCount(2);
-    await expect(page.locator('.payment-row').nth(1)).toContainText('PIX');
-    await expect(page.getByText('Restante').locator('..')).toContainText('R$ 0,00');
-    await page.getByRole('button', { name: 'Confirmar recebimento' }).click();
-    await expect(page.getByText(/Venda .* finalizada/)).toBeVisible();
+    const pendingRow = page.locator('.pending-row', { hasText: createdSaleNumber }).first();
+    await expect(pendingRow).toBeVisible();
+    await pendingRow.getByRole('button', { name: 'Receber', exact: true }).click();
+
+    const paymentCards = page.locator('.payment-line-card');
+    await expect(paymentCards).toHaveCount(1);
+    const firstAmountInput = paymentCards.nth(0).locator('ion-input[label="Valor (R$)"] input');
+    await firstAmountInput.fill('20');
+    await firstAmountInput.blur();
+
+    await page.getByRole('button', { name: /Adicionar forma/ }).click();
+    await expect(paymentCards).toHaveCount(2);
+
+    const secondMethodSelect = paymentCards.nth(1).locator('ion-select[label="Forma"]');
+    await secondMethodSelect.click();
+    const selectAlert = page.locator('ion-alert');
+    await expect(selectAlert).toBeVisible();
+    await selectAlert.getByRole('radio', { name: 'PIX', exact: true }).click();
+    await selectAlert.getByRole('button', { name: 'OK' }).click();
+    await expect(selectAlert).toBeHidden();
+
+    const faltaPagar = page.locator('.split-summary > div', { hasText: 'Falta pagar' });
+    await expect(faltaPagar).toContainText('R$ 0,00');
+    await page.getByRole('button', { name: /Confirmar recebimento/ }).click();
+    await expect(page.locator('.cashier-page:visible').getByText(/Venda .* processada/)).toBeVisible();
 
     expect(await stock(page)).toBe(stockBefore - 2);
 
@@ -114,10 +154,10 @@ test.describe.serial('homologação operacional v1', () => {
     // Solicita devolucao parcial pelo modal acessivel DialogService e cancela sem informar motivo
     await page.getByRole('button', { name: /Devolução parcial/ }).click();
     await page.locator('[role="dialog"]').getByRole('button', { name: 'Cancelar' }).click();
-    await expect(page.getByText('Motivo obrigatório.')).toBeVisible();
+    await expect(page.getByText('Motivo obrigatório.').first()).toBeVisible();
     await menuLink(page, 'Financeiro').click();
     await expect(page.locator('h1:visible')).toContainText('Contas e conciliação');
-    await expect(page.locator('.finance-page tbody tr').filter({ hasText: saleNumber })).toBeVisible();
+    await expect(page.locator('.finance-page tbody tr').filter({ hasText: saleNumber })).toHaveCount(2);
 
     await login(page, 'v5_dono');
     await expect(menuLink(page, 'Financeiro')).toBeVisible();
@@ -192,7 +232,7 @@ test.describe.serial('homologação operacional v1', () => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await login(page, 'v5_dono');
 
-    await page.locator('ion-menu').getByRole('button', { name: 'Clientes CRM', exact: true }).click();
+    await page.locator('ion-menu').getByRole('link', { name: 'Clientes CRM', exact: true }).click();
     await expect(page).toHaveURL(/\/clients/);
     await expect(page.locator('h1:visible')).toContainText('Clientes');
 

@@ -10,6 +10,7 @@ import { SessionService } from './session.service';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const REFRESH_SKIP_PATHS = ['/api/auth/login', '/api/auth/refresh', '/api/auth/logout'];
+const HEALTH_PROBE_PATHS = ['/actuator/health'];
 
 type RefreshSignal = { state: 'idle' } | { state: 'done'; token: string } | { state: 'failed' };
 
@@ -63,7 +64,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const session = inject(SessionService);
   const refreshCoordinator = inject(AuthRefreshCoordinator);
 
-  if (!apiConfig.isApiRequest(request.url)) {
+  if (!apiConfig.isApiRequest(request.url) || isHealthProbeRequest(request.url)) {
     return next(request);
   }
 
@@ -199,6 +200,19 @@ function resolveExpiredRedirect(url: string | undefined): string | undefined {
 
 function isRefreshExcludedUrl(url: string): boolean {
   return REFRESH_SKIP_PATHS.some((path) => url.includes(path));
+}
+
+function isHealthProbeRequest(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return false;
+  }
+  try {
+    const pathname = trimmed.startsWith('/') ? trimmed.split(/[?#]/)[0] : new URL(trimmed).pathname;
+    return HEALTH_PROBE_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  } catch {
+    return false;
+  }
 }
 
 function readCookie(name: string): string | null {

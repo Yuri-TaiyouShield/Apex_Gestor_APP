@@ -53,16 +53,29 @@ test.describe('Isolamento Multi-Filial e Header X-Filial-Id', () => {
     }
   });
 
-  test('bloqueia tentativa forjada de troca para filial não pertencente ao tenant com 403/400', async ({ page }) => {
+  test('ignora header X-Filial-Id forjado e bloqueia troca para filial não pertencente ao tenant com 403/404', async ({ page }) => {
     await loginAs(page, 'v5_vendedor');
     const token = await page.evaluate(() => sessionStorage.getItem('apex.accessToken') || '');
 
-    const res = await page.request.get(`${API}/api/produtos`, {
+    // (a) Header X-Filial-Id: 999999 é ignorado pelo backend, que extrai filialId exclusivamente do JWT assinado
+    const productsRes = await page.request.get(`${API}/api/produtos`, {
       headers: {
         Authorization: `Bearer ${token}`,
         'X-Filial-Id': '999999'
       }
     });
-    expect([400, 403, 404]).toContain(res.status());
+    expect(productsRes.ok()).toBeTruthy();
+    const products: Array<{ filialId?: number }> = await productsRes.json();
+    expect(products.every((p) => p.filialId !== 999999)).toBeTruthy();
+
+    // (b) Troca explícita para filial inexistente/não autorizada via POST /api/auth/trocar-filial retorna 403 ou 404
+    const switchRes = await page.request.post(`${API}/api/auth/trocar-filial`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      data: { filialId: 999999 }
+    });
+    expect([403, 404]).toContain(switchRes.status());
   });
 });

@@ -148,7 +148,7 @@ export class ApiConfigService {
 
     const host = globalThis.location?.hostname ?? '';
     if (host === 'localhost' || host === '127.0.0.1') {
-      return 'http://localhost:8080';
+      return `http://${host}:8080`;
     }
 
     // Hosted web deployments can keep the API on the same origin behind a reverse proxy.
