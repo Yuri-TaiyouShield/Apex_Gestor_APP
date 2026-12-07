@@ -7,9 +7,11 @@ const LOGIN = __ENV.APEX_K6_USER || 'v5_dono';
 const PASSWORD = __ENV.APEX_K6_PASSWORD || 'Apex@2026';
 const CONSENT_VERSION = __ENV.APEX_K6_CONSENT_VERSION || '2026-01';
 const FILIAL_ID = __ENV.APEX_K6_FILIAL_ID || '1';
-const CLIENTE_ID = Number(__ENV.APEX_K6_CLIENTE_ID || '1');
-const CONDICAO_PAGAMENTO_ID = Number(__ENV.APEX_K6_CONDICAO_PAGAMENTO_ID || '1');
-const PRODUTO_ID = Number(__ENV.APEX_K6_PRODUTO_ID || '1');
+const CLIENTE_ID_OVERRIDE = __ENV.APEX_K6_CLIENTE_ID ? Number(__ENV.APEX_K6_CLIENTE_ID) : null;
+const CONDICAO_PAGAMENTO_ID_OVERRIDE = __ENV.APEX_K6_CONDICAO_PAGAMENTO_ID
+  ? Number(__ENV.APEX_K6_CONDICAO_PAGAMENTO_ID)
+  : null;
+const PRODUTO_ID_OVERRIDE = __ENV.APEX_K6_PRODUTO_ID ? Number(__ENV.APEX_K6_PRODUTO_ID) : null;
 const LICENSE_KEY = __ENV.APEX_K6_LICENSE_KEY || '';
 
 const checkoutDuration = new Trend('pdv_checkout_duration', true);
@@ -47,8 +49,60 @@ export function setup() {
   );
   check(loginRes, { 'setup login status 200': (r) => r.status === 200 });
   const body = loginRes.json();
+  const token = body && body.accessToken ? body.accessToken : '';
+
+  const authHeaders = {
+    Authorization: `Bearer ${token}`,
+    'X-Filial-Id': FILIAL_ID
+  };
+  if (LICENSE_KEY) {
+    authHeaders['X-Apex-License-Key'] = LICENSE_KEY;
+  }
+
+  const resolveFirstId = (url, idFields, predicate) => {
+    const res = http.get(url, { headers: authHeaders });
+    check(res, { [`setup GET ${url} status 200`]: (r) => r.status === 200 });
+    if (res.status !== 200) {
+      return 1;
+    }
+    try {
+      const items = res.json();
+      if (!Array.isArray(items) || items.length === 0) {
+        return 1;
+      }
+      const match = (predicate ? items.find(predicate) : null) || items[0];
+      for (const field of idFields) {
+        if (match && match[field]) {
+          return Number(match[field]);
+        }
+      }
+    } catch (_e) {
+      return 1;
+    }
+    return 1;
+  };
+
+  const clienteId = CLIENTE_ID_OVERRIDE || resolveFirstId(
+    `${BASE_URL}/api/v1/clientes`,
+    ['idCliente', 'id'],
+    (c) => c.status === undefined || c.status !== 0
+  );
+  const condicaoPagamentoId = CONDICAO_PAGAMENTO_ID_OVERRIDE || resolveFirstId(
+    `${BASE_URL}/api/v1/condicoes-pagamento`,
+    ['idCondicaoPagamento', 'id'],
+    (c) => c.status === undefined || c.status !== 0
+  );
+  const produtoId = PRODUTO_ID_OVERRIDE || resolveFirstId(
+    `${BASE_URL}/api/v1/produtos`,
+    ['idProduto', 'id'],
+    (p) => (p.status === undefined || p.status !== 0) && Number(p.quantidadeEstoque || 0) > 0
+  );
+
   return {
-    token: body && body.accessToken ? body.accessToken : ''
+    token,
+    clienteId,
+    condicaoPagamentoId,
+    produtoId
   };
 }
 
@@ -73,9 +127,9 @@ export default function (data) {
   }
 
   const payload = JSON.stringify({
-    clienteId: CLIENTE_ID,
-    condicaoPagamentoId: CONDICAO_PAGAMENTO_ID,
-    itens: [{ produtoId: PRODUTO_ID, quantidade: 1 }],
+    clienteId: data.clienteId,
+    condicaoPagamentoId: data.condicaoPagamentoId,
+    itens: [{ produtoId: data.produtoId, quantidade: 1 }],
     observacao: `k6 load vu=${__VU} iter=${__ITER}`
   });
 
