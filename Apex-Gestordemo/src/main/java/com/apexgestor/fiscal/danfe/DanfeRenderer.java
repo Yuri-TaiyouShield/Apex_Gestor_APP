@@ -8,19 +8,27 @@ import com.apexgestor.fiscal.model.ModeloDocumentoFiscal;
 import com.apexgestor.fiscal.model.NotaFiscalSaida;
 import com.apexgestor.fiscal.model.NotaFiscalSaidaItem;
 import com.apexgestor.fiscal.model.TipoEmissaoFiscal;
-import java.awt.Color;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.WriterException;
+import com.google.zxing.client.j2se.MatrixToImageConfig;
+import com.google.zxing.client.j2se.MatrixToImageWriter;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.Normalizer;
 import java.text.NumberFormat;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,10 +45,8 @@ import org.openpdf.text.Paragraph;
 import org.openpdf.text.Phrase;
 import org.openpdf.text.Rectangle;
 import org.openpdf.text.pdf.Barcode128;
-import org.openpdf.text.pdf.PdfContentByte;
 import org.openpdf.text.pdf.PdfPCell;
 import org.openpdf.text.pdf.PdfPTable;
-import org.openpdf.text.pdf.PdfTemplate;
 import org.openpdf.text.pdf.PdfWriter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -238,13 +244,13 @@ public class DanfeRenderer {
         float widthPt = larguraMm <= 58 ? 164f : 226f;
         int charsPerLine = larguraMm <= 58 ? 24 : 36;
         PagamentoResumo pagResumo = resolverPagamentos(nota);
-        float dynamicHeight = calcularAlturaTermicaPt(nota, pagResumo, charsPerLine);
+        float dynamicHeight = calcularAlturaTermicaPt(nota, pagResumo, charsPerLine, larguraMm);
         Rectangle pageSize = new Rectangle(widthPt, dynamicHeight);
         String divider = larguraMm <= 58 ? "--------------------------" : "----------------------------------------";
 
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Document doc = new Document(pageSize, 8, 8, 10, 10);
-            PdfWriter writer = PdfWriter.getInstance(doc, out);
+            PdfWriter.getInstance(doc, out);
             doc.open();
 
             addCentered(doc, nonBlank(emitenteNome, "EMITENTE"), FONT_SUBTITLE);
@@ -308,7 +314,7 @@ public class DanfeRenderer {
             doc.add(new Paragraph("Consulte pela Chave em: " + nonBlank(nota.getUrlConsultaChave(), "Portal SEFAZ"), FONT_SMALL));
 
             if (nota.getQrcodeUrl() != null && !nota.getQrcodeUrl().isBlank()) {
-                PdfPTable qrBox = criarBlocoVisualQrCode(writer, nota.getQrcodeUrl(), nota.getQrcodeVersao(), larguraMm);
+                PdfPTable qrBox = criarBlocoVisualQrCode(nota.getQrcodeUrl(), nota.getQrcodeVersao(), larguraMm);
                 doc.add(qrBox);
             }
 
@@ -398,7 +404,7 @@ public class DanfeRenderer {
         return renderDanfeA4Pdf(nota, emitenteNome, emitenteCnpj, emitenteIe, destinatarioNome, destinatarioDoc);
     }
 
-    private float calcularAlturaTermicaPt(NotaFiscalSaida nota, PagamentoResumo pagResumo, int charsPerLine) {
+    private float calcularAlturaTermicaPt(NotaFiscalSaida nota, PagamentoResumo pagResumo, int charsPerLine, int larguraMm) {
         float height = 165f; // Cabecalho + avisos + margens
         for (NotaFiscalSaidaItem item : nota.getItens()) {
             String desc = nonBlank(item.getDescricao(), "");
@@ -411,100 +417,65 @@ public class DanfeRenderer {
         }
         height += 110f; // numero, protocolo, consumidor, chave, url consulta
         if (nota.getQrcodeUrl() != null && !nota.getQrcodeUrl().isBlank()) {
-            int qrUrlLines = Math.max(2, (int) Math.ceil((double) nota.getQrcodeUrl().length() / Math.max(16, charsPerLine - 10)));
-            height += 95f + (qrUrlLines * 8.5f);
+            boolean compact58 = larguraMm <= 58;
+            int urlCharsPerLine = compact58 ? Math.max(18, charsPerLine) : Math.max(18, charsPerLine - 14);
+            int qrUrlLines = Math.max(2, (int) Math.ceil((double) nota.getQrcodeUrl().length() / urlCharsPerLine));
+            float baseQrHeight = compact58 ? 145f : 115f;
+            height += baseQrHeight + (qrUrlLines * 8.5f);
         }
         return Math.max(440f, Math.min(14400f, height + 36f));
     }
 
-    private PdfPTable criarBlocoVisualQrCode(PdfWriter writer, String qrUrl, String qrVersao, int larguraMm) throws Exception {
-        float qrSize = larguraMm <= 58 ? 52f : 64f;
-        PdfPTable table = new PdfPTable(new float[]{1.1f, 2.0f});
-        table.setWidthPercentage(100);
-        table.setSpacingBefore(6f);
-
-        PdfTemplate template = writer.getDirectContent().createTemplate(qrSize, qrSize);
-        desenharMatrizQrVisual(template, qrSize, qrUrl);
-        Image qrImage = Image.getInstance(template);
-        qrImage.scaleAbsolute(qrSize, qrSize);
+    private PdfPTable criarBlocoVisualQrCode(String qrUrl, String qrVersao, int larguraMm) throws Exception {
+        boolean compact58 = larguraMm <= 58;
+        float qrSizePt = compact58 ? 76f : 84f;
+        int qrPixelSize = compact58 ? 280 : 340;
+        byte[] qrPngBytes = gerarQrCodePng(qrUrl, qrPixelSize);
+        Image qrImage = Image.getInstance(qrPngBytes);
+        qrImage.scaleAbsolute(qrSizePt, qrSizePt);
 
         PdfPCell imgCell = new PdfPCell(qrImage, false);
         imgCell.setPadding(4f);
         imgCell.setHorizontalAlignment(Element.ALIGN_CENTER);
         imgCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        table.addCell(imgCell);
 
         PdfPCell urlCell = new PdfPCell();
         urlCell.setPadding(4f);
         urlCell.addElement(new Paragraph("QR Code NFC-e (" + nonBlank(qrVersao, "3.00") + ")", FONT_SUBTITLE));
         urlCell.addElement(new Paragraph("Consulte via leitor ou URL:", FONT_SMALL));
         urlCell.addElement(new Paragraph(qrUrl, FONT_SMALL));
+
+        PdfPTable table = compact58
+                ? new PdfPTable(1)
+                : new PdfPTable(new float[]{1.35f, 1.65f});
+        table.setWidthPercentage(100);
+        table.setSpacingBefore(6f);
+        table.addCell(imgCell);
         table.addCell(urlCell);
         return table;
     }
 
-    private static void desenharMatrizQrVisual(PdfContentByte canvas, float sizePt, String payload) {
-        int grid = 21;
-        float cell = sizePt / grid;
-        byte[] digest = sha256(payload);
-        canvas.saveState();
-        canvas.setColorFill(Color.WHITE);
-        canvas.rectangle(0, 0, sizePt, sizePt);
-        canvas.fill();
-
-        canvas.setColorFill(Color.BLACK);
-        for (int row = 0; row < grid; row++) {
-            for (int col = 0; col < grid; col++) {
-                boolean black = isFinderPixel(row, col, grid)
-                        || (!isFinderZone(row, col, grid) && isDataModuleBlack(row, col, grid, digest));
-                if (black) {
-                    float y = sizePt - ((row + 1) * cell);
-                    canvas.rectangle(col * cell, y, cell, cell);
-                }
-            }
+    public static byte[] gerarQrCodePng(String qrUrl, int pixelSize) {
+        if (qrUrl == null || qrUrl.isBlank()) {
+            throw new IllegalArgumentException("Payload de QR Code NFC-e obrigatorio.");
         }
-        canvas.fill();
-        canvas.restoreState();
-    }
-
-    private static boolean isFinderZone(int row, int col, int grid) {
-        return (row < 8 && col < 8)
-                || (row < 8 && col >= grid - 8)
-                || (row >= grid - 8 && col < 8);
-    }
-
-    private static boolean isFinderPixel(int row, int col, int grid) {
-        return inFinderSquare(row, col, 0, 0)
-                || inFinderSquare(row, col, 0, grid - 7)
-                || inFinderSquare(row, col, grid - 7, 0);
-    }
-
-    private static boolean inFinderSquare(int row, int col, int top, int left) {
-        int r = row - top;
-        int c = col - left;
-        if (r < 0 || r >= 7 || c < 0 || c >= 7) {
-            return false;
-        }
-        if (r == 0 || r == 6 || c == 0 || c == 6) {
-            return true;
-        }
-        return r >= 2 && r <= 4 && c >= 2 && c <= 4;
-    }
-
-    private static boolean isDataModuleBlack(int row, int col, int grid, byte[] digest) {
-        if (row == 6 || col == 6) {
-            return (row + col) % 2 == 0;
-        }
-        int idx = (row * grid + col);
-        int b = digest[idx % digest.length] & 0xFF;
-        return ((b >> (idx % 8)) & 1) == 1;
-    }
-
-    private static byte[] sha256(String text) {
+        int targetSize = Math.max(180, pixelSize);
+        Map<EncodeHintType, Object> hints = new EnumMap<>(EncodeHintType.class);
+        hints.put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M);
+        hints.put(EncodeHintType.CHARACTER_SET, StandardCharsets.UTF_8.name());
+        hints.put(EncodeHintType.MARGIN, 4);
         try {
-            return MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ex) {
-            return text.getBytes(StandardCharsets.UTF_8);
+            BitMatrix matrix = new QRCodeWriter().encode(qrUrl, BarcodeFormat.QR_CODE, targetSize, targetSize, hints);
+            try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                MatrixToImageWriter.writeToStream(
+                        matrix,
+                        "PNG",
+                        baos,
+                        new MatrixToImageConfig(0xFF000000, 0xFFFFFFFF));
+                return baos.toByteArray();
+            }
+        } catch (WriterException | IOException ex) {
+            throw new IllegalStateException("Falha ao gerar QR Code ISO/IEC 18004.", ex);
         }
     }
 
