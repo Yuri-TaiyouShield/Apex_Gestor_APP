@@ -16,6 +16,21 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Produto> findByIdProdutoAndEmpresaIdAndFilialId(Long idProduto, Long empresaId, Long filialId);
 
+    Optional<ProdutoSkuProjection> findProjectedByIdProdutoAndEmpresaIdAndFilialId(
+            Long idProduto, Long empresaId, Long filialId);
+
+    Optional<ProdutoSkuProjection> findProjectedByCodigoInternoAndEmpresaIdAndFilialId(
+            String codigoInterno, Long empresaId, Long filialId);
+
+    List<ProdutoSkuProjection> findAllProjectedByCodigoBarrasAndEmpresaIdAndFilialId(
+            String codigoBarras, Long empresaId, Long filialId);
+
+    interface ProdutoSkuProjection {
+        Long getIdProduto();
+        String getCodigoInterno();
+        String getCodigoBarras();
+    }
+
     Optional<Produto> findByCodigoBarrasAndEmpresaIdAndFilialId(String codigoBarras, Long empresaId, Long filialId);
 
     List<Produto> findAllByCodigoBarrasAndEmpresaIdAndFilialId(String codigoBarras, Long empresaId, Long filialId);

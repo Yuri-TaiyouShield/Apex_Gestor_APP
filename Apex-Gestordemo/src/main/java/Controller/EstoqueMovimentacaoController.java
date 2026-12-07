@@ -2,6 +2,7 @@ package Controller;
 
 import DTO.EstoqueMovimentacaoRequest;
 import DTO.EstoqueMovimentacaoResponseDTO;
+import DTO.EstornarEstoqueMovimentacaoRequestDTO;
 import Model.EstoqueMovimentacao;
 import Model.TipoMovimentacaoEstoque;
 import Service.AuthorizationService;
@@ -125,8 +126,28 @@ public class EstoqueMovimentacaoController {
                 body.getMotivo(),
                 tenantScopeService.empresaId(request),
                 tenantScopeService.filialId(request),
-                privacyGuardService.currentUserId(request));
+                privacyGuardService.currentUserId(request),
+                body.getFilialDestinoId(),
+                body.getProdutoDestinoId(),
+                request);
         return new ResponseEntity<>(toResponse(movimentacao), HttpStatus.CREATED);
+    }
+
+    @PostMapping("/{id}/estornar")
+    @Operation(summary = "Estornar movimentacao manual, perda, avaria ou transferencia de estoque")
+    public ResponseEntity<EstoqueMovimentacaoResponseDTO> estornar(
+            @PathVariable Long id,
+            @Valid @RequestBody EstornarEstoqueMovimentacaoRequestDTO body,
+            HttpServletRequest request) {
+        authorizationService.require(request, ApexPermission.STOCK_ADJUST, "Estoque", "estornar movimentacao");
+        EstoqueMovimentacao estorno = estoqueMovimentacaoService.estornar(
+                id,
+                body.motivo(),
+                tenantScopeService.empresaId(request),
+                tenantScopeService.filialId(request),
+                privacyGuardService.currentUserId(request),
+                request);
+        return ResponseEntity.ok(toResponse(estorno));
     }
 
     private Specification<EstoqueMovimentacao> tipoSpecification(String tipo) {
@@ -159,6 +180,12 @@ public class EstoqueMovimentacaoController {
                 movimentacao.getFilialId(),
                 movimentacao.getCriadoEm(),
                 movimentacao.getUnidadeMovimentacao(),
-                movimentacao.getFatorConversao());
+                movimentacao.getFatorConversao(),
+                movimentacao.getFilialDestinoId(),
+                movimentacao.getProdutoDestinoId(),
+                movimentacao.getMovimentacaoRelacionadaId(),
+                movimentacao.isEstornada(),
+                movimentacao.getEstornadaEm(),
+                movimentacao.getEstornadaPorUsuarioId());
     }
 }

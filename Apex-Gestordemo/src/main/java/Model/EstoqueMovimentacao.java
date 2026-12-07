@@ -89,6 +89,24 @@ public class EstoqueMovimentacao {
     @Column(name = "valor_total_custo", precision = 15, scale = 2)
     private BigDecimal valorTotalCusto;
 
+    @Column(name = "filial_destino_id")
+    private Long filialDestinoId;
+
+    @Column(name = "produto_destino_id")
+    private Long produtoDestinoId;
+
+    @Column(name = "movimentacao_relacionada_id")
+    private Long movimentacaoRelacionadaId;
+
+    @Column(nullable = false)
+    private boolean estornada = false;
+
+    @Column(name = "estornada_em")
+    private LocalDateTime estornadaEm;
+
+    @Column(name = "estornada_por_usuario_id")
+    private Long estornadaPorUsuarioId;
+
     @PrePersist
     void prePersist() {
         if (criadoEm == null) {

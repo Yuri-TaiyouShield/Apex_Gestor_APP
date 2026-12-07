@@ -45,7 +45,7 @@ class MySqlSchemaValidationProbeTests {
                 SELECT COUNT(*)
                 FROM flyway_schema_history
                 WHERE success = 1
-                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25')
+                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30')
                 """, Integer.class);
         Integer v23V25Tables = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
@@ -82,7 +82,16 @@ class MySqlSchemaValidationProbeTests {
                   AND table_name IN ('caixa_operacao_filial', 'caixa_terminal', 'usuario_filial', 'produto_fornecedor')
                 """, Integer.class);
 
-        assertThat(migrations).isEqualTo(24);
+        Integer v30EstoqueCols = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM information_schema.columns
+                WHERE table_schema = DATABASE()
+                  AND LOWER(table_name) = 'estoque_movimentacao'
+                  AND LOWER(column_name) IN ('filial_destino_id', 'produto_destino_id', 'movimentacao_relacionada_id', 'estornada', 'estornada_em', 'estornada_por_usuario_id')
+                """, Integer.class);
+
+        assertThat(migrations).isEqualTo(29);
+        assertThat(v30EstoqueCols).isEqualTo(6);
         assertThat(v23V25Tables).isEqualTo(4);
         assertThat(auditRevision).isEqualTo(1);
         assertThat(forecastTables).isEqualTo(5);
