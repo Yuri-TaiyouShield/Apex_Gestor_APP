@@ -1,7 +1,7 @@
 # MEMÓRIA PERSISTENTE — PROBLEMAS CONHECIDOS E RESTRIÇÕES
 
 **Origem:** Diagnóstico Técnico do Ambiente e Repositório  
-**Data de Atualização:** 2026-11-26  
+**Data de Atualização:** 2026-12-06  
 **Confiabilidade:** ALTA
 
 ## 1. Ambiente e Infraestrutura Local
@@ -21,8 +21,15 @@
 3. **Budget Inicial do Bundle Angular (`build:web`):** O build de produção completou com sucesso, emitindo aviso de orçamento inicial de `1.29 MB` frente ao limite de `1.25 MB` (+36.56 kB) em `angular.json`. Zero warnings de código Angular (`NG81*`).
 4. **Observabilidade e Backup em Produção:** Runbooks de backup/restore automatizado e exportação OTLP de produção precisam ser validados no ambiente cloud alvo.
 
-## 3. Pendencias Pos-Modernizacao (2026-12-04)
+## 3. Pendencias Pos-Fase 4 (`14796312`, 2026-12-06)
 
-1. **Thresholds `karma.conf.js` vs. Modulos PDV Offline/Hardware:** `378/378` specs executam com sucesso, mas a cobertura agregada (`80.7%` stmts, `66.51%` branches, `77.01%` funcs, `81.83%` lines) fica abaixo dos thresholds `{82, 69, 78, 84}` definidos antes da entrada de `core/offline` e `core/hardware`.
-2. **Validacao Live Dependente de Docker / `k6` / Credenciais Externas:** Daemon Docker Desktop Linux offline e binario `k6` ausente nesta estacao impediram execucao live de `compose.test.yaml --profile e2e`, `verify-backup-restore` e carga `k6`; transmissao SEFAZ/PIX/TEF/SPC/WhatsApp em producao requer certificados A1, CSC e chaves reais do cliente.
-3. **Templates ECC em `.agents/` Nao-Rastreados:** `node scripts/audit-no-secrets.cjs` sinaliza exemplos sinteticos em `.agents/agents/opensource-forker.md` e `.agents/workflows/update-docs.md` (nao rastreados no Git); todos os `1.452` arquivos rastreados passam com `0` achados.
+1. **Bloqueios Mecanicos de Merge na `main` (`MERGE-01` & `SEC-F4-05`):**
+   - `git merge-tree --write-tree main HEAD` aponta **15 conflitos** (`4` commits legados em `main` vs `82` em `HEAD`), exigindo reconciliacao `main -> HEAD` e decisao sobre o job `pages-web-client`.
+   - `npm --prefix Apex_Gestor audit --omit=dev` retorna **`EXIT 1`** (**8 vulns: 4 high, 4 moderate** em `@angular/* <=19.2.25`), exigindo major upgrade (`20.x`/`22.x`) antes de passar no CI `web-client` / Trivy.
+2. **Achados do Playwright E2E Live (`13/24` completo, `14/22` sem `finance-ux-scroll`):**
+   - `multifilial-isolation.spec.ts` teste 2: `GET /api/produtos` aceitou `X-Filial-Id: 999999` com HTTP `200` (backend nao le/valida `X-Filial-Id`).
+   - `nfe-xml-import.spec.ts`: `POST /api/nfs/xml/pre-analisar` retornou `400`; `operational-flow.spec.ts`: timeout 90s no seletor `Cimento HML 50kg`.
+   - `ApiReadinessService.waitForApi()` (`3500ms`) sofre `net::ERR_ABORTED` em `/actuator/health` apos multiplos contextos no worker Playwright (`finance-ux-scroll` Tablet/Dark e apos timeout longo).
+3. **Pendencias Operacionais Pre-Piloto (`ARC-05/07`, `DANFE-QR`, Hardware & Servicos Externos):**
+   - `DanfeRenderer.desenharMatrizQrVisual` gera matriz visual SHA-256 em **PDF** (exige ZXing ISO 18004 antes de NFC-e em producao; ESC/POS `GS ( k` ja e nativo).
+   - Residuais `ARC-05/07` (estorno PIX/Cartao no `CaixaSessao`, movimentos `PERDA`/`AVARIA`, transferencia destino, devolucao/troca parcial), `electron-updater` ausente em deps (`FE-11`), `k6` nao instalado localmente e transmissao SEFAZ/TEF/PIX dependente de certificados/credenciais reais.

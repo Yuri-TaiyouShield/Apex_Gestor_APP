@@ -1,7 +1,7 @@
 # MEMÓRIA PERSISTENTE — DECISÕES ARQUITETURAIS (ADRs)
 
 **Origem:** Histórico de Engenharia e Governança do Ecossistema  
-**Data de Atualização:** 2026-11-26  
+**Data de Atualização:** 2026-12-06  
 **Confiabilidade:** ALTA (Evidenciada em código e infraestrutura)
 
 ## ADR-001: Arquitetura Monorepo Multi-Superfície (v4.0.0)
@@ -35,3 +35,7 @@
 ## ADR-008: Nucleo Fiscal Hibrido (V26), Pagamentos/Comercial (V27) e PDV Offline Idempotente (V28)
 - **Decisao:** Isolar emissao NF-e/NFC-e atras de `FiscalProviderPort` + cofre A1 AES-256-GCM, separar adaptadores sandbox de producao com fail-closed em `prod`, e adotar Outbox FIFO com `Idempotency-Key` e classificacao `OFFLINE_CAPABLE | ONLINE_ONLY | CONTINGENCY_CONDITIONAL`.
 - **Justificativa:** Evita duplicidade fiscal/financeira, impede envio de simuladores em producao e respeita limites legais de contingencia offline por UF.
+
+## ADR-009: Paridade `/api/v1`, Segregacao Orcamento vs. Rascunho vs. Venda (`V29`) e Impressao Unificada (Fase 4)
+- **Decisao:** Expandir `SecurityConfig`, `RateLimitFilter`, `LicenseEnforcementFilter` e os controllers de autenticacao/privacidade para cobrir `/api` + `/api/v1` em igualdade estrita; registrar consentimento LGPD atomicamente em `AuthService.login()` + retenção via `LgpdRetentionJob` indexado (`V29`); separar Rascunho Local (IndexedDB/SQLite) != Orcamento Comercial (`/quotes` com `PUT` + alcada server-side sem baixa de estoque) != Venda (`converter-venda` idempotente via `VendaService.realizarVenda` preservando frete); e centralizar impressao Web/Desktop (`A4/80mm/58mm` `@media print`, OpenPDF e ESC/POS `GS ( k`) em `CommercialDocumentPrintService`.
+- **Justificativa:** Fecha lacunas entre a especificacao da Fase 3 e a execucao real em runtime, elimina by-pass de `/api/v1/**`, garante auditabilidade LGPD e preserva `karma.conf.js` (`82/69/78/84`) e `JaCoCo` (`0.78/0.52`) como gates inviolaveis.

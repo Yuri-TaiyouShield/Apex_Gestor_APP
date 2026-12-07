@@ -1,7 +1,7 @@
 # MEMÓRIA PERSISTENTE — PRÓXIMAS AÇÕES RECOMENDADAS
 
 **Origem:** Planejamento Técnico e Roadmap do Ecossistema  
-**Data de Atualização:** 2026-11-26  
+**Data de Atualização:** 2026-12-06  
 **Confiabilidade:** ALTA
 
 ## Próximos Passos Prioritários
@@ -19,8 +19,9 @@
 6. **Ajuste Fino de Performance e Agendamento de Entregas (Próxima Onda):**
    - Avaliar ajuste de `initial` budget ou lazy loading adicional no `Apex_Gestor` e iniciar desenho do módulo dedicado de agendamento/roteirização de entregas sobre `observacao_entrega`.
 
-## Proximos Passos Pos-Modernizacao (2026-12-04)
+## Proximos Passos Pos-Fase 4 (Desbloqueio `main` e Piloto)
 
-7. **Fechar Gap de Cobertura Frontend em `core/offline` e `core/hardware`:** Adicionar testes de ramos em `local-store.service.ts` e `hardware-adapters.ts` (ou recalibrar `karma.conf.js` para o novo baseline) ate `npm --prefix Apex_Gestor run test:coverage` sair com codigo `0`.
-8. **Executar Gates Containerizados e Carga em Ambiente Alvo:** Subir Docker Engine para rodar `compose.test.yaml --profile e2e`, `scripts/verify-backup-restore.{ps1,sh}` e `tests/load/k6/*.js`.
-9. **Provisionar Credenciais de Homologacao/Producao:** Injetar `APEX_FISCAL_MASTER_KEY`, certificado A1, CSC, `APEX_BACKUP_ENCRYPTION_KEY`, `APEX_JWT_SECRET`, `APEX_PRIVACY_HASH_PEPPER` e credenciais PSP/TEF/WhatsApp/Bureau no cofre do ambiente alvo antes do piloto.
+7. **Reconciliar `main` -> `feat/modernizacao-integral-apex-gestor` (`MERGE-01`):** Resolver os 15 conflitos preservando o hardening e testes de `HEAD` (decidindo explicitamente sobre o job `pages-web-client` e removendo instrucoes inseguras de deploy academico).
+8. **Resolver `SEC-F4-05` (`@angular/* <=19.2.25`):** Executar `ng update` para versao LTS suportada pelo Ionic 8 (`20.x`/`22.x`) em branch de dependencias ate `npm --prefix Apex_Gestor audit --omit=dev --audit-level=high` zerar sem quebrar `test:coverage`.
+9. **Fechar Bloqueios E2E & Pre-Piloto em Loja:** Implementar validacao de `X-Filial-Id` no backend (`multifilial-isolation`), ajustar `nfe-xml-import` / `operational-flow` e resiliencia do `ApiReadinessService`/Playwright, substituir `desenharMatrizQrVisual` por ZXing no PDF (`DANFE-QR`), fechar residuais `ARC-05/07` (estorno eletronico caixa, `PERDA`/`AVARIA`, transferencia destino, troca/devolucao) e adicionar `electron-updater` + homologacao fisica (ESC/POS, balanca, TEF, A1/CSC).
+10. **Provisionar Credenciais e Observabilidade no Ambiente Piloto:** Injetar `APEX_JWT_SECRET`, `APEX_PRIVACY_HASH_PEPPER`, `APEX_FISCAL_MASTER_KEY`, `APEX_BACKUP_ENCRYPTION_KEY`, `APEX_PROMETHEUS_BEARER_TOKEN` (ou porta `8081`), `DB_SSL_MODE=VERIFY_IDENTITY` com CA gerenciada, storage S3/R2 para backups PITR e executar `k6` em staging.
