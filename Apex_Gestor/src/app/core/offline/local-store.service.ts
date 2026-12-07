@@ -206,7 +206,6 @@ export class ElectronLocalStoreAdapter implements LocalStorePort {
 
 export class IndexedDbLocalStoreAdapter implements LocalStorePort {
   private dbPromise: Promise<IDBDatabase> | null = null;
-  private nextHistoryId = 1;
 
   constructor(readonly engine: LocalStorageEngine = 'web-indexeddb') {}
 
@@ -595,8 +594,7 @@ export class IndexedDbLocalStoreAdapter implements LocalStorePort {
   }
 
   private async appendHistory(entry: Omit<SyncHistoryRecord, 'id'>): Promise<void> {
-    const record: SyncHistoryRecord = { id: this.nextHistoryId++, ...entry };
-    await this.withStore(STORE_HISTORY, 'readwrite', (store) => this.req(store.add(record)));
+    await this.withStore(STORE_HISTORY, 'readwrite', (store) => this.req(store.add(entry as unknown as SyncHistoryRecord)));
   }
 }
 

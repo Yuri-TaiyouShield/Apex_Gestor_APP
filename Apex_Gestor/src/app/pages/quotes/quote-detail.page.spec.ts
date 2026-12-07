@@ -17,7 +17,7 @@ import {
   shieldCheckmarkOutline,
   warningOutline
 } from 'ionicons/icons';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { QuotesApiService } from '../../core/api/quotes-api.service';
 import { OrcamentoComercial } from '../../core/models/commercial.models';
@@ -138,5 +138,71 @@ describe('QuoteDetailPage', () => {
     expect(navSpy).toHaveBeenCalledWith(['/cashier'], {
       queryParams: { vendaId: 808, orcamentoId: 25 }
     });
+  });
+
+  it('handles reject, cancel, pdf download, navigation, error states, and invalid route id', async () => {
+    const router = TestBed.inject(Router);
+    const navSpy = spyOn(router, 'navigate').and.resolveTo(true);
+    const printService = TestBed.inject(CommercialDocumentPrintService);
+    const toast = TestBed.inject(ToastService);
+    const dangerSpy = spyOn(toast, 'danger').and.callThrough();
+
+    quotesApiSpy.reject.and.returnValue(of({ ...sampleQuote, status: 'RECUSADO' }));
+    const fixture = TestBed.createComponent(QuoteDetailPage);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    cmp.goBack();
+    expect(navSpy).toHaveBeenCalledWith(['/quotes']);
+    cmp.goToEdit(25);
+    expect(navSpy).toHaveBeenCalledWith(['/quotes', 25, 'edit']);
+
+    // PDF download success & error
+    const dlSpy = spyOn(printService, 'downloadPdf').and.returnValue(of(new Blob(['%PDF'])));
+    cmp.downloadPdf(false);
+    dlSpy.and.returnValue(throwError(() => ({ status: 500, error: { detail: 'Erro PDF' } })));
+    cmp.downloadPdf(true);
+    expect(dangerSpy).toHaveBeenCalled();
+
+    // Reject & Cancel
+    await cmp.reject();
+    expect(cmp.quote()?.status).toBe('RECUSADO');
+    await cmp.cancel();
+    expect(cmp.quote()?.status).toBe('CANCELADO');
+
+    // Error branches on approve/reject/cancel/convertToSale
+    quotesApiSpy.approve.and.returnValue(throwError(() => ({ error: { detail: 'Falha approve' } })));
+    await cmp.approve();
+    quotesApiSpy.reject.and.returnValue(throwError(() => ({ error: { detail: 'Falha reject' } })));
+    await cmp.reject();
+    quotesApiSpy.cancel.and.returnValue(throwError(() => ({ error: { detail: 'Falha cancel' } })));
+    await cmp.cancel();
+    quotesApiSpy.convertToSale.and.returnValue(throwError(() => ({ error: { detail: 'Falha convert' } })));
+    await cmp.convertToSale();
+    expect(dangerSpy).toHaveBeenCalledTimes(5);
+
+    // Reload error
+    quotesApiSpy.getById.and.returnValue(throwError(() => ({ status: 404, error: { detail: 'Sumiu' } })));
+    cmp.reload();
+    expect(cmp.errorMessage()).toBe('Sumiu');
+
+    // Invalid route id
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [QuoteDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: 'invalid' })) } },
+        { provide: QuotesApiService, useValue: quotesApiSpy },
+        { provide: DialogService, useValue: { confirm: () => Promise.resolve(false), prompt: () => Promise.resolve(null), active: signal(null) } },
+        { provide: ToastService, useValue: { success: () => undefined, danger: () => undefined } },
+        SessionService
+      ]
+    });
+    const invalidFixture = TestBed.createComponent(QuoteDetailPage);
+    invalidFixture.detectChanges();
+    expect(invalidFixture.componentInstance.errorMessage()).toBe('Identificador de orçamento inválido.');
   });
 });

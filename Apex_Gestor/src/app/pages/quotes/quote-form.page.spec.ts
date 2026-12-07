@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { addIcons } from 'ionicons';
 import { addOutline, checkmarkDoneOutline, returnDownBackOutline, trashOutline, warningOutline } from 'ionicons/icons';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { ApexApiService } from '../../core/apex-api.service';
 import { QuotesApiService } from '../../core/api/quotes-api.service';
@@ -103,5 +103,88 @@ describe('QuoteFormPage', () => {
     );
     expect(cmp.hasUnsavedChanges()).toBeFalse();
     expect(navSpy).toHaveBeenCalledWith(['/quotes', 99]);
+  });
+
+  it('supports manual rows, row removal, totals with freight/discounts, save error, and edit mode with non-editable status', () => {
+    const router = TestBed.inject(Router);
+    const navSpy = spyOn(router, 'navigate').and.resolveTo(true);
+
+    const fixture = TestBed.createComponent(QuoteFormPage);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    // Add manual row, adjust unit to UN vs KG, remove row
+    cmp.addManualRow();
+    expect(cmp.rows.length).toBe(1);
+    expect(cmp.rowQtyStep(cmp.rows[0])).toBe(1);
+    cmp.rows[0].unidadeMedida = 'KG';
+    expect(cmp.rowQtyStep(cmp.rows[0])).toBe(0.001);
+    cmp.rows[0].descricaoItem = 'Item Manual';
+    cmp.rows[0].quantidade = 2;
+    cmp.rows[0].valorUnitario = 50;
+    cmp.rows[0].descontoPercentual = 10;
+    cmp.descontoGeralPct = 10;
+    cmp.valorFrete = 15;
+    expect(cmp.totals().gross).toBe(100);
+    expect(cmp.totals().net).toBe(96);
+
+    cmp.addManualRow();
+    expect(cmp.rows.length).toBe(2);
+    cmp.removeRow(cmp.rows[1].localId);
+    expect(cmp.rows.length).toBe(1);
+
+    // Save error branch
+    quotesApiSpy.create.and.returnValue(throwError(() => ({ status: 422, error: { detail: 'Erro ao salvar' } })));
+    cmp.save();
+    expect(cmp.errorMessage()).toBe('Erro ao salvar');
+
+    cmp.cancel();
+    expect(navSpy).toHaveBeenCalledWith(['/quotes']);
+
+    // Edit mode with editable quote then non-editable CONVERTIDO quote
+    TestBed.resetTestingModule();
+    quotesApiSpy.getById.and.returnValue(of({
+      ...createdQuote,
+      id: 25,
+      status: 'ENVIADO',
+      itens: [
+        { id: 1, produtoId: 11, descricaoItem: 'Cabo 4mm', unidadeMedida: 'M', quantidade: 2, valorUnitario: 12, descontoPercentual: 0, valorTotal: 24 }
+      ]
+    }));
+    TestBed.configureTestingModule({
+      imports: [QuoteFormPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: '25' })) } },
+        { provide: ApexApiService, useValue: apiSpy },
+        { provide: QuotesApiService, useValue: quotesApiSpy },
+        { provide: AuthService, useValue: { user: signal({ usuarioId: 3, login: 'vendedor' }) } },
+        { provide: ToastService, useValue: { success: () => undefined, danger: () => undefined } }
+      ]
+    });
+    const editRouter = TestBed.inject(Router);
+    const editNavSpy = spyOn(editRouter, 'navigate').and.resolveTo(true);
+    const editFixture = TestBed.createComponent(QuoteFormPage);
+    editFixture.detectChanges();
+    const editCmp = editFixture.componentInstance;
+
+    expect(editCmp.isEdit()).toBeTrue();
+    expect(editCmp.nonEditableReason()).toBe('');
+    editCmp.save();
+    expect(quotesApiSpy.update).toHaveBeenCalledWith(25, jasmine.any(Object));
+    editCmp.cancel();
+    expect(editNavSpy).toHaveBeenCalledWith(['/quotes', 99]);
+
+    // Non-editable quote
+    quotesApiSpy.getById.and.returnValue(of({ ...createdQuote, id: 26, status: 'CONVERTIDO', itens: [] }));
+    editCmp.loadInitialData();
+    expect(editCmp.nonEditableReason()).toContain('CONVERTIDO');
+
+    // Error loading quote
+    quotesApiSpy.getById.and.returnValue(throwError(() => ({ status: 404, error: { detail: 'Nao encontrado' } })));
+    editCmp.loadInitialData();
+    expect(editCmp.errorMessage()).toBe('Nao encontrado');
   });
 });

@@ -77,7 +77,15 @@ describe('CashierPage', () => {
       'paymentMethods',
       'cashierHistory',
       'cashierCredits',
-      'receiveCashierSale'
+      'receiveCashierSale',
+      'abrirOperacaoCaixaFilial',
+      'criarTerminalCaixa',
+      'openCashier',
+      'fecharOperacaoCaixaFilial',
+      'cashierSupply',
+      'cashierWithdraw',
+      'closeCashier',
+      'rejectCashierSale'
     ]);
     apiSpy.operacaoCaixaAtual.and.returnValue(of(null));
     apiSpy.currentCashier.and.returnValue(of(null));
@@ -88,6 +96,32 @@ describe('CashierPage', () => {
     apiSpy.cashierHistory.and.returnValue(of([]));
     apiSpy.cashierCredits.and.returnValue(of([]));
     apiSpy.receiveCashierSale.and.returnValue(of({ ...sampleSale, status: 'FINALIZADA' }));
+    apiSpy.abrirOperacaoCaixaFilial.and.returnValue(of({
+      idCaixaOperacao: 10,
+      status: 'ABERTA',
+      quantidadeCaixasAbertos: 1,
+      quantidadeCaixasFechados: 0,
+      totalEsperadoDinheiro: 100,
+      totalEsperadoPix: 0,
+      totalEsperadoCartao: 0,
+      totalEsperadoOutros: 0
+    }) as never);
+    apiSpy.criarTerminalCaixa.and.returnValue(of({ idCaixaTerminal: 2, codigo: 'CX-02', nome: 'Caixa 2' }) as never);
+    apiSpy.openCashier.and.returnValue(of({
+      idCaixaSessao: 5,
+      operadorLogin: 'caixa1',
+      terminalCodigo: 'CX-02',
+      saldoInicial: 50,
+      saldoAtual: 50,
+      totalSuprimentos: 0,
+      totalSangrias: 0,
+      status: 'ABERTA'
+    }) as never);
+    apiSpy.fecharOperacaoCaixaFilial.and.returnValue(of({ idCaixaOperacao: 10, status: 'FECHADA' }) as never);
+    apiSpy.cashierSupply.and.returnValue(of({ idCaixaSessao: 5, saldoAtual: 75 }) as never);
+    apiSpy.cashierWithdraw.and.returnValue(of({ idCaixaSessao: 5, saldoAtual: 55 }) as never);
+    apiSpy.closeCashier.and.returnValue(of({ idCaixaSessao: 5, diferencaFechamento: 0, status: 'FECHADA' }) as never);
+    apiSpy.rejectCashierSale.and.returnValue(of({ ...sampleSale, status: 'CANCELADA' }));
 
     TestBed.configureTestingModule({
       imports: [CashierPage],
@@ -147,5 +181,149 @@ describe('CashierPage', () => {
 
     expect(second.componentInstance.paymentMethods().length).toBe(2);
     expect(second.componentInstance.loadError()).toContain('Tentar novamente');
+  });
+
+  it('cobre abertura/fechamento de operacao da filial, terminais, sessao, suprimento e sangria', async () => {
+    const session = TestBed.inject(SessionService);
+    session.setRoles(['ROLE_DONO']);
+    apiSpy.operacaoCaixaAtual.and.returnValue(of({
+      idCaixaOperacao: 10,
+      status: 'ABERTA',
+      quantidadeCaixasAbertos: 1,
+      quantidadeCaixasFechados: 0,
+      totalEsperadoDinheiro: 100,
+      totalEsperadoPix: 50,
+      totalEsperadoCartao: 80,
+      totalEsperadoOutros: 0
+    } as never));
+    apiSpy.currentCashier.and.returnValue(of({
+      idCaixaSessao: 5,
+      operadorLogin: 'caixa1',
+      terminalCodigo: 'CX-02',
+      saldoInicial: 50,
+      saldoAtual: 120,
+      totalSuprimentos: 20,
+      totalSangrias: 0,
+      status: 'ABERTA'
+    } as never));
+    apiSpy.listarTerminaisCaixa.and.returnValue(of([{ idCaixaTerminal: 2, codigo: 'CX-02', nome: 'Caixa 2' } as never]));
+
+    const fixture = TestBed.createComponent(CashierPage);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 15));
+    const cmp = fixture.componentInstance;
+
+    cmp.opOpeningObs = 'Turno manha';
+    cmp.openFilialOperation();
+    expect(apiSpy.abrirOperacaoCaixaFilial).toHaveBeenCalledWith('Turno manha');
+
+    cmp.criarTerminal();
+    expect(cmp.feedbackError()).toBeTrue();
+
+    cmp.newTerminalCodigo = 'CX-03';
+    cmp.newTerminalNome = 'Caixa 3';
+    cmp.criarTerminal();
+    expect(apiSpy.criarTerminalCaixa).toHaveBeenCalledWith({ codigo: 'CX-03', nome: 'Caixa 3' });
+
+    cmp.openingAmount = 100;
+    cmp.operadorLoginForOpen = 'op3';
+    cmp.openRegister();
+    expect(apiSpy.openCashier).toHaveBeenCalled();
+
+    cmp.movementAmount = 25;
+    cmp.movementObs = 'Troco';
+    cmp.supply();
+    expect(apiSpy.cashierSupply).toHaveBeenCalledWith(5, 25, 'Troco');
+
+    cmp.movementAmount = 10;
+    cmp.withdraw();
+    expect(apiSpy.cashierWithdraw).toHaveBeenCalledWith(5, 10, undefined);
+
+    // Fechamento de sessao exige os 4 campos
+    cmp.sessConferenciaConfirmada = true;
+    cmp.closeRegister();
+    expect(cmp.feedbackError()).toBeTrue();
+
+    cmp.sessConfDinheiro = 120;
+    cmp.sessConfPix = 50;
+    cmp.sessConfCartao = 80;
+    cmp.sessConfOutros = 0;
+    cmp.closeRegister();
+    expect(apiSpy.closeCashier).toHaveBeenCalled();
+
+    // Fechamento de operacao da filial exige os 4 campos
+    cmp.opConferenciaConfirmada = true;
+    cmp.closeFilialOperation();
+    expect(cmp.feedbackError()).toBeTrue();
+
+    cmp.opConfDinheiro = 120;
+    cmp.opConfPix = 50;
+    cmp.opConfCartao = 80;
+    cmp.opConfOutros = 0;
+    cmp.closeFilialOperation();
+    expect(apiSpy.fecharOperacaoCaixaFilial).toHaveBeenCalled();
+  });
+
+  it('cobre recebimento online, validacao de excesso/troco, saldo pendente, recusa, preview e atalhos', async () => {
+    apiSpy.cashierCredits.and.returnValue(of([{ idCredito: 4, saldo: 30 } as never]));
+
+    const fixture = TestBed.createComponent(CashierPage);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 15));
+    const cmp = fixture.componentInstance;
+
+    expect(cmp.availableCreditTotal()).toBe(30);
+
+    // Excesso em PIX e invalido, mas em Dinheiro e permitido (troco)
+    cmp.paymentLines[0].formaPagamentoId = 2; // PIX
+    cmp.paymentLines[0].valor = 150;
+    expect(cmp.hasInvalidExcess()).toBeTrue();
+    expect(cmp.canConfirmReceipt()).toBeFalse();
+
+    cmp.paymentLines[0].formaPagamentoId = 1; // Dinheiro
+    expect(cmp.hasInvalidExcess()).toBeFalse();
+    expect(cmp.excessAmount()).toBe(30);
+
+    // Restante sem permitirSaldoPendente e invalido; com flag e valido
+    cmp.paymentLines[0].valor = 80;
+    expect(cmp.remainingToPay()).toBe(40);
+    expect(cmp.canConfirmReceipt()).toBeFalse();
+    cmp.permitirSaldoPendente = true;
+    expect(cmp.canConfirmReceipt()).toBeTrue();
+
+    cmp.addPaymentLine();
+    cmp.fillRemainingOnLastLine();
+    expect(cmp.remainingToPay()).toBe(0);
+
+    cmp.paymentLines[1].creditoId = 4;
+    cmp.onPaymentMethodChanged(cmp.paymentLines[1]);
+    expect(cmp.paymentLines[1].creditoId).toBeUndefined();
+
+    // Preview
+    cmp.openSalePrintPreview(sampleSale);
+
+    // Online confirmAndPay via F8
+    await cmp.confirmAndPay();
+    expect(apiSpy.receiveCashierSale).toHaveBeenCalled();
+
+    // Error branch on receiveCashierSale
+    cmp.selectSale(sampleSale);
+    apiSpy.receiveCashierSale.and.returnValue(throwError(() => ({ error: { detail: 'Caixa fechado' } })));
+    cmp.confirmPayment();
+    expect(cmp.feedback()).toBe('Caixa fechado');
+
+    // Reject sale: empty reason & valid reason
+    cmp.rejectSale();
+    expect(cmp.feedbackError()).toBeTrue();
+    cmp.rejectReason = 'Cliente desistiu';
+    cmp.rejectSale();
+    expect(apiSpy.rejectCashierSale).toHaveBeenCalledWith(88, 'Cliente desistiu');
+
+    // Shortcuts F1, F9, F10, Escape, apex-filial-changed
+    cmp.handleShortcut(new KeyboardEvent('keydown', { key: 'F1' }));
+    cmp.handleShortcut(new KeyboardEvent('keydown', { key: 'Escape' }));
+    cmp.handleShortcut(new KeyboardEvent('keydown', { key: 'F9' }));
+    cmp.handleShortcut(new KeyboardEvent('keydown', { key: 'F10' }));
+    window.dispatchEvent(new Event('apex-filial-changed'));
   });
 });

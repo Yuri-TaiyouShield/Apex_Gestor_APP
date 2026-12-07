@@ -4,10 +4,11 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { addIcons } from 'ionicons';
-import { closeOutline, eyeOutline, receiptOutline, warningOutline } from 'ionicons/icons';
-import { of } from 'rxjs';
+import { closeOutline, downloadOutline, eyeOutline, receiptOutline, warningOutline } from 'ionicons/icons';
+import { of, throwError } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
+import { AuthService } from '../core/auth.service';
 import { Venda } from '../core/models';
 import { CommercialDocumentPrintService } from '../core/printing/commercial-document-print.service';
 import { SessionService } from '../core/session.service';
@@ -19,6 +20,7 @@ describe('SalesHistoryPage', () => {
   beforeAll(() => {
     addIcons({
       'close-outline': closeOutline,
+      'download-outline': downloadOutline,
       'eye-outline': eyeOutline,
       'receipt-outline': receiptOutline,
       'warning-outline': warningOutline
@@ -75,5 +77,113 @@ describe('SalesHistoryPage', () => {
     expect(printService.effectiveDocument()?.isSegundaVia).toBeTrue();
     expect(printService.effectiveDocument()?.documentNumber).toBe('V-1-00000301');
     printService.closePreview();
+  });
+
+  it('cobre erro de consulta, download PDF, edicao de observacoes e devolucao/troca', async () => {
+    const sale: Venda = {
+      idVenda: 302,
+      numeroVenda: 'V-1-00000302',
+      clienteId: 1,
+      clienteNome: 'Joao Pedro',
+      usuarioId: 2,
+      usuarioNome: 'Caixa 1',
+      status: 'FINALIZADA',
+      valorBruto: 200,
+      valorTotal: 200,
+      desconto: 0,
+      empresaId: 1,
+      filialId: 1,
+      dataVenda: '2026-12-04T01:00:00',
+      itens: [{ produtoId: 10, descricao: 'Teclado', quantidade: 2, precoUnitario: 100, precoTotal: 200 }],
+      pagamentos: []
+    };
+
+    const apiSpy = jasmine.createSpyObj<ApexApiService>('ApexApiService', [
+      'salesHistory',
+      'updateVendaObservacoes',
+      'returnSale'
+    ]);
+    apiSpy.salesHistory.and.returnValue(of([sale]));
+    apiSpy.updateVendaObservacoes.and.returnValue(of({ ...sale, observacao: 'Atualizada' }));
+    apiSpy.returnSale.and.returnValue(of({ ok: true } as never));
+
+    const promptSpy = jasmine.createSpy('prompt');
+    const toastSpy = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'danger']);
+
+    TestBed.configureTestingModule({
+      imports: [SalesHistoryPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ApexApiService, useValue: apiSpy },
+        { provide: DialogService, useValue: { prompt: promptSpy, active: signal(null) } },
+        { provide: ToastService, useValue: toastSpy },
+        { provide: AuthService, useValue: { user: () => ({ usuarioId: 1 }) } },
+        SessionService
+      ]
+    });
+
+    TestBed.inject(SessionService).setRoles(['ROLE_GERENTE']);
+    const printService = TestBed.inject(CommercialDocumentPrintService);
+    const pdfSpy = spyOn(printService, 'downloadPdf').and.returnValue(of(new Blob(['%PDF'])));
+
+    const fixture = TestBed.createComponent(SalesHistoryPage);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    expect(cmp.canReturn()).toBeTrue();
+    cmp.select(sale);
+
+    // Download PDF sucesso e erro
+    cmp.downloadSalePdf(sale);
+    expect(toastSpy.success).toHaveBeenCalledWith('Comprovante PDF baixado.');
+
+    pdfSpy.and.returnValue(throwError(() => ({ status: 500, error: { detail: 'PDF falhou' } })));
+    cmp.downloadSalePdf(sale);
+    expect(toastSpy.danger).toHaveBeenCalled();
+
+    // Save observations sucesso e erro
+    cmp.editObservacao = 'Atualizada';
+    cmp.saveObservations(sale);
+    expect(cmp.selected()?.observacao).toBe('Atualizada');
+
+    apiSpy.updateVendaObservacoes.and.returnValue(throwError(() => ({ error: { detail: 'Erro ao salvar obs' } })));
+    cmp.saveObservations(sale);
+    expect(cmp.error()).toBeTrue();
+
+    // Devolucao sem motivo
+    promptSpy.and.resolveTo(null);
+    await cmp.operateReturn(sale, 'TOTAL');
+    expect(cmp.message()).toBe('Motivo obrigatório.');
+
+    // Devolucao TOTAL
+    promptSpy.and.resolveTo('Produto com defeito');
+    await cmp.operateReturn(sale, 'TOTAL');
+    expect(apiSpy.returnSale).toHaveBeenCalledWith(302, {
+      tipo: 'TOTAL',
+      motivo: 'Produto com defeito',
+      itens: [{ produtoOriginalId: 10, quantidade: 2 }]
+    });
+
+    // TROCA com prompts sequenciais
+    promptSpy.and.returnValues('Trocar tamanho', '10', '1', '22');
+    await cmp.operateReturn(sale, 'TROCA');
+    expect(apiSpy.returnSale).toHaveBeenCalledWith(302, {
+      tipo: 'TROCA',
+      motivo: 'Trocar tamanho',
+      itens: [{ produtoOriginalId: 10, produtoNovoId: 22, quantidade: 1 }]
+    });
+
+    // Erro em operateReturn e em load()
+    apiSpy.returnSale.and.returnValue(throwError(() => ({ error: { detail: 'Erro na devolucao' } })));
+    promptSpy.and.resolveTo('Motivo');
+    await cmp.operateReturn(sale, 'TOTAL');
+    expect(cmp.error()).toBeTrue();
+
+    apiSpy.salesHistory.and.returnValue(throwError(() => ({ error: { detail: 'Falha de rede' } })));
+    cmp.ionViewWillEnter();
+    expect(cmp.error()).toBeTrue();
+    expect(cmp.message()).toBe('Falha de rede');
   });
 });

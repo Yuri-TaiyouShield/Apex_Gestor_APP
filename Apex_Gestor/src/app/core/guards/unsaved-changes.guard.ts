@@ -8,6 +8,7 @@ export interface HasUnsavedChanges {
 }
 
 export const unsavedChangesGuard: CanDeactivateFn<HasUnsavedChanges> = async (component) => {
+  const dialog = inject(DialogService);
   if (!component || typeof component.hasUnsavedChanges !== 'function') {
     return true;
   }
@@ -15,7 +16,6 @@ export const unsavedChangesGuard: CanDeactivateFn<HasUnsavedChanges> = async (co
   if (!hasDirty) {
     return true;
   }
-  const dialog = inject(DialogService);
   return dialog.confirm({
     title: 'Descartar alterações não salvas?',
     message: 'Existem alterações pendentes neste orçamento que serão perdidas se você sair agora.',

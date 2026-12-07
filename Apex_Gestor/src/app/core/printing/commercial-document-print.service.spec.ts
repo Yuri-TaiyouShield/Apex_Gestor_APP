@@ -147,4 +147,72 @@ describe('CommercialDocumentPrintService', () => {
     expect(saleReq.request.params.get('formato')).toBe('58MM');
     saleReq.flush(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
   });
+
+  it('covers fallback mappings for minimal quote, sale, pos draft, browser print, and formatters', () => {
+    const minQuoteDoc = service.fromQuote({
+      id: 0,
+      numeroOrcamento: '',
+      clienteNome: '',
+      cliente: { idCliente: 9, nomeRazao: 'Mercado Sol' },
+      vendedorUsuarioId: 8,
+      validade: '',
+      valorBruto: 50,
+      valorDesconto: 0,
+      valorFrete: 0,
+      valorLiquido: 50,
+      status: 'RASCUNHO',
+      itens: [
+        { produtoId: 3, descricaoItem: 'Produto X', quantidade: 1, valorUnitario: 50, valorTotal: 50 }
+      ]
+    });
+    expect(minQuoteDoc.client.name).toBe('Mercado Sol');
+    expect(minQuoteDoc.sellerName).toBe('Vendedor #8');
+    expect(minQuoteDoc.pdfSource).toBeUndefined();
+
+    const saleWaitingDoc = service.fromSale({
+      idVenda: 0,
+      clienteId: 1,
+      clienteNome: '',
+      usuarioId: 1,
+      usuarioNome: '',
+      status: 'AGUARDANDO_CAIXA',
+      valorTotal: 40,
+      desconto: 0,
+      empresaId: 1,
+      filialId: 1,
+      dataVenda: '2026-12-06T11:00:00',
+      finalizadoEm: '2026-12-06T11:05:00',
+      observacao: 'Geral',
+      observacaoEntrega: 'Entrega',
+      observacaoFinanceira: 'Fin',
+      itens: [{ produtoId: 1, descricao: 'Item', quantidade: 1, precoUnitario: 40, precoTotal: 40 }],
+      pagamentos: []
+    });
+    expect(saleWaitingDoc.client.name).toBe('Consumidor Final');
+    expect(saleWaitingDoc.observations).toContain('Geral: Geral');
+    expect(saleWaitingDoc.payments[0].method).toBe('A definir no Caixa');
+
+    const quoteDraftDoc = service.fromPosDraft({
+      isQuote: true,
+      clientName: 'Consumidor',
+      items: [{ name: 'Item', quantity: 1, unit: 'UN', unitPrice: 10, subtotal: 10 }],
+      subtotal: 10,
+      discount: 0,
+      total: 10
+    });
+    expect(quoteDraftDoc.kind).toBe('ORCAMENTO');
+    expect(quoteDraftDoc.title).toContain('ORÇAMENTO');
+
+    let emptyBlob: Blob | null = new Blob();
+    service.downloadPdf(quoteDraftDoc).subscribe((b) => (emptyBlob = b));
+    expect(emptyBlob).toBeNull();
+
+    const printSpy = spyOn(window, 'print').and.stub();
+    service.printBrowser('58MM');
+    expect(printSpy).toHaveBeenCalled();
+
+    expect(service.formatMoney(12.5)).toContain('12,50');
+    expect(service.formatItemQty(2, 'UN')).toContain('2');
+    expect(service.formatItemQty(1.25, 'KG')).toContain('1,250');
+  });
 });

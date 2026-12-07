@@ -257,4 +257,92 @@ describe('PointOfSalePage', () => {
     expect(cmp.cart.length).toBe(0);
     expect(navSpy).toHaveBeenCalledWith(['/quotes', 77]);
   });
+
+  it('cobre descontos de item/venda, balanca, leitor EAN-13 de balanca, filtros e erros de checkout/orcamento', async () => {
+    const fixture = TestBed.createComponent(PointOfSalePage);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    // Produto sem estoque dispara toast.danger
+    cmp.addToCart({ idProduto: 999, descricao: 'Zerado', valorVenda: 10, quantidadeEstoque: 0, status: 1 });
+    expect(toastSpy.danger).toHaveBeenCalled();
+
+    // Adiciona item existente e testa clamp no estoque + updateQty + balanca
+    cmp.addToCart(sampleProducts[2], 0.2);
+    cmp.addToCart(sampleProducts[2], 1.0); // excede 0.5
+    expect(cmp.cart[0].quantidade).toBe(0.5);
+
+    cmp.applyScaleWeightToLastItem(0.35);
+    expect(cmp.cart[0].quantidade).toBe(0.35);
+
+    cmp.updateQty(cmp.cart[0], -1); // <= 0 remove item
+    expect(cmp.cart.length).toBe(0);
+
+    // Leitura de etiqueta de balanca EAN-13 (PLU 00123 = 1.250 kg)
+    const base12 = '200123001250';
+    let sum = 0;
+    for (let i = 0; i < 12; i++) sum += Number(base12[i]) * (i % 2 === 0 ? 1 : 3);
+    const check = (10 - (sum % 10)) % 10;
+    cmp.search = `${base12}${check}`;
+    await cmp.handleBarcodeEnter();
+    expect(cmp.cart.length).toBe(1);
+    expect(cmp.cart[0].quantidade).toBe(1.25);
+
+    // Codigo inexistente dispara toast.danger
+    cmp.search = '999999999';
+    await cmp.handleBarcodeEnter();
+    expect(toastSpy.danger).toHaveBeenCalled();
+
+    // Descontos de item e venda
+    cmp.onItemDiscountPercentChange(cmp.cart[0], 10);
+    expect(cmp.cart[0].descontoTipo).toBe('PERCENTUAL');
+    cmp.onItemDiscountValueChange(cmp.cart[0], 5);
+    expect(cmp.cart[0].descontoTipo).toBe('VALOR');
+    cmp.onSaleDiscountValueChange(5);
+    expect(cmp.saleDiscountType).toBe('VALOR');
+
+    // Filtros
+    cmp.search = 'Mouse';
+    expect(cmp.filteredProducts().length).toBe(1);
+    cmp.clientSearch = '11999';
+    expect(cmp.filteredClients().length).toBe(1);
+
+    // Print preview & ESC/POS draft receipt
+    cmp.openPrintPreview();
+    await cmp.printDraftReceipt();
+
+    // Atalhos F2, F3, F6, F7, F9, F10, Escape
+    for (const key of ['F2', 'F3', 'F6', 'F7', 'F9', 'F10', 'Escape']) {
+      cmp.handleShortcut(new KeyboardEvent('keydown', { key }));
+    }
+
+    // Erro 400 no checkout online exibe feedback de erro
+    const outbox = TestBed.inject(SyncOutboxService);
+    outbox.isOnline.set(true);
+    apiSpy.checkoutVenda.and.returnValue(throwError(() => ({ status: 400, error: { detail: 'Cliente bloqueado' } })));
+    cmp.checkout();
+    expect(cmp.feedbackError()).toBeTrue();
+    expect(cmp.feedback()).toBe('Cliente bloqueado');
+
+    // Erro 500 no checkout cai para outbox offline
+    apiSpy.checkoutVenda.and.returnValue(throwError(() => ({ status: 500 })));
+    cmp.checkout();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(cmp.cart.length).toBe(0);
+
+    // Erro ao salvar orcamento dispara toast.danger
+    cmp.addToCart(sampleProducts[0], 1);
+    quotesApiSpy.create.and.returnValue(throwError(() => ({ status: 422, error: { detail: 'Desconto excedido' } })));
+    cmp.saveAsQuote();
+    expect(cmp.feedbackError()).toBeTrue();
+
+    // Limpar rascunho + checkout online bem-sucedido
+    await cmp.confirmClearDraft();
+    expect(cmp.cart.length).toBe(0);
+
+    cmp.addToCart(sampleProducts[0], 1);
+    apiSpy.checkoutVenda.and.returnValue(of({ idVenda: 501, numeroVenda: 'V-501' }));
+    await cmp.confirmAndCheckout();
+    expect(apiSpy.checkoutVenda).toHaveBeenCalled();
+  });
 });

@@ -177,4 +177,188 @@ describe('SyncOutboxService', () => {
     expect(service.outboxItems().length).toBe(0);
     expect(HttpErrorResponse).toBeDefined();
   });
+
+  it('handles terminal code, cashier receipts, duplicate receipts, empty receipts, HTTP 4xx conflicts, and local conflict resolutions', async () => {
+    service.setTerminalCodigo('   ');
+    expect(service.getTerminalCodigo()).toBe('PDV-WEB');
+    service.setTerminalCodigo('  CX-05-TERMINAL-LONGO  ');
+    expect(service.getTerminalCodigo()).toBe('CX-05-TERMINAL-LONGO');
+
+    service.isOnline.set(false);
+    expect(await service.flushQueue()).toEqual([]);
+
+    // Enqueue cashOnly and standard cashier receipts
+    const rCash = await service.enqueueCashierReceipt({
+      targetVendaId: 10,
+      expectedCashierSessionId: 2,
+      cashOnly: true,
+      recebimento: { pagamentos: [{ formaPagamentoId: 1, valor: 50 }] },
+      autoFlush: false
+    });
+    expect(rCash.operationType).toBe('CAIXA_RECEBIMENTO_DINHEIRO');
+
+    const rCard = await service.enqueueCashierReceipt({
+      targetVendaId: 11,
+      cashOnly: false,
+      recebimento: { pagamentos: [{ formaPagamentoId: 2, valor: 80 }] },
+      autoFlush: false
+    });
+    expect(rCard.operationType).toBe('CAIXA_RECEBIMENTO');
+
+    // Online flush: 1st item -> empty receipts (FAILED with backoff > now), 2nd -> HTTP 422 (CONFLICT, continues)
+    service.isOnline.set(true);
+    const baseNow = Date.now();
+    const flushPromise = service.flushQueue(baseNow);
+    // Concurrent flushQueue deduplicates on flushInFlight
+    const concurrentPromise = service.flushQueue(baseNow);
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const req1 = httpMock.expectOne('http://localhost:8080/api/v1/pdv/sync/batch');
+    req1.flush({ terminalCodigo: 'CX-05-TERMINAL-LONGO', totalReceived: 1, syncedCount: 0, duplicateCount: 0, conflictCount: 0, receipts: [] });
+
+    await new Promise((r) => setTimeout(r, 15));
+    const req2 = httpMock.expectOne('http://localhost:8080/api/v1/pdv/sync/batch');
+    req2.flush({ detail: 'Sessao de caixa fechada' }, { status: 422, statusText: 'Unprocessable Entity' });
+
+    const [resA, resB] = await Promise.all([flushPromise, concurrentPromise]);
+    expect(resA).toEqual(resB);
+    expect(service.failedCount()).toBe(1);
+    expect(service.conflictCount()).toBe(1);
+
+    // Local ACK_MANUAL on item without serverOperacaoId
+    await service.resolveConflict(rCard.id, 'ACK_MANUAL', 'Conferido manualmente');
+    expect(service.conflictCount()).toBe(0);
+
+    // Local RETRY on failed item without serverOperacaoId
+    service.isOnline.set(false);
+    await service.resolveConflict(rCash.id, 'RETRY', '', { expectedCashierSessionId: 99 });
+    expect(service.outboxItems().find((i) => i.idempotencyKey === rCash.idempotencyKey)?.payload.expectedCashierSessionId).toBe(99);
+
+    // Flush returns DUPLICATE_ALREADY_PROCESSED
+    service.isOnline.set(true);
+    const pDup = service.flushQueue(Date.now() + 10_000);
+    await Promise.resolve();
+    await Promise.resolve();
+    const reqDup = httpMock.expectOne('http://localhost:8080/api/v1/pdv/sync/batch');
+    reqDup.flush({
+      terminalCodigo: 'CX-05-TERMINAL-LONGO',
+      totalReceived: 1,
+      syncedCount: 0,
+      duplicateCount: 1,
+      conflictCount: 0,
+      receipts: [
+        {
+          operacaoId: 91,
+          idempotencyKey: rCash.idempotencyKey,
+          operationType: 'CAIXA_RECEBIMENTO_DINHEIRO',
+          outcome: 'DUPLICATE_ALREADY_PROCESSED',
+          status: 'SYNCED',
+          fiscalMode: 'OFFLINE_CAPABLE',
+          vendaId: 10,
+          receiptCode: 'DUP-10',
+          processedAt: '2026-12-06T12:00:00'
+        }
+      ]
+    });
+    await pDup;
+    expect(service.pendingCount()).toBe(0);
+    expect(service.lastSyncAt()).not.toBeNull();
+
+    // Missing outbox item resolve is a no-op
+    await service.resolveConflict('non-existent', 'DISCARD');
+
+    // Local DISCARD without serverOperacaoId
+    service.isOnline.set(false);
+    const localOnly = await service.enqueueSale({
+      venda: { clienteId: 1, desconto: 0, itens: [{ produtoId: 1, quantidade: 1 }] },
+      autoFlush: false
+    });
+    await service.resolveConflict(localOnly.id, 'DISCARD');
+    expect(service.outboxItems().some((i) => i.id === localOnly.id)).toBeFalse();
+    expect(service.pendingCount()).toBe(0);
+  });
+
+  it('handles server conflict resolution returning persistent CONFLICT and resolved RETRY, plus window events', async () => {
+    service.isOnline.set(false);
+    const sale = await service.enqueueSale({
+      idempotencyKey: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
+      venda: { clienteId: 1, desconto: 0, itens: [{ produtoId: 1, quantidade: 5 }] },
+      autoFlush: false
+    });
+
+    service.isOnline.set(true);
+    const p1 = service.flushQueue();
+    await Promise.resolve();
+    await Promise.resolve();
+    const req = httpMock.expectOne('http://localhost:8080/api/v1/pdv/sync/batch');
+    req.flush({
+      terminalCodigo: 'PDV-WEB',
+      totalReceived: 1,
+      syncedCount: 0,
+      duplicateCount: 0,
+      conflictCount: 1,
+      receipts: [
+        {
+          operacaoId: 200,
+          idempotencyKey: sale.idempotencyKey,
+          operationType: 'PDV_PRE_VENDA',
+          outcome: 'CONFLICT',
+          status: 'CONFLICT',
+          fiscalMode: 'OFFLINE_CAPABLE',
+          conflictCode: 'STOCK',
+          conflictReason: 'Saldo insuficiente',
+          processedAt: '2026-12-06T12:00:00'
+        }
+      ]
+    });
+    await p1;
+
+    // Server RETRY still returns CONFLICT
+    const r1 = service.resolveConflict(sale.id, 'RETRY', 'Tentar de novo');
+    await Promise.resolve();
+    await Promise.resolve();
+    const res1 = httpMock.expectOne('http://localhost:8080/api/v1/pdv/sync/operations/200/resolve');
+    res1.flush({
+      operacaoId: 200,
+      idempotencyKey: sale.idempotencyKey,
+      operationType: 'PDV_PRE_VENDA',
+      outcome: 'CONFLICT',
+      status: 'CONFLICT',
+      fiscalMode: 'OFFLINE_CAPABLE',
+      conflictCode: 'STOCK',
+      conflictReason: 'Ainda sem estoque',
+      processedAt: '2026-12-06T12:01:00'
+    });
+    await r1;
+    expect(service.conflictCount()).toBe(1);
+
+    // Server RETRY succeeds
+    const r2 = service.resolveConflict(sale.id, 'RETRY', 'Estoque ajustado');
+    await Promise.resolve();
+    await Promise.resolve();
+    const res2 = httpMock.expectOne('http://localhost:8080/api/v1/pdv/sync/operations/200/resolve');
+    res2.flush({
+      operacaoId: 200,
+      idempotencyKey: sale.idempotencyKey,
+      operationType: 'PDV_PRE_VENDA',
+      outcome: 'SYNCED',
+      status: 'SYNCED',
+      fiscalMode: 'OFFLINE_CAPABLE',
+      vendaId: 777,
+      numeroVenda: 'V-777',
+      receiptCode: 'REC-777',
+      processedAt: '2026-12-06T12:02:00'
+    });
+    await r2;
+    expect(service.conflictCount()).toBe(0);
+
+    // Window offline/online/filial events
+    window.dispatchEvent(new Event('offline'));
+    expect(service.isOnline()).toBeFalse();
+    window.dispatchEvent(new Event('apex-filial-changed'));
+    window.dispatchEvent(new Event('online'));
+    expect(service.isOnline()).toBeTrue();
+  });
 });

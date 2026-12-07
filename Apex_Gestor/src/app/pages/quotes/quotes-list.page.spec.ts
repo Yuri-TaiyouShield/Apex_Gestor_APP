@@ -9,6 +9,7 @@ import {
   closeOutline,
   createOutline,
   documentTextOutline,
+  downloadOutline,
   eyeOutline,
   receiptOutline,
   syncOutline,
@@ -18,6 +19,7 @@ import { of, throwError } from 'rxjs';
 
 import { QuotesApiService } from '../../core/api/quotes-api.service';
 import { OrcamentoComercial, OrcamentoConversaoVendaPayload } from '../../core/models/commercial.models';
+import { CommercialDocumentPrintService } from '../../core/printing/commercial-document-print.service';
 import { SessionService } from '../../core/session.service';
 import { DialogService } from '../../core/ui/dialog.service';
 import { ToastService } from '../../core/ui/toast.service';
@@ -57,6 +59,7 @@ describe('QuotesListPage', () => {
       'close-outline': closeOutline,
       'create-outline': createOutline,
       'document-text-outline': documentTextOutline,
+      'download-outline': downloadOutline,
       'eye-outline': eyeOutline,
       'receipt-outline': receiptOutline,
       'sync-outline': syncOutline,
@@ -130,5 +133,51 @@ describe('QuotesListPage', () => {
     const fixture = TestBed.createComponent(QuotesListPage);
     fixture.detectChanges();
     expect(fixture.componentInstance.errorMessage()).toBe('Erro no servidor');
+  });
+
+  it('covers pagination, navigation, preview, PDF download, and conversion error/cancel', async () => {
+    const router = TestBed.inject(Router);
+    const navSpy = spyOn(router, 'navigate').and.resolveTo(true);
+    const printService = TestBed.inject(CommercialDocumentPrintService);
+    const dialog = TestBed.inject(DialogService);
+    const toast = TestBed.inject(ToastService);
+    const dangerSpy = spyOn(toast, 'danger').and.callThrough();
+
+    const fixture = TestBed.createComponent(QuotesListPage);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    cmp.ionViewWillEnter();
+    cmp.onPageChange(2);
+    expect(cmp.page()).toBe(1);
+    cmp.onPageSizeChange(50);
+    expect(cmp.pageSize()).toBe(50);
+    expect(cmp.page()).toBe(0);
+
+    cmp.goToNew();
+    expect(navSpy).toHaveBeenCalledWith(['/quotes/new']);
+    cmp.openDetail(10);
+    expect(navSpy).toHaveBeenCalledWith(['/quotes', 10]);
+    cmp.openEdit(10);
+    expect(navSpy).toHaveBeenCalledWith(['/quotes', 10, 'edit']);
+
+    cmp.previewQuote(sampleQuote);
+    expect(printService.activeDocument()?.documentNumber).toBe('ORC-00000010');
+    printService.closePreview();
+
+    const dlSpy = spyOn(printService, 'downloadPdf').and.returnValue(of(new Blob(['%PDF'])));
+    cmp.downloadQuotePdf(sampleQuote);
+    dlSpy.and.returnValue(throwError(() => ({ error: { detail: 'Erro PDF' } })));
+    cmp.downloadQuotePdf({ ...sampleQuote, status: 'CONVERTIDO' });
+    expect(dangerSpy).toHaveBeenCalled();
+
+    spyOn(dialog, 'confirm').and.resolveTo(false);
+    await cmp.convertToSale(sampleQuote);
+    expect(quotesApiSpy.convertToSale).not.toHaveBeenCalled();
+
+    (dialog.confirm as jasmine.Spy).and.resolveTo(true);
+    quotesApiSpy.convertToSale.and.returnValue(throwError(() => ({ error: { detail: 'Erro conversao' } })));
+    await cmp.convertToSale(sampleQuote);
+    expect(dangerSpy).toHaveBeenCalledTimes(2);
   });
 });
