@@ -81,6 +81,37 @@ public class AuditTrailService {
             String valorNovo,
             HttpServletRequest request,
             String justificativa) {
+        return savePrivacyAuditLog(
+                acao, entidade, entidadeId, modulo, valorAnterior, valorNovo, request, justificativa);
+    }
+
+    /**
+     * Registra trilha de auditoria na transacao ativa do fluxo de negocio (sem abrir
+     * segunda conexao no pool HikariCP, evitando deadlock circular sob alta concorrencia).
+     */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public AuditLog registrarPrivacidadeNaTransacaoAtual(
+            String acao,
+            String entidade,
+            Long entidadeId,
+            String modulo,
+            String valorAnterior,
+            String valorNovo,
+            HttpServletRequest request,
+            String justificativa) {
+        return savePrivacyAuditLog(
+                acao, entidade, entidadeId, modulo, valorAnterior, valorNovo, request, justificativa);
+    }
+
+    private AuditLog savePrivacyAuditLog(
+            String acao,
+            String entidade,
+            Long entidadeId,
+            String modulo,
+            String valorAnterior,
+            String valorNovo,
+            HttpServletRequest request,
+            String justificativa) {
         AuditLog log = new AuditLog();
         log.setUsuarioId(privacyGuardService.currentUserId(request));
         log.setUsuarioLogin(privacyGuardService.currentUserLogin(request));

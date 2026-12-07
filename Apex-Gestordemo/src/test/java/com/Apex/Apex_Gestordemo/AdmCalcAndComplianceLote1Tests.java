@@ -43,6 +43,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -889,6 +891,43 @@ class AdmCalcAndComplianceLote1Tests {
             assertThat(captured[0].sourceIp()).isEqualTo("10.20.30.40");
             assertThat(captured[0].sourceIp()).isNotEqualTo("203.0.113.99");
             assertThat(AuditRevisionContextHolder.get()).isNull();
+        }
+
+        @Test
+        void registrarPrivacidadeNaTransacaoAtualUsaPropagationRequiredSemSegundaConexaoHikari() throws Exception {
+            when(privacyGuardService.currentUserId(any())).thenReturn(7L);
+            when(privacyGuardService.currentUserLogin(any())).thenReturn("v5_dono");
+            when(privacyGuardService.currentEmpresaId(any())).thenReturn(1L);
+            when(privacyGuardService.currentFilialId(any())).thenReturn(1L);
+            when(auditLogRepository.save(any(AuditLog.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.setRemoteAddr("127.0.0.1");
+
+            AuditLog saved = auditTrailService.registrarPrivacidadeNaTransacaoAtual(
+                    "VENDA_ENVIADA_CAIXA", "Venda", 101L, "Vendas",
+                    null, "total=21.50", request,
+                    "Venda criada pelo vendedor CPF 123.456.789-00.");
+
+            assertThat(saved.getAcao()).isEqualTo("VENDA_ENVIADA_CAIXA");
+            assertThat(saved.getJustificativa()).doesNotContain("123.456.789-00");
+            assertThat(saved.getJustificativa()).contains("***DOCUMENTO***");
+
+            Transactional txRequired = AuditTrailService.class
+                    .getMethod("registrarPrivacidadeNaTransacaoAtual",
+                            String.class, String.class, Long.class, String.class,
+                            String.class, String.class, jakarta.servlet.http.HttpServletRequest.class, String.class)
+                    .getAnnotation(Transactional.class);
+            assertThat(txRequired).isNotNull();
+            assertThat(txRequired.propagation()).isEqualTo(Propagation.REQUIRED);
+
+            Transactional txRequiresNew = AuditTrailService.class
+                    .getMethod("registrarPrivacidade",
+                            String.class, String.class, Long.class, String.class,
+                            String.class, String.class, jakarta.servlet.http.HttpServletRequest.class, String.class)
+                    .getAnnotation(Transactional.class);
+            assertThat(txRequiresNew).isNotNull();
+            assertThat(txRequiresNew.propagation()).isEqualTo(Propagation.REQUIRES_NEW);
         }
     }
 

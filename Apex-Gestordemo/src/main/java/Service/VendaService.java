@@ -284,7 +284,7 @@ public class VendaService {
         salva.setNumeroVenda("V-" + filialId + "-" + String.format(Locale.ROOT, "%08d", salva.getIdVenda()));
         salva = vendaRepository.save(salva);
         registrarEvento(salva, "ENVIADA_CAIXA", null, VendaStatus.AGUARDANDO_CAIXA, null, request);
-        auditTrailService.registrarPrivacidade("VENDA_ENVIADA_CAIXA", "Venda", salva.getIdVenda(), "Vendas",
+        auditTrailService.registrarPrivacidadeNaTransacaoAtual("VENDA_ENVIADA_CAIXA", "Venda", salva.getIdVenda(), "Vendas",
                 null, resumoVenda(salva), request, "Venda criada pelo vendedor e enviada ao caixa.");
         return salva;
     }
@@ -306,7 +306,7 @@ public class VendaService {
         Venda salva = vendaRepository.save(venda);
         registrarEvento(salva, "OBSERVACOES_ATUALIZADAS", salva.getStatusOperacional(), salva.getStatusOperacional(),
                 "Observacoes operacionais atualizadas na venda.", request);
-        auditTrailService.registrarPrivacidade("VENDA_OBSERVACOES_ATUALIZADAS", "Venda", salva.getIdVenda(), "Vendas",
+        auditTrailService.registrarPrivacidadeNaTransacaoAtual("VENDA_OBSERVACOES_ATUALIZADAS", "Venda", salva.getIdVenda(), "Vendas",
                 anterior, "obs=" + salva.getObservacao() + ";entrega=" + salva.getObservacaoEntrega()
                         + ";fin=" + salva.getObservacaoFinanceira(),
                 request, "Atualizacao isolada de observacoes da venda.");
@@ -519,7 +519,7 @@ public class VendaService {
         transicionar(venda, VendaStatus.PAGA, "PAGAMENTO_CONFIRMADO", null, request);
         transicionar(venda, VendaStatus.FINALIZADA, "VENDA_FINALIZADA", null, request);
         Venda finalizada = vendaRepository.save(venda);
-        auditTrailService.registrarPrivacidade("VENDA_FINALIZADA_CAIXA", "Venda", finalizada.getIdVenda(), "Caixa",
+        auditTrailService.registrarPrivacidadeNaTransacaoAtual("VENDA_FINALIZADA_CAIXA", "Venda", finalizada.getIdVenda(), "Caixa",
                 null, resumoVenda(finalizada), request, "Recebimento, estoque e financeiro confirmados pelo caixa.");
         initialize(finalizada);
         return finalizada;
@@ -537,7 +537,7 @@ public class VendaService {
         venda.setStatusOperacional(VendaStatus.EM_ATENDIMENTO);
         Venda salva = vendaRepository.save(venda);
         registrarEvento(salva, "RECUSADA_CAIXA", anterior, VendaStatus.EM_ATENDIMENTO, motivo, request);
-        auditTrailService.registrarPrivacidade("VENDA_RECUSADA_CAIXA", "Venda", id, "Caixa",
+        auditTrailService.registrarPrivacidadeNaTransacaoAtual("VENDA_RECUSADA_CAIXA", "Venda", id, "Caixa",
                 anterior.name(), VendaStatus.EM_ATENDIMENTO.name(), request, motivo);
         return salva;
     }
@@ -778,7 +778,7 @@ public class VendaService {
         if (tipo != TipoDevolucao.TROCA) {
             creditoClienteService.gerarPorDevolucao(venda, salva, request);
         }
-        auditTrailService.registrarPrivacidade("VENDA_" + tipo.name(), "Venda", vendaId, "Vendas",
+        auditTrailService.registrarPrivacidadeNaTransacaoAtual("VENDA_" + tipo.name(), "Venda", vendaId, "Vendas",
                 null, "devolucao=" + salva.getIdVendaDevolucao() + ";valor=" + salva.getValorAjuste(), request, motivo);
         return salva;
     }

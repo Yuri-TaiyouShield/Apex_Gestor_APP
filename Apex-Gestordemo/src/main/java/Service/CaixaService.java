@@ -528,7 +528,7 @@ public class CaixaService {
             registrarMovimento(salvo, "VENDA_OUTROS", out, "Outros recebimentos/creditos no PDV", "Venda", vendaId, null, operador);
         }
         if (auditTrailService != null) {
-            auditTrailService.registrarPrivacidade("CAIXA_RECEBIMENTO_VENDA", "Venda", vendaId, "Caixa",
+            auditTrailService.registrarPrivacidadeNaTransacaoAtual("CAIXA_RECEBIMENTO_VENDA", "Venda", vendaId, "Caixa",
                     null, "dinheiro=" + din + ";pix=" + pix + ";cartao=" + car + ";outros=" + out + ";caixa=" + salvo.getIdCaixaSessao(),
                     request, "Venda integrada ao caixa.");
         }

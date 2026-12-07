@@ -84,6 +84,9 @@ class VendaServiceOperationalTests {
         assertThat(produto.getQuantidadeEstoque()).isEqualByComparingTo("10");
         verify(estoqueMovimentacaoService, never()).registrar(any(), any(), any(BigDecimal.class), any(BigDecimal.class), any(BigDecimal.class), any(), any(), any());
         verify(vendaEventoRepository).save(argThat(e -> "ENVIADA_CAIXA".equals(e.getEvento())));
+        verify(auditTrailService).registrarPrivacidadeNaTransacaoAtual(
+                eq("VENDA_ENVIADA_CAIXA"), eq("Venda"), eq(11L), eq("Vendas"), isNull(), anyString(), eq(request), anyString());
+        verify(auditTrailService, never()).registrarPrivacidade(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test

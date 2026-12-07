@@ -54,7 +54,7 @@ public class CreditoClienteService {
             credito.setCriadoEm(LocalDateTime.now());
             CreditoCliente salvo = creditoRepository.save(credito);
             registrarMovimento(salvo, null, CreditoMovimentoTipo.GERACAO, salvo.getSaldo(), request);
-            auditTrailService.registrarPrivacidade("CREDITO_GERADO_DEVOLUCAO", "CreditoCliente",
+            auditTrailService.registrarPrivacidadeNaTransacaoAtual("CREDITO_GERADO_DEVOLUCAO", "CreditoCliente",
                     salvo.getIdCredito(), "Financeiro", null,
                     "vendaOrigem=" + venda.getIdVenda() + ";devolucao=" + devolucao.getIdVendaDevolucao()
                             + ";valor=" + salvo.getSaldo(),
@@ -79,7 +79,7 @@ public class CreditoClienteService {
         credito.setStatus(credito.getSaldo().signum() == 0 ? CreditoStatus.UTILIZADO : CreditoStatus.PARCIAL);
         CreditoCliente salvo = creditoRepository.save(credito);
         registrarMovimento(salvo, venda.getIdVenda(), CreditoMovimentoTipo.USO, valor, request);
-        auditTrailService.registrarPrivacidade("CREDITO_UTILIZADO", "CreditoCliente", salvo.getIdCredito(),
+        auditTrailService.registrarPrivacidadeNaTransacaoAtual("CREDITO_UTILIZADO", "CreditoCliente", salvo.getIdCredito(),
                 "Financeiro", null, "venda=" + venda.getIdVenda() + ";valor=" + valor + ";saldo=" + salvo.getSaldo(),
                 request, "Uso de credito com origem e cliente validados.");
         return salvo;
@@ -116,7 +116,7 @@ public class CreditoClienteService {
                         : CreditoStatus.PARCIAL);
                 creditoRepository.save(credito);
                 registrarMovimento(credito, venda.getIdVenda(), CreditoMovimentoTipo.ESTORNO, uso.getValor(), request);
-                auditTrailService.registrarPrivacidade("CREDITO_ESTORNADO_CANCELAMENTO", "CreditoCliente",
+                auditTrailService.registrarPrivacidadeNaTransacaoAtual("CREDITO_ESTORNADO_CANCELAMENTO", "CreditoCliente",
                         credito.getIdCredito(), "Financeiro", null,
                         "venda=" + venda.getIdVenda() + ";valor=" + uso.getValor() + ";saldo=" + novoSaldo,
                         request, "Credito restaurado apos cancelamento da venda.");
