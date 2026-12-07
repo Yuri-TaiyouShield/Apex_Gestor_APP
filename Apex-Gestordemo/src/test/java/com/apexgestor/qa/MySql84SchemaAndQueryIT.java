@@ -23,8 +23,11 @@ import org.testcontainers.containers.MySQLContainer;
 
 /**
  * Integracao real contra MySQL 8.4 (Testcontainers ou instancia local via APEX_MYSQL_IT_JDBC_URL).
- * Valida Flyway V2..V27, Hibernate validate, integridade referencial (FK), constraints UNIQUE
- * de idempotencia e uso efetivo de indices via EXPLAIN em produtos, venda e estoque_movimentacao.
+ * Valida Flyway V2..V29 (28 scripts), artefatos criticos V28/V29 (pdv_sync_operacao,
+ * forecast_versao DECIMAL(19,2), refresh_token.version, idx_consentimento_privacidade_revogacao),
+ * Hibernate validate, integridade referencial (FK), constraints UNIQUE de idempotencia
+ * e uso efetivo de indices via EXPLAIN em produtos, venda, estoque_movimentacao,
+ * pdv_sync_operacao e consentimento_privacidade.
  */
 @Tag("mysql-integration")
 @ActiveProfiles("local")
@@ -96,7 +99,7 @@ class MySql84SchemaAndQueryIT {
 
     @Test
     void mysql84ValidatesFlywayV2ToV29ForeignKeysUniqueIdempotencyAndExplainIndexes() {
-        // 1. Flyway V2..V29 applied cleanly (28 migration scripts)
+        // 1. Flyway V2..V29 applied cleanly (28 migration scripts, zero failures)
         Integer appliedCount = jdbc.queryForObject(
                 """
                 SELECT COUNT(*) FROM flyway_schema_history
@@ -105,6 +108,74 @@ class MySql84SchemaAndQueryIT {
                 """,
                 Integer.class);
         assertThat(appliedCount).isEqualTo(28);
+        Integer failedCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 0",
+                Integer.class);
+        assertThat(failedCount).isZero();
+
+        // 1b. V28 & V29 schema artifacts on real MySQL 8.4
+        List<String> forecastDecimalCols = List.of(
+                "receita_bruta_projetada",
+                "deducoes_projetadas",
+                "receita_liquida_projetada",
+                "cmv_projetado",
+                "despesas_projetadas",
+                "resultado_operacional_projetado",
+                "lucro_liquido_projetado",
+                "geracao_caixa_acumulada",
+                "saldo_caixa_final_projetado",
+                "ncg_final_projetada");
+        for (String tbl : List.of("forecast_versao", "forecast_versao_aud")) {
+            List<Map<String, Object>> cols = jdbc.queryForList(
+                    """
+                    SELECT LOWER(column_name) AS col, DATA_TYPE AS dt, NUMERIC_PRECISION AS prec, NUMERIC_SCALE AS scl
+                    FROM information_schema.COLUMNS
+                    WHERE table_schema = DATABASE()
+                      AND LOWER(table_name) = ?
+                      AND LOWER(column_name) IN (
+                        'receita_bruta_projetada','deducoes_projetadas','receita_liquida_projetada',
+                        'cmv_projetado','despesas_projetadas','resultado_operacional_projetado',
+                        'lucro_liquido_projetado','geracao_caixa_acumulada','saldo_caixa_final_projetado',
+                        'ncg_final_projetada')
+                    """,
+                    tbl);
+            assertThat(cols).as("10 DECIMAL(19,2) columns on %s", tbl).hasSize(forecastDecimalCols.size());
+            for (Map<String, Object> row : cols) {
+                assertThat(String.valueOf(row.get("dt")).toLowerCase()).isEqualTo("decimal");
+                assertThat(((Number) row.get("prec")).intValue()).isEqualTo(19);
+                assertThat(((Number) row.get("scl")).intValue()).isEqualTo(2);
+            }
+        }
+
+        Map<String, Object> refreshVersionCol = jdbc.queryForMap(
+                """
+                SELECT DATA_TYPE AS dt, IS_NULLABLE AS nullable
+                FROM information_schema.COLUMNS
+                WHERE table_schema = DATABASE()
+                  AND LOWER(table_name) = 'refresh_token'
+                  AND LOWER(column_name) = 'version'
+                """);
+        assertThat(String.valueOf(refreshVersionCol.get("dt")).toLowerCase()).isEqualTo("bigint");
+        assertThat(String.valueOf(refreshVersionCol.get("nullable"))).isEqualTo("NO");
+
+        Integer lgpdIdxCols = jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM information_schema.STATISTICS
+                WHERE table_schema = DATABASE()
+                  AND LOWER(table_name) = 'consentimento_privacidade'
+                  AND index_name = 'idx_consentimento_privacidade_revogacao'
+                """,
+                Integer.class);
+        assertThat(lgpdIdxCols).isEqualTo(2);
+
+        Integer pdvSyncTables = jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM information_schema.TABLES
+                WHERE table_schema = DATABASE()
+                  AND LOWER(table_name) IN ('pdv_sync_operacao', 'pdv_sync_audit')
+                """,
+                Integer.class);
+        assertThat(pdvSyncTables).isEqualTo(2);
 
         // 2. Foreign Key constraint rejection proof (orphan insert must fail with DataIntegrityViolationException)
         assertThatThrownBy(() -> jdbc.update("""
@@ -141,7 +212,23 @@ class MySql84SchemaAndQueryIT {
                 """, clientId, userId, uniqueKey))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
-        // 4. EXPLAIN index usage verification on produtos, venda, estoque_movimentacao
+        String pdvSyncKey = "pdv-sync-uk-" + System.nanoTime();
+        jdbc.update("""
+                INSERT INTO pdv_sync_operacao (empresa_id, filial_id, terminal_codigo, operador_login, idempotency_key,
+                    payload_hash, operation_type, fiscal_mode, offline_created_at, status, payload_json, criado_em, atualizado_em, version)
+                VALUES (1, 1, 'PDV-01', 'v5_caixa', ?, 'hash-sync-1', 'VENDA_OFFLINE', 'OFFLINE_CAPABLE',
+                    NOW(), 'CONCLUIDA', '{}', NOW(), NOW(), 0)
+                """, pdvSyncKey);
+
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO pdv_sync_operacao (empresa_id, filial_id, terminal_codigo, operador_login, idempotency_key,
+                    payload_hash, operation_type, fiscal_mode, offline_created_at, status, payload_json, criado_em, atualizado_em, version)
+                VALUES (1, 1, 'PDV-01', 'v5_caixa', ?, 'hash-sync-1', 'VENDA_OFFLINE', 'OFFLINE_CAPABLE',
+                    NOW(), 'CONCLUIDA', '{}', NOW(), NOW(), 0)
+                """, pdvSyncKey))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // 4. EXPLAIN index usage verification on produtos, venda, estoque_movimentacao, pdv_sync_operacao, consentimento_privacidade
         // Seed extra rows so MySQL optimizer chooses index over tiny-table full scan when appropriate
         Long catId = jdbc.queryForObject("SELECT categoria_id FROM produtos LIMIT 1", Long.class);
         for (int i = 0; i < 40; i++) {
@@ -163,7 +250,28 @@ class MySql84SchemaAndQueryIT {
                     saldo_anterior, saldo_posterior, fator_conversao, criado_em)
                 VALUES (?, 1, 1, 'ENTRADA', 1.0000, 0.0000, 1.0000, 1.000000, NOW())
                 """, existingProductId);
-        jdbc.execute("ANALYZE TABLE produtos, venda, estoque_movimentacao");
+        for (int i = 0; i < 30; i++) {
+            jdbc.update("""
+                    INSERT INTO consentimento_privacidade (titular_id, tipo_titular, finalidade, versao_termo,
+                        origem, status, aceito_em, revogado_em, empresa_id, filial_id)
+                    VALUES (?, 'USUARIO', 'ACESSO_SISTEMA', '1.0', 'LOGIN', 'ATIVO', NOW(), NULL, 2, 2)
+                    """, "titular-exp-" + i);
+        }
+        for (int i = 0; i < 20; i++) {
+            jdbc.update("""
+                    INSERT INTO consentimento_privacidade (titular_id, tipo_titular, finalidade, versao_termo,
+                        origem, status, aceito_em, revogado_em, empresa_id, filial_id)
+                    VALUES (?, 'USUARIO', 'ACESSO_SISTEMA', '1.0', 'LOGIN', 'REVOGADO',
+                        '2026-01-01 00:00:00', '2026-06-01 00:00:00', 2, 2)
+                    """, "titular-rev-recent-" + i);
+        }
+        jdbc.update("""
+                INSERT INTO consentimento_privacidade (titular_id, tipo_titular, finalidade, versao_termo,
+                    origem, status, aceito_em, revogado_em, empresa_id, filial_id)
+                VALUES ('titular-rev-1', 'USUARIO', 'ACESSO_SISTEMA', '1.0', 'LOGIN', 'REVOGADO',
+                    '2023-01-01 00:00:00', '2023-06-01 00:00:00', 1, 1)
+                """);
+        jdbc.execute("ANALYZE TABLE produtos, venda, estoque_movimentacao, pdv_sync_operacao, consentimento_privacidade");
 
         List<Map<String, Object>> explainProdutos = jdbc.queryForList(
                 "EXPLAIN SELECT id_produto, descricao FROM produtos WHERE empresa_id = 1 AND filial_id = 1 AND status = 1");
@@ -191,5 +299,25 @@ class MySql84SchemaAndQueryIT {
         assertThat(String.valueOf(explainEstoque.get(0).get("key")))
                 .as("estoque_movimentacao query must use tenant/date index: %s", explainEstoque.get(0))
                 .isEqualTo("idx_estoque_movimentacao_tenant_data");
+
+        List<Map<String, Object>> explainPdvSync = jdbc.queryForList(
+                "EXPLAIN SELECT id_pdv_sync_operacao FROM pdv_sync_operacao WHERE empresa_id = 1 AND idempotency_key = ?",
+                pdvSyncKey);
+        log.info("EXPLAIN_PDV_SYNC={}", explainPdvSync);
+        assertThat(explainPdvSync).isNotEmpty();
+        assertThat(String.valueOf(explainPdvSync.get(0).get("key")))
+                .as("pdv_sync_operacao idempotency query must use uk_pdv_sync_empresa_idem: %s", explainPdvSync.get(0))
+                .isEqualTo("uk_pdv_sync_empresa_idem");
+
+        List<Map<String, Object>> explainLgpdRetention = jdbc.queryForList(
+                "EXPLAIN SELECT id_consentimento FROM consentimento_privacidade WHERE status = 'REVOGADO' AND revogado_em <= '2024-01-01 00:00:00'");
+        log.info("EXPLAIN_LGPD_RETENTION={}", explainLgpdRetention);
+        assertThat(explainLgpdRetention).isNotEmpty();
+        assertThat(String.valueOf(explainLgpdRetention.get(0).get("possible_keys")))
+                .contains("idx_consentimento_privacidade_revogacao");
+        assertThat(String.valueOf(explainLgpdRetention.get(0).get("key")))
+                .as("consentimento_privacidade retention query must use idx_consentimento_privacidade_revogacao: %s",
+                        explainLgpdRetention.get(0))
+                .isEqualTo("idx_consentimento_privacidade_revogacao");
     }
 }
