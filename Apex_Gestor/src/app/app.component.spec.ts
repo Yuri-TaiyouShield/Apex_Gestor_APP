@@ -31,9 +31,8 @@ import { MenuController } from '@ionic/angular/standalone';
 import { Subject, of, throwError } from 'rxjs';
 
 import { AppComponent } from './app.component';
-import { ApexApiService } from './core/apex-api.service';
+import { ApiTransportService } from './core/api/api-transport.service';
 import { AuthService } from './core/auth.service';
-import { LicenseService } from './core/license.service';
 import { SessionService } from './core/session.service';
 import { SessionTimeoutService } from './core/session-timeout.service';
 import { TenantFeatureService } from './core/tenant-feature.service';
@@ -131,9 +130,8 @@ describe('AppComponent shell', () => {
         { provide: ActivatedRoute, useValue: {} },
         { provide: Router, useValue: routerMock },
         { provide: MenuController, useValue: menu },
-        { provide: ApexApiService, useValue: { minhasFiliais: () => of([]) } },
+        { provide: ApiTransportService, useValue: { list: () => of([]) } },
         { provide: AuthService, useValue: { isAuthenticated: () => false } },
-        { provide: LicenseService, useValue: { loadEntitlement: () => of(null) } },
         { provide: SessionService, useValue: session },
         { provide: SessionTimeoutService, useValue: sessionTimeout },
         { provide: TenantFeatureService, useValue: tenantFeatures }

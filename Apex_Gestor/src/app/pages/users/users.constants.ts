@@ -1,23 +1,7 @@
 import { CrudListDefaults } from '../../core/crud-list-state';
 import { ApexRole } from '../../core/models';
 
-export const USER_VIEW_ROLES: ApexRole[] = [
-  'ROLE_SYSADMIN',
-  'ROLE_DONO',
-  'ROLE_DONO_GERENTE',
-  'ROLE_ADMIN_MASTER',
-  'ROLE_ADMIN',
-  'ROLE_ADMINISTRACAO',
-  'ROLE_GERENTE',
-  'ROLE_GESTOR'
-];
-
-export const USER_MANAGE_ROLES: ApexRole[] = [
-  'ROLE_SYSADMIN',
-  'ROLE_DONO',
-  'ROLE_DONO_GERENTE',
-  'ROLE_ADMIN_MASTER'
-];
+export { USER_MANAGE_ROLES, USER_VIEW_ROLES } from '../tier-b-role-policies';
 
 export const USER_LIST_DEFAULTS: CrudListDefaults = {
   status: 'all',

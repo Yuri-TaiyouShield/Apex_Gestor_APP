@@ -1,4 +1,4 @@
-import { Injectable, Injector, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, Injector, inject, signal } from '@angular/core';
 
 import type { DescontoTipo } from './models/sales-pdv.models';
 import type { PdvDraftRuntime } from './offline/pdv-draft-persistence';
@@ -40,16 +40,23 @@ export interface PdvDraftState {
 @Injectable({ providedIn: 'root' })
 export class PdvDraftStateService {
   private readonly i = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly d = new Map<string, PdvDraftState>();
   private p?: Promise<unknown>;
   private r?: PdvDraftRuntime;
+  private destroyed = false;
   readonly version = signal(0);
   private readonly b = () => this.version.update((v) => v + 1);
 
   constructor() {
-    window?.addEventListener('apex-auth-cleared', () => {
+    const onAuthCleared = () => {
       this.d.clear();
       this.b();
+    };
+    window?.addEventListener('apex-auth-cleared', onAuthCleared);
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      window?.removeEventListener('apex-auth-cleared', onAuthCleared);
     });
   }
 
@@ -102,13 +109,22 @@ export class PdvDraftStateService {
   }
 
   private k(): string {
-    return this.r ? this.r.key(this.i) : 'E1:F1:Uanon';
+    return this.r && !this.destroyed ? this.r.key(this.i) : 'E1:F1:Uanon';
   }
 
   private op(m: 'r' | 'w' | 'd', draft?: PdvDraftState): Promise<PdvDraftState> {
+    if (this.destroyed) {
+      return Promise.resolve(this.createEmptyDraft());
+    }
     const task = import('./offline/pdv-draft-persistence')
-      .then((x) => (this.r = x.draftRt).exec(this.i, m, this.d, this.b, draft))
-      .catch(() => this.getDraft());
+      .then((x) => {
+        if (this.destroyed) {
+          return this.createEmptyDraft();
+        }
+        this.r = x.draftRt;
+        return this.r.exec(this.i, m, this.d, this.b, draft);
+      })
+      .catch(() => (this.destroyed ? this.createEmptyDraft() : this.getDraft()));
     this.p = task;
     return task;
   }

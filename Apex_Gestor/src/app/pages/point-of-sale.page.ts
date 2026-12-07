@@ -504,6 +504,7 @@ export class PointOfSalePage {
   private readonly toast = inject(ToastService);
   private readonly printService = inject(CommercialDocumentPrintService);
   private readonly destroyRef = inject(DestroyRef);
+  private destroyed = false;
   readonly catalogCache = inject(CatalogCacheService);
   readonly outbox = inject(SyncOutboxService);
   readonly shortcuts = inject(PdvShortcutsService);
@@ -542,9 +543,20 @@ export class PointOfSalePage {
     this.pdvDraft.useRuntime(draftRt);
     this.restoreLocalFromDraft();
     void this.pdvDraft.hydrateCurrentScope().then(() => {
+      if (this.destroyed) {
+        return;
+      }
+      const fallbackClientId = this.clientId;
+      const existingCart = this.cart;
       this.restoreLocalFromDraft();
+      if (!this.clientId && fallbackClientId && this.clients().some((c) => c.idCliente === fallbackClientId)) {
+        this.clientId = fallbackClientId;
+      }
       if (this.products().length > 0) {
         this.reconcileCartWithCatalog(this.products());
+      }
+      if (this.cart.length === 0 && existingCart.length > 0) {
+        this.cart = existingCart;
       }
     });
     this.loadCatalogs();
@@ -574,7 +586,10 @@ export class PointOfSalePage {
       });
     };
     window.addEventListener('apex-filial-changed', onFilialChanged);
-    this.destroyRef.onDestroy(() => window.removeEventListener('apex-filial-changed', onFilialChanged));
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      window.removeEventListener('apex-filial-changed', onFilialChanged);
+    });
   }
 
   @HostListener('window:keydown', ['$event'])
