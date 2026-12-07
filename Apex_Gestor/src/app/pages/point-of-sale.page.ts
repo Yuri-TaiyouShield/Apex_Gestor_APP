@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, ElementRef, HostListener, ViewChild, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
 import {
   IonButton,
   IonCard,
@@ -19,9 +20,11 @@ import {
   IonSelectOption,
   IonTextarea
 } from '@ionic/angular/standalone';
-import { catchError, forkJoin, of } from 'rxjs';
+import { catchError, finalize, forkJoin, of } from 'rxjs';
 
+import { parseApiError } from '../core/api-error';
 import { ApexApiService } from '../core/apex-api.service';
+import { QuotesApiService } from '../core/api/quotes-api.service';
 import { AuthService } from '../core/auth.service';
 import {
   calculateItemDiscount,
@@ -32,18 +35,20 @@ import {
 } from '../core/discount-math';
 import { formatQuantity } from '../core/formatters';
 import { HardwareManagerService } from '../core/hardware/hardware-manager.service';
-import { ReceiptPrintDocument } from '../core/hardware/hardware.ports';
 import { Cliente, CondicaoPagamento, DescontoTipo, Produto } from '../core/models';
+import { CriarOrcamentoComercialRequest } from '../core/models/commercial.models';
 import { CatalogCacheService } from '../core/offline/catalog-cache.service';
 import { draftRt } from '../core/offline/pdv-draft-persistence';
 import { SyncOutboxService } from '../core/offline/sync-outbox.service';
 import { PdvDraftStateService } from '../core/pdv-draft-state.service';
 import { PdvShortcutsService, parseQtyBarcodeInput } from '../core/pdv/pdv-shortcuts.service';
+import { CommercialDocumentPrintService, PosDraftPrintInput } from '../core/printing/commercial-document-print.service';
 import { SessionService } from '../core/session.service';
 import { DialogService } from '../core/ui/dialog.service';
 import { ToastService } from '../core/ui/toast.service';
 import { currency } from '../core/view-utils';
 import { WorkspaceTabsService } from '../core/workspace-tabs.service';
+import { ApexPrintPreviewModalComponent } from '../shared/ui/apex-print-preview-modal.component';
 import { PdvHardwarePanelComponent } from './pos/pdv-hardware-panel.component';
 import { PdvOutboxDrawerComponent } from './pos/pdv-outbox-drawer.component';
 import { PdvShortcutsBarComponent } from './pos/pdv-shortcuts-bar.component';
@@ -63,6 +68,7 @@ const FRACTIONAL_UNITS = new Set<string>(['KG', 'G', 'L', 'ML', 'M', 'CM', 'M2']
   imports: [
     CommonModule,
     FormsModule,
+    RouterLink,
     IonContent,
     IonCard,
     IonCardHeader,
@@ -78,6 +84,7 @@ const FRACTIONAL_UNITS = new Set<string>(['KG', 'G', 'L', 'ML', 'M', 'CM', 'M2']
     IonInput,
     IonTextarea,
     IonNote,
+    ApexPrintPreviewModalComponent,
     PdvShortcutsBarComponent,
     PdvOutboxDrawerComponent,
     PdvHardwarePanelComponent
@@ -115,6 +122,28 @@ const FRACTIONAL_UNITS = new Set<string>(['KG', 'G', 'L', 'ML', 'M', 'CM', 'M2']
         <app-pdv-shortcuts-bar />
         <app-pdv-outbox-drawer />
         <app-pdv-hardware-panel (scaleWeightCaptured)="applyScaleWeightToLastItem($event)" />
+
+        <div class="pdv-stage-strip" role="status">
+          <span class="apex-pill apex-pill--warning">
+            Rascunho Local {{ cart.length > 0 ? '(' + cart.length + ' item(ns))' : '(vazio)' }}
+          </span>
+          <span class="stage-sep">·</span>
+          <a routerLink="/quotes" class="apex-pill apex-pill--info stage-link">
+            Orçamentos Salvos (sem baixa de estoque)
+          </a>
+          <span class="stage-sep">·</span>
+          <span class="apex-pill apex-pill--success">
+            Venda / Pré-venda (envio ao Caixa)
+          </span>
+        </div>
+
+        @if (catalogError()) {
+          <div class="apex-banner is-warning" role="alert">
+            <ion-icon name="warning-outline" aria-hidden="true"></ion-icon>
+            <span class="banner-text">{{ catalogError() }}</span>
+            <ion-button size="small" fill="outline" (click)="loadCatalogs(true)">Tentar novamente</ion-button>
+          </div>
+        }
 
         <section class="pdv-grid">
           <ion-card class="data-card">
@@ -371,13 +400,29 @@ const FRACTIONAL_UNITS = new Set<string>(['KG', 'G', 'L', 'ML', 'M', 'CM', 'M2']
               </div>
 
               <div class="checkout-actions">
-                <ion-button expand="block" (click)="checkout()" [disabled]="cart.length === 0 || !clientId || submitting()">
+                <ion-button expand="block" (click)="checkout()" [disabled]="cart.length === 0 || !clientId || submitting() || savingQuote()">
                   {{ submitting() ? 'Processando...' : (outbox.isOnline() ? 'Enviar para o Caixa (F8)' : 'Enfileirar Pré-venda Offline (F8)') }}
                 </ion-button>
-                <ion-button expand="block" fill="outline" (click)="printDraftReceipt()" [disabled]="cart.length === 0">
-                  <ion-icon slot="start" name="receipt-outline" aria-hidden="true"></ion-icon>
-                  Imprimir Comprovante (F10)
+                <ion-button
+                  expand="block"
+                  fill="outline"
+                  color="secondary"
+                  (click)="saveAsQuote()"
+                  [disabled]="cart.length === 0 || !clientId || submitting() || savingQuote() || !outbox.isOnline()"
+                >
+                  <ion-icon slot="start" name="document-text-outline" aria-hidden="true"></ion-icon>
+                  {{ savingQuote() ? 'Salvando orçamento...' : 'Salvar como Orçamento (sem baixa de estoque)' }}
                 </ion-button>
+                <div class="print-actions-row">
+                  <ion-button expand="block" fill="outline" (click)="openPrintPreview()" [disabled]="cart.length === 0">
+                    <ion-icon slot="start" name="eye-outline" aria-hidden="true"></ion-icon>
+                    Visualizar Impressão (A4/80mm/58mm)
+                  </ion-button>
+                  <ion-button expand="block" fill="outline" (click)="printDraftReceipt()" [disabled]="cart.length === 0">
+                    <ion-icon slot="start" name="receipt-outline" aria-hidden="true"></ion-icon>
+                    Imprimir ESC/POS (F10)
+                  </ion-button>
+                </div>
               </div>
 
               @if (feedback()) {
@@ -386,6 +431,8 @@ const FRACTIONAL_UNITS = new Set<string>(['KG', 'G', 'L', 'ML', 'M', 'CM', 'M2']
             </ion-card-content>
           </ion-card>
         </section>
+
+        <apex-print-preview-modal />
       </main>
     </ion-content>
   `,
@@ -436,18 +483,26 @@ const FRACTIONAL_UNITS = new Set<string>(['KG', 'G', 'L', 'ML', 'M', 'CM', 'M2']
     .summary-box > div { display: flex; justify-content: space-between; font-size: 0.9rem; }
     .summary-total { border-top: 1px dashed var(--apex-border); font-size: 1.05rem; padding-top: 6px; }
     .checkout-actions { display: grid; gap: 8px; }
+    .print-actions-row { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pdv-stage-strip { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .stage-sep { color: var(--apex-text-muted); }
+    .stage-link { text-decoration: none; }
+    .banner-text { flex: 1 1 auto; }
     .empty-catalog { color: var(--apex-text-muted); padding: 16px 0; }
     @media (max-width: 1040px) { .pdv-grid { grid-template-columns: 1fr; } }
-    @media (max-width: 600px) { .client-picker-row, .discount-inputs, .item-discount-row { grid-template-columns: 1fr; } }
+    @media (max-width: 600px) { .client-picker-row, .discount-inputs, .item-discount-row, .print-actions-row { grid-template-columns: 1fr; } }
   `]
 })
 export class PointOfSalePage {
   private readonly api = inject(ApexApiService);
+  private readonly quotesApi = inject(QuotesApiService);
   private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
   private readonly pdvDraft = inject(PdvDraftStateService);
   private readonly workspaceTabs = inject(WorkspaceTabsService, { optional: true });
   private readonly dialog = inject(DialogService);
   private readonly toast = inject(ToastService);
+  private readonly printService = inject(CommercialDocumentPrintService);
   private readonly destroyRef = inject(DestroyRef);
   readonly catalogCache = inject(CatalogCacheService);
   readonly outbox = inject(SyncOutboxService);
@@ -466,7 +521,9 @@ export class PointOfSalePage {
   readonly conditions = signal<CondicaoPagamento[]>([]);
   readonly feedback = signal('');
   readonly feedbackError = signal(false);
+  readonly catalogError = signal('');
   readonly submitting = signal(false);
+  readonly savingQuote = signal(false);
 
   search = '';
   clientSearch = '';
@@ -566,18 +623,21 @@ export class PointOfSalePage {
   }
 
   loadCatalogs(forceRefresh = false): void {
+    this.catalogError.set('');
     forkJoin({
       products: this.api.list<Produto>('/api/produtos', { refresh: forceRefresh }).pipe(
         catchError(() => of(null as Produto[] | null))
       ),
       clients: this.api.list<Cliente>('/api/clientes', { refresh: forceRefresh }).pipe(
-        catchError(() => of([] as Cliente[]))
+        catchError(() => of(null as Cliente[] | null))
       ),
       conditions: this.api.list<CondicaoPagamento>('/api/condicoes-pagamento', { refresh: forceRefresh }).pipe(
-        catchError(() => of([] as CondicaoPagamento[]))
+        catchError(() => of(null as CondicaoPagamento[] | null))
       )
     })
       .subscribe(async ({ products, clients, conditions }) => {
+        const anyFailed = products === null || clients === null || conditions === null;
+
         if (products !== null) {
           this.products.set(products);
           void this.catalogCache.cacheProducts(products);
@@ -586,11 +646,36 @@ export class PointOfSalePage {
           this.products.set(cached.map((c) => ({ ...c, status: c.status ?? 1 }) as Produto));
         }
 
-        this.clients.set(clients);
-        this.conditions.set(conditions);
+        let resolvedClients: Cliente[] = [];
+        if (clients !== null) {
+          resolvedClients = clients;
+          void this.catalogCache.cacheClients(clients);
+        } else {
+          resolvedClients = await this.catalogCache.listCachedClients();
+        }
+        if (resolvedClients.length === 0 && (clients === null || !this.outbox.isOnline())) {
+          resolvedClients = [{ idCliente: 1, nomeRazao: 'Consumidor Final', status: 1 }];
+        }
+        this.clients.set(resolvedClients);
 
-        if (!this.clientId || !clients.some((c) => c.idCliente === this.clientId)) {
-          this.clientId = clients[0]?.idCliente ?? null;
+        if (conditions !== null) {
+          this.conditions.set(conditions);
+          void this.catalogCache.cachePaymentConditions(conditions);
+        } else {
+          const cachedConditions = await this.catalogCache.listCachedPaymentConditions();
+          this.conditions.set(cachedConditions);
+        }
+
+        if (anyFailed) {
+          this.catalogError.set(
+            this.outbox.isOnline()
+              ? 'Falha ao atualizar catálogo/clientes no servidor. Exibindo dados do cache local.'
+              : 'Modo offline ativo: utilizando catálogo, clientes e condições em cache local.'
+          );
+        }
+
+        if (!this.clientId || !resolvedClients.some((c) => c.idCliente === this.clientId)) {
+          this.clientId = resolvedClients[0]?.idCliente ?? null;
         }
         this.reconcileCartWithCatalog(this.products());
       });
@@ -707,19 +792,39 @@ export class PointOfSalePage {
     if (qty <= 0) {
       return;
     }
+    const stock = Math.max(0, Number(produto.quantidadeEstoque || 0));
+    if (stock <= 0) {
+      this.toast.danger(`Produto "${produto.descricao}" sem saldo em estoque.`);
+      return;
+    }
+
     const current = this.cart.find((item) => item.produto.idProduto === produto.idProduto);
     if (current) {
       const next = this.normalizeQtyForProduct(produto, current.quantidade + qty);
-      if (next <= produto.quantidadeEstoque) {
+      if (next <= stock) {
         current.quantidade = next;
         this.recalculateItemDiscount(current);
+      } else {
+        const maxAllowed = this.normalizeQtyForProduct(produto, stock);
+        if (maxAllowed > 0 && current.quantidade < maxAllowed) {
+          current.quantidade = maxAllowed;
+          this.recalculateItemDiscount(current);
+        }
+        this.toast.danger(`Quantidade limitada ao estoque disponível (${this.formatQty(stock, produto)}).`);
       }
     } else {
+      const clampedQty = this.normalizeQtyForProduct(produto, Math.min(qty, stock));
+      if (clampedQty <= 0) {
+        return;
+      }
+      if (clampedQty < qty) {
+        this.toast.danger(`Quantidade ajustada ao estoque disponível (${this.formatQty(stock, produto)}).`);
+      }
       this.cart = [
         ...this.cart,
         {
           produto,
-          quantidade: Math.min(qty, Math.max(qty, produto.quantidadeEstoque)),
+          quantidade: clampedQty,
           descontoTipo: 'NENHUM',
           descontoPercentual: 0,
           descontoValor: 0
@@ -929,6 +1034,82 @@ export class PointOfSalePage {
       });
   }
 
+  saveAsQuote(): void {
+    if (!this.clientId || this.cart.length === 0 || this.submitting() || this.savingQuote() || !this.outbox.isOnline()) {
+      return;
+    }
+    const summary = this.saleSummary();
+    const client = this.clients().find((c) => c.idCliente === this.clientId);
+    const condition = this.conditions().find((c) => c.idCondicaoPagamento === this.paymentConditionId);
+    const notesParts = [
+      this.observacao.trim() ? `Geral: ${this.observacao.trim()}` : '',
+      this.observacaoEntrega.trim() ? `Entrega: ${this.observacaoEntrega.trim()}` : '',
+      this.observacaoFinanceira.trim() ? `Comercial: ${this.observacaoFinanceira.trim()}` : ''
+    ].filter(Boolean);
+    const validity = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+    const idempotencyKey = this.pdvDraft.getDraft().transactionUuid;
+
+    const payload: CriarOrcamentoComercialRequest = {
+      clienteId: this.clientId,
+      clienteNome: client?.nomeRazao || 'Consumidor Final',
+      clienteDocumento: client?.cpfCnpj || undefined,
+      clienteTelefone: client?.telefone || client?.celular || undefined,
+      vendedorUsuarioId: this.auth.user()?.usuarioId ?? undefined,
+      validade: validity,
+      descontoGeralPct: summary.saleDiscountPercent,
+      valorFrete: 0,
+      condicaoPagamentoDescricao: condition?.nome || undefined,
+      observacoes: notesParts.length > 0 ? notesParts.join(' | ') : undefined,
+      itens: this.cart.map((item) => {
+        const calc = this.itemSummary(item);
+        return {
+          produtoId: item.produto.idProduto ?? undefined,
+          codigoItem: item.produto.codigoInterno ?? item.produto.codigoBarras ?? undefined,
+          descricaoItem: item.produto.descricao,
+          unidadeMedida: item.produto.unidadeMedida || 'UN',
+          quantidade: item.quantidade,
+          valorUnitario: item.produto.valorVenda,
+          descontoPercentual: calc.discountPercent
+        };
+      }),
+      idempotencyKey
+    };
+
+    this.savingQuote.set(true);
+    this.feedback.set('');
+    this.feedbackError.set(false);
+    this.quotesApi
+      .create(payload, idempotencyKey)
+      .pipe(
+        catchError((error) => {
+          const parsed = parseApiError(error, 'Não foi possível salvar o orçamento comercial.');
+          this.feedbackError.set(true);
+          this.feedback.set(parsed.message);
+          this.toast.danger(parsed.message);
+          return of(null);
+        }),
+        finalize(() => this.savingQuote.set(false))
+      )
+      .subscribe((saved) => {
+        if (!saved) {
+          return;
+        }
+        this.feedbackError.set(false);
+        this.feedback.set(`Orçamento ${saved.numeroOrcamento} salvo sem baixa de estoque.`);
+        this.toast.success(`Orçamento ${saved.numeroOrcamento} salvo com sucesso.`);
+        this.pdvDraft.clearDraft();
+        this.resetFormAfterCheckout();
+        void this.router.navigate(['/quotes', saved.id]);
+      });
+  }
+
+  openPrintPreview(): void {
+    if (this.cart.length === 0) {
+      return;
+    }
+    this.printService.openPreview(this.buildDraftPrintInput('COMPROVANTE DE PRÉ-VENDA'), '80MM');
+  }
+
   async printDraftReceipt(title = 'COMPROVANTE DE PRE-VENDA'): Promise<void> {
     if (this.cart.length === 0) {
       const reprinted = await this.hardware.reprintLastReceipt();
@@ -937,31 +1118,49 @@ export class PointOfSalePage {
       }
       return;
     }
+    const doc = this.buildDraftPrintInput(title);
+    const result = await this.printService.printEscPos(doc, { format: '80MM', openDrawer: false });
+    this.toast.success(result.simulated ? 'Comprovante ESC/POS gerado no simulador.' : 'Comprovante enviado para impressora.');
+  }
+
+  private buildDraftPrintInput(title: string) {
     const summary = this.saleSummary();
-    const doc: ReceiptPrintDocument = {
-      header: {
-        companyName: this.session.activeFilialNome() || 'Apex Gestor PDV',
-        cnpj: this.session.activeFilialCnpj() || undefined,
-        title
-      },
+    const client = this.clients().find((c) => c.idCliente === this.clientId);
+    const condition = this.conditions().find((c) => c.idCondicaoPagamento === this.paymentConditionId);
+    const obsParts = [
+      this.observacao.trim(),
+      this.observacaoEntrega.trim() ? `Entrega: ${this.observacaoEntrega.trim()}` : '',
+      this.observacaoFinanceira.trim() ? `Financeiro: ${this.observacaoFinanceira.trim()}` : ''
+    ].filter(Boolean);
+
+    const input: PosDraftPrintInput = {
+      title,
+      companyName: this.session.activeFilialNome() || 'Apex Gestor PDV',
+      companyCnpj: this.session.activeFilialCnpj() || undefined,
+      sellerName: this.auth.user()?.login || undefined,
+      clientName: client?.nomeRazao || 'Consumidor Final',
+      clientDocument: client?.cpfCnpj || undefined,
+      clientPhone: client?.telefone || client?.celular || undefined,
+      paymentCondition: condition ? `${condition.nome} (${condition.quantidadeParcelas}x)` : 'A definir no Caixa',
+      observations: obsParts.length > 0 ? obsParts.join(' | ') : undefined,
       items: this.cart.map((item) => {
         const calc = this.itemSummary(item);
         return {
+          code: item.produto.codigoInterno ?? item.produto.codigoBarras ?? undefined,
           name: item.produto.descricao,
           quantity: item.quantidade,
           unit: item.produto.unidadeMedida || 'UN',
           unitPrice: item.produto.valorVenda,
-          total: calc.net
+          discountValue: calc.discountValue,
+          discountPercent: calc.discountPercent,
+          subtotal: calc.net
         };
       }),
       subtotal: summary.itemsGross,
       discount: summary.totalDiscounts,
-      total: summary.finalTotal,
-      payments: [{ method: 'A definir no Caixa', amount: summary.finalTotal }],
-      footer: 'Documento nao fiscal · Conferencia interna'
+      total: summary.finalTotal
     };
-    const result = await this.hardware.printReceipt(doc);
-    this.toast.success(result.simulated ? 'Comprovante ESC/POS gerado no simulador.' : 'Comprovante enviado para impressora.');
+    return this.printService.fromPosDraft(input);
   }
 
   syncDraft(): void {
@@ -1127,16 +1326,24 @@ export class PointOfSalePage {
     for (const item of draft.items) {
       const produto = byId.get(item.produtoId);
       if (produto) {
+        const stock = Math.max(0, Number(produto.quantidadeEstoque || 0));
+        const restoredQty = this.normalizeQtyForProduct(
+          produto,
+          stock > 0 ? Math.min(item.quantidade, stock) : item.quantidade
+        );
+        if (restoredQty <= 0) {
+          continue;
+        }
         const calc = calculateItemDiscount(
           produto.valorVenda,
-          item.quantidade,
+          restoredQty,
           item.descontoTipo,
           item.descontoPercentual,
           item.descontoValor
         );
         restored.push({
           produto,
-          quantidade: Math.min(item.quantidade, Math.max(1, produto.quantidadeEstoque)),
+          quantidade: restoredQty,
           descontoTipo: item.descontoTipo,
           descontoPercentual: calc.discountPercent,
           descontoValor: calc.discountValue

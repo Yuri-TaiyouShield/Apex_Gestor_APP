@@ -13,3 +13,9 @@
 @import "./styles/02-semantic-dark.css";
 @import "./styles/03-components.css";
 @import "./styles/04-utilities.css";
+
+@page{margin:8mm}
+@media print{
+  html,body,ion-app,ion-router-outlet,.ion-page,ion-content{background:#fff!important;color:#000!important;height:auto!important;overflow:visible!important;position:static!important}
+  ion-menu,.app-header,app-workspace-tab-bar,.apex-print-no-print,app-dialog-host,app-toast-host{display:none!important}
+}

@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { addIcons } from 'ionicons';
 import {
   alertCircleOutline,
@@ -11,11 +11,12 @@ import {
   checkmarkCircleOutline,
   closeOutline,
   cloudOfflineOutline,
+  eyeOutline,
   receiptOutline,
   syncOutline,
   warningOutline
 } from 'ionicons/icons';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
 import { FormaPagamento, Venda } from '../core/models';
@@ -62,7 +63,8 @@ describe('CashierPage', () => {
       'checkmark-circle-outline': checkmarkCircleOutline,
       'cloud-offline-outline': cloudOfflineOutline,
       'alert-circle-outline': alertCircleOutline,
-      'close-outline': closeOutline
+      'close-outline': closeOutline,
+      'eye-outline': eyeOutline
     });
 
     memoryAdapter = new MemoryLocalStoreAdapter();
@@ -93,6 +95,7 @@ describe('CashierPage', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ vendaId: '88' })) } },
         { provide: ApexApiService, useValue: apiSpy },
         { provide: LocalStoreService, useValue: memoryAdapter },
         { provide: DialogService, useValue: { confirm: () => Promise.resolve(true), prompt: () => Promise.resolve('motivo'), active: signal(null) } },
@@ -102,12 +105,13 @@ describe('CashierPage', () => {
     });
   });
 
-  it('suporta atalho F7 para split payment, F9 para gaveta e recebimento offline em dinheiro', async () => {
+  it('auto-seleciona venda via queryParam vendaId, suporta split F7 e recebimento offline em dinheiro', async () => {
     const fixture = TestBed.createComponent(CashierPage);
     fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 10));
     const cmp = fixture.componentInstance;
 
-    cmp.selectSale(sampleSale);
+    expect(cmp.selectedSale()?.idVenda).toBe(88);
     expect(cmp.paymentLines.length).toBe(1);
 
     cmp.handleShortcut(new KeyboardEvent('keydown', { key: 'F7' }));
@@ -126,5 +130,22 @@ describe('CashierPage', () => {
     expect(outbox.pendingCount()).toBe(1);
     expect(apiSpy.receiveCashierSale).not.toHaveBeenCalled();
     expect(cmp.hardware.lastReceiptPreview()).toContain('RECIBO OFFLINE');
+  });
+
+  it('exibe banner de erro e usa cache local de formas de pagamento quando API falha', async () => {
+    const first = TestBed.createComponent(CashierPage);
+    first.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    first.destroy();
+
+    apiSpy.paymentMethods.and.returnValue(throwError(() => ({ status: 0 })));
+    apiSpy.pendingCashierSales.and.returnValue(throwError(() => ({ status: 0 })));
+
+    const second = TestBed.createComponent(CashierPage);
+    second.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    expect(second.componentInstance.paymentMethods().length).toBe(2);
+    expect(second.componentInstance.loadError()).toContain('Tentar novamente');
   });
 });

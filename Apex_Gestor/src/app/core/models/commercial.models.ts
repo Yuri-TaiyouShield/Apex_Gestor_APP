@@ -1,38 +1,123 @@
 import { Cliente, Produto } from './catalog.models';
+import { PageQueryParams } from './pagination.models';
 import { CondicaoPagamento, FormaPagamento } from './sales-pdv.models';
 
-export type StatusOrcamentoComercial = 'ABERTO' | 'ENVIADO' | 'APROVADO' | 'CONVERTIDO' | 'EXPIRADO' | 'CANCELADO';
+export type StatusOrcamentoComercial =
+  | 'RASCUNHO'
+  | 'ABERTO'
+  | 'ENVIADO'
+  | 'APROVADO'
+  | 'RECUSADO'
+  | 'CONVERTIDO'
+  | 'EXPIRADO'
+  | 'CANCELADO';
+
 export type StatusEntregaPedido = 'PENDENTE' | 'EM_SEPARACAO' | 'EM_ROTA' | 'ENTREGUE' | 'OCORRENCIA' | 'CANCELADA';
 
 export interface OrcamentoComercialItem {
+  id?: number;
   idItem?: number;
-  produtoId: number;
+  ordem?: number;
+  produtoId?: number | null;
   produto?: Produto;
+  codigoItem?: string | null;
+  descricaoItem: string;
+  /** Alias legado para compatibilidade com rascunhos locais. */
   descricao?: string;
   unidadeMedida?: string;
   quantidade: number;
   valorUnitario: number;
-  descontoValor?: number;
-  subtotal: number;
+  descontoPercentual?: number;
+  valorDesconto?: number;
+  valorTotal: number;
+  /** Alias legado. */
+  subtotal?: number;
 }
 
 export interface OrcamentoComercial {
-  idOrcamento?: number;
-  numero?: string;
-  clienteId: number;
+  id: number;
+  empresaId?: number;
+  filialId?: number;
+  numeroOrcamento: string;
+  clienteId?: number | null;
   cliente?: Cliente;
-  vendedorId?: number;
+  clienteNome: string;
+  clienteDocumento?: string | null;
+  clienteTelefone?: string | null;
+  vendedorUsuarioId?: number;
   vendedorNome?: string;
-  status: StatusOrcamentoComercial;
-  validadeAte?: string;
-  condicaoPagamentoId?: number;
-  condicaoPagamento?: CondicaoPagamento;
-  observacoes?: string;
+  validade: string;
+  descontoAutorizado?: number;
+  descontoAplicadoPct?: number;
   valorBruto: number;
   valorDesconto: number;
+  valorFrete: number;
   valorLiquido: number;
-  vendaGeradaId?: number;
+  status: StatusOrcamentoComercial;
+  vendaConvertidaId?: number | null;
+  whatsappMensagemId?: string | null;
+  whatsappStatus?: string | null;
+  condicaoPagamentoId?: number;
+  condicaoPagamento?: CondicaoPagamento;
+  condicaoPagamentoDescricao?: string | null;
+  observacoes?: string | null;
+  criadoPor?: string | null;
   criadoEm?: string;
+  aprovadoPor?: string | null;
+  aprovadoEm?: string | null;
+  convertidoEm?: string | null;
+  atualizadoEm?: string | null;
+  itens: OrcamentoComercialItem[];
+}
+
+export interface OrcamentoComercialItemRequest {
+  produtoId?: number | null;
+  codigoItem?: string | null;
+  descricaoItem: string;
+  unidadeMedida?: string;
+  quantidade: number;
+  valorUnitario: number;
+  descontoPercentual?: number;
+}
+
+export interface CriarOrcamentoComercialRequest {
+  clienteId?: number | null;
+  clienteNome: string;
+  clienteDocumento?: string | null;
+  clienteTelefone?: string | null;
+  vendedorUsuarioId?: number | null;
+  validade: string;
+  descontoAutorizadoPct?: number;
+  descontoGeralPct?: number;
+  valorFrete?: number;
+  condicaoPagamentoDescricao?: string | null;
+  observacoes?: string | null;
+  itens: OrcamentoComercialItemRequest[];
+  idempotencyKey?: string;
+}
+
+export type AtualizarOrcamentoComercialRequest = CriarOrcamentoComercialRequest;
+
+export interface OrcamentoListQuery extends PageQueryParams {
+  status?: StatusOrcamentoComercial | '';
+  clienteId?: number;
+  dataInicio?: string;
+  dataFim?: string;
+}
+
+export interface OrcamentoConversaoVendaPayload {
+  orcamentoId: number;
+  numeroOrcamento: string;
+  vendaConvertidaId: number;
+  numeroVenda?: string | null;
+  clienteId?: number | null;
+  vendedorUsuarioId?: number | null;
+  valorBruto: number;
+  valorDesconto: number;
+  valorFrete: number;
+  valorLiquido: number;
+  status: StatusOrcamentoComercial;
+  jaConvertidoIdempotente: boolean;
   itens: OrcamentoComercialItem[];
 }
 

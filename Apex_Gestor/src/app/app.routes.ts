@@ -38,6 +38,9 @@ const STAFF_DASHBOARD_ROLES = [
 ];
 const CASHIER_ROLES = [...MANAGER_ROLES, 'ROLE_CAIXA'];
 const SALES_ROLES = [...CASHIER_ROLES, 'ROLE_VENDEDOR'];
+const CLIENT_EDIT_ROLES = [...MANAGER_ROLES, 'ROLE_ADMINISTRACAO', 'ROLE_GESTOR', 'ROLE_SUPERVISOR'];
+const CLIENT_VIEW_ROLES = [...SALES_ROLES, 'ROLE_ADMINISTRACAO', 'ROLE_GESTOR', 'ROLE_SUPERVISOR', 'ROLE_AUDITOR', 'ROLE_CONTADOR'];
+const INVOICE_ENTRY_ROLES = [...ADMIN_MANAGEMENT_ROLES, 'ROLE_FINANCEIRO', 'ROLE_FINANCAS', 'ROLE_DESPACHANTE', 'ROLE_ESTOQUISTA', 'ROLE_SUPERVISOR', 'ROLE_GESTOR'];
 
 export const routes: Routes = [
   {
@@ -100,41 +103,28 @@ export const routes: Routes = [
     path: 'clients',
     title: 'Clientes',
     canActivate: [roleGuard],
-    data: {
-      entity: 'clients',
-      reuseOnQueryParams: true,
-      roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_VENDEDOR', 'ROLE_CAIXA', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO', 'ROLE_GERENTE', 'ROLE_GESTOR', 'ROLE_SUPERVISOR', 'ROLE_AUDITOR', 'ROLE_CONTADOR']
-    },
+    data: { entity: 'clients', reuseOnQueryParams: true, roles: CLIENT_VIEW_ROLES },
     loadComponent: () => import('./pages/clients/clients-list.page').then((m) => m.ClientsListPage)
   },
   {
     path: 'clients/new',
     title: 'Novo cliente',
     canActivate: [roleGuard],
-    data: {
-      mode: 'create',
-      roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO', 'ROLE_GERENTE', 'ROLE_GESTOR', 'ROLE_SUPERVISOR', 'ROLE_VENDEDOR']
-    },
+    data: { mode: 'create', roles: [...CLIENT_EDIT_ROLES, 'ROLE_VENDEDOR'] },
     loadComponent: () => import('./pages/clients/client-form.page').then((m) => m.ClientFormPage)
   },
   {
     path: 'clients/:id/edit',
     title: 'Editar cliente',
     canActivate: [roleGuard],
-    data: {
-      mode: 'edit',
-      roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO', 'ROLE_GERENTE', 'ROLE_GESTOR', 'ROLE_SUPERVISOR']
-    },
+    data: { mode: 'edit', roles: CLIENT_EDIT_ROLES },
     loadComponent: () => import('./pages/clients/client-form.page').then((m) => m.ClientFormPage)
   },
   {
     path: 'clients/:id',
     title: 'Detalhes do cliente',
     canActivate: [roleGuard],
-    data: {
-      mode: 'detail',
-      roles: ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_VENDEDOR', 'ROLE_CAIXA', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO', 'ROLE_GERENTE', 'ROLE_GESTOR', 'ROLE_SUPERVISOR', 'ROLE_AUDITOR', 'ROLE_CONTADOR']
-    },
+    data: { mode: 'detail', roles: CLIENT_VIEW_ROLES },
     loadComponent: () => import('./pages/clients/client-detail.page').then((m) => m.ClientDetailPage)
   },
   {
@@ -215,26 +205,14 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/sales-history.page').then((m) => m.SalesHistoryPage)
   },
   {
+    path: 'quotes',
+    loadChildren: () => import('./pages/quotes/quotes.routes').then((m) => m.QUOTES_ROUTES)
+  },
+  {
     path: 'invoice-entry',
     title: 'Entrada de NF',
     canActivate: [roleGuard],
-    data: {
-      roles: [
-        'ROLE_SYSADMIN',
-        'ROLE_DONO',
-        'ROLE_DONO_GERENTE',
-        'ROLE_FINANCEIRO',
-        'ROLE_FINANCAS',
-        'ROLE_DESPACHANTE',
-        'ROLE_ESTOQUISTA',
-        'ROLE_SUPERVISOR',
-        'ROLE_GESTOR',
-        'ROLE_ADMIN',
-        'ROLE_ADMINISTRACAO',
-        'ROLE_ADMIN_MASTER',
-        'ROLE_GERENTE'
-      ]
-    },
+    data: { roles: INVOICE_ENTRY_ROLES },
     loadComponent: () => import('./pages/invoice-entry.page').then((m) => m.InvoiceEntryPage)
   },
   {

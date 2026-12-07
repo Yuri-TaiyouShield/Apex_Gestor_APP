@@ -110,5 +110,6 @@ describe('SettingsPage', () => {
     expect(themeService.density()).toBe('comfortable');
     expect(toastService.items().length).toBe(1);
     expect(toastService.items()[0].tone).toBe('success');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Trocar senha');
   });
 });

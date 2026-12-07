@@ -1,17 +1,31 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { addIcons } from 'ionicons';
+import { closeOutline, eyeOutline, receiptOutline, warningOutline } from 'ionicons/icons';
 import { of } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
 import { Venda } from '../core/models';
+import { CommercialDocumentPrintService } from '../core/printing/commercial-document-print.service';
 import { SessionService } from '../core/session.service';
 import { DialogService } from '../core/ui/dialog.service';
 import { ToastService } from '../core/ui/toast.service';
 import { SalesHistoryPage } from './sales-history.page';
 
 describe('SalesHistoryPage', () => {
-  it('reimprime comprovante ESC/POS da venda selecionada', async () => {
+  beforeAll(() => {
+    addIcons({
+      'close-outline': closeOutline,
+      'eye-outline': eyeOutline,
+      'receipt-outline': receiptOutline,
+      'warning-outline': warningOutline
+    });
+  });
+
+  it('reimprime comprovante ESC/POS e abre preview unificado da venda selecionada', async () => {
     const sale: Venda = {
       idVenda: 301,
       numeroVenda: 'V-1-00000301',
@@ -37,6 +51,8 @@ describe('SalesHistoryPage', () => {
       imports: [SalesHistoryPage],
       providers: [
         provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: ApexApiService, useValue: apiSpy },
         { provide: DialogService, useValue: { prompt: () => Promise.resolve(null), active: signal(null) } },
         { provide: ToastService, useValue: { success: () => undefined, danger: () => undefined } },
@@ -53,5 +69,11 @@ describe('SalesHistoryPage', () => {
 
     expect(cmp.receiptPreview()).toContain('REIMPRESSAO V-1-00000301');
     expect(cmp.receiptPreview()).toContain('Cafe Especial');
+
+    const printService = TestBed.inject(CommercialDocumentPrintService);
+    cmp.openSalePrintPreview(sale);
+    expect(printService.effectiveDocument()?.isSegundaVia).toBeTrue();
+    expect(printService.effectiveDocument()?.documentNumber).toBe('V-1-00000301');
+    printService.closePreview();
   });
 });

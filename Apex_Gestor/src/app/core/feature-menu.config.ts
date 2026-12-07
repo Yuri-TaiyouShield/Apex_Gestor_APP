@@ -41,36 +41,6 @@ const STAFF_ROLES: ApexRole[] = [
   'ROLE_SUPERVISOR'
 ];
 const SALES_ROLES: ApexRole[] = ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_VENDEDOR', 'ROLE_CAIXA', 'ROLE_ADMIN', 'ROLE_GERENTE'];
-const PRODUCT_MENU_ROLES: ApexRole[] = [
-  ...SALES_ROLES,
-  'ROLE_ADMINISTRACAO',
-  'ROLE_GESTOR',
-  'ROLE_ADMIN_MASTER',
-  'ROLE_FINANCEIRO',
-  'ROLE_FINANCAS',
-  'ROLE_AUDITOR',
-  'ROLE_CONTADOR',
-  'ROLE_SUPERVISOR',
-  'ROLE_DESPACHANTE',
-  'ROLE_ESTOQUISTA'
-];
-const CLIENT_MENU_ROLES: ApexRole[] = [...SALES_ROLES, 'ROLE_SUPERVISOR', 'ROLE_ADMINISTRACAO', 'ROLE_GESTOR', 'ROLE_AUDITOR', 'ROLE_CONTADOR'];
-const SUPPLIER_MENU_ROLES: ApexRole[] = [
-  'ROLE_SYSADMIN',
-  'ROLE_DONO',
-  'ROLE_DONO_GERENTE',
-  'ROLE_ADMIN',
-  'ROLE_ADMINISTRACAO',
-  'ROLE_GERENTE',
-  'ROLE_GESTOR',
-  'ROLE_ADMIN_MASTER',
-  'ROLE_FINANCEIRO',
-  'ROLE_FINANCAS',
-  'ROLE_AUDITOR',
-  'ROLE_CONTADOR',
-  'ROLE_SUPERVISOR',
-  'ROLE_DESPACHANTE'
-];
 const CASHIER_ROLES: ApexRole[] = ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_CAIXA', 'ROLE_ADMIN', 'ROLE_GERENTE'];
 const ADMIN_ACCESS_ROLES: ApexRole[] = ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO', 'ROLE_ADMIN_MASTER', 'ROLE_GERENTE'];
 const USER_MENU_ROLES: ApexRole[] = [...ADMIN_ACCESS_ROLES, 'ROLE_GESTOR'];
@@ -90,6 +60,9 @@ const FINANCE_FOUNDATION_ROLES: ApexRole[] = [
   'ROLE_ADMINISTRACAO',
   'ROLE_ADMIN_MASTER'
 ];
+const CLIENT_MENU_ROLES: ApexRole[] = [...SALES_ROLES, 'ROLE_SUPERVISOR', 'ROLE_ADMINISTRACAO', 'ROLE_GESTOR', 'ROLE_AUDITOR', 'ROLE_CONTADOR'];
+const SUPPLIER_MENU_ROLES: ApexRole[] = [...FINANCE_FOUNDATION_ROLES, 'ROLE_SUPERVISOR', 'ROLE_DESPACHANTE'];
+const PRODUCT_MENU_ROLES: ApexRole[] = [...SUPPLIER_MENU_ROLES, 'ROLE_VENDEDOR', 'ROLE_CAIXA', 'ROLE_ESTOQUISTA'];
 
 export const APEX_NAV_ITEMS: ApexNavItem[] = [
   { label: 'Loja Online', path: '/store', icon: 'storefront-outline', audience: 'cliente', group: 'principal', requiredFeatures: ['B2C_WHITE_LABEL'] },
@@ -97,6 +70,7 @@ export const APEX_NAV_ITEMS: ApexNavItem[] = [
   { label: 'Dashboard', path: '/', icon: 'bar-chart-outline', audience: 'staff', group: 'principal', allowedRoles: STAFF_ROLES },
   { label: 'PDV', path: '/pos', icon: 'cart-outline', audience: 'staff', group: 'principal', allowedRoles: SALES_ROLES },
   { label: 'Caixa', path: '/cashier', icon: 'cash-outline', audience: 'staff', group: 'principal', allowedRoles: CASHIER_ROLES },
+  { label: 'Orçamentos', path: '/quotes', icon: 'document-text-outline', audience: 'staff', group: 'operacao', allowedRoles: CLIENT_MENU_ROLES },
   { label: 'Histórico de Vendas', path: '/sales-history', icon: 'receipt-outline', audience: 'staff', group: 'operacao', allowedRoles: SALES_ROLES },
   { label: 'Produtos / Estoque', path: '/products', icon: 'cube-outline', audience: 'staff', group: 'operacao', allowedRoles: PRODUCT_MENU_ROLES },
   { label: 'Clientes CRM', path: '/clients', icon: 'people-outline', audience: 'staff', group: 'operacao', allowedRoles: CLIENT_MENU_ROLES },
@@ -107,21 +81,7 @@ export const APEX_NAV_ITEMS: ApexNavItem[] = [
     icon: 'document-text-outline',
     audience: 'staff',
     group: 'operacao',
-    allowedRoles: [
-      'ROLE_SYSADMIN',
-      'ROLE_DONO',
-      'ROLE_DONO_GERENTE',
-      'ROLE_FINANCEIRO',
-      'ROLE_FINANCAS',
-      'ROLE_DESPACHANTE',
-      'ROLE_ESTOQUISTA',
-      'ROLE_SUPERVISOR',
-      'ROLE_GESTOR',
-      'ROLE_ADMIN',
-      'ROLE_ADMINISTRACAO',
-      'ROLE_ADMIN_MASTER',
-      'ROLE_GERENTE'
-    ]
+    allowedRoles: [...FINANCE_FOUNDATION_ROLES, 'ROLE_DESPACHANTE', 'ROLE_ESTOQUISTA', 'ROLE_SUPERVISOR']
   },
   { label: 'Compliance Financeiro', path: '/finance', icon: 'shield-checkmark-outline', audience: 'staff', group: 'gestao', allowedRoles: FINANCE_COMPLIANCE_ROLES, requiredFeatures: ['FINANCIAL_CORE'] },
   { label: 'Financeiro', path: '/finance-operations', icon: 'receipt-outline', audience: 'staff', group: 'gestao', allowedRoles: FINANCE_ROLES, requiredFeatures: ['FINANCIAL_CORE'] },

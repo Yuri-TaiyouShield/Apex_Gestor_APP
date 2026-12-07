@@ -9,22 +9,26 @@ import {
   IonCardSubtitle,
   IonCardTitle,
   IonContent,
+  IonIcon,
   IonItem,
   IonSearchbar,
   IonSelect,
   IonSelectOption,
   IonTextarea
 } from '@ionic/angular/standalone';
+import { addIcons } from 'ionicons';
+import { downloadOutline } from 'ionicons/icons';
 import { catchError, finalize, of } from 'rxjs';
 
+import { parseApiError } from '../core/api-error';
 import { ApexApiService } from '../core/apex-api.service';
-import { HardwareManagerService } from '../core/hardware/hardware-manager.service';
-import { ReceiptPrintDocument } from '../core/hardware/hardware.ports';
 import { Venda, VendaDevolucaoRequest, VendaStatus } from '../core/models';
+import { CommercialDocumentPrintService } from '../core/printing/commercial-document-print.service';
 import { SessionService } from '../core/session.service';
 import { DialogService } from '../core/ui/dialog.service';
 import { ToastService } from '../core/ui/toast.service';
 import { currency, date } from '../core/view-utils';
+import { ApexPrintPreviewModalComponent } from '../shared/ui/apex-print-preview-modal.component';
 
 @Component({
   standalone: true,
@@ -41,8 +45,10 @@ import { currency, date } from '../core/view-utils';
     IonCardHeader,
     IonCardTitle,
     IonCardSubtitle,
+    IonIcon,
     IonItem,
-    IonTextarea
+    IonTextarea,
+    ApexPrintPreviewModalComponent
   ],
   template: `
     <ion-content><main class="page history-page">
@@ -51,7 +57,14 @@ import { currency, date } from '../core/view-utils';
       <section class="filter-bar"><ion-searchbar [(ngModel)]="query" placeholder="ID, cliente, produto ou código de barras" (keyup.enter)="load()"></ion-searchbar>
         <ion-select [(ngModel)]="status" placeholder="Todos os status"> <ion-select-option value="">Todos</ion-select-option>@for (item of statuses; track item) { <ion-select-option [value]="item">{{ item }}</ion-select-option> }</ion-select>
         <ion-button (click)="load()" [disabled]="loading()">Buscar</ion-button></section>
-      @if (message()) { <div class="state-line" [class.warning]="error()">{{ message() }}</div> }
+      @if (message()) {
+        <div class="state-line" [class.warning]="error()">
+          <span>{{ message() }}</span>
+          @if (error()) {
+            <ion-button size="small" fill="outline" (click)="load()">Tentar novamente</ion-button>
+          }
+        </div>
+      }
       <ion-card class="data-card"><ion-card-content><div class="table-wrap"><table><thead><tr><th>ID</th><th>Status</th><th>Cliente / vendedor</th><th>Itens</th><th>Total</th><th>Data</th><th>Ações</th></tr></thead><tbody>
         @for (sale of sales(); track sale.idVenda) { <tr><td><strong>#{{ sale.idVenda }}</strong><small>{{ sale.numeroVenda }}</small></td><td><span class="status-pill" [class.active]="sale.status === 'FINALIZADA' || sale.status === 'PAGA'">{{ sale.status }}</span>@if (sale.motivoRecusa) { <small>Motivo: {{ sale.motivoRecusa }}</small> }</td><td>{{ sale.clienteNome }}<small>{{ sale.usuarioNome }}</small></td><td>{{ sale.itens.length }}<small>@for (item of sale.itens; track item.produtoId) { {{ item.quantidade }}× {{ item.descricao }} · }</small></td><td>{{ money(sale.valorTotal) }}@if ((sale.valorSaldoPendente ?? 0) > 0) { <small>Saldo: {{ money(sale.valorSaldoPendente!) }}</small> }</td><td>{{ asDate(sale.dataVenda) }}</td><td><ion-button size="small" fill="outline" (click)="select(sale)">Detalhes</ion-button></td></tr> }
         @empty { <tr><td colspan="7"><div class="empty-state">Nenhuma venda encontrada para os filtros.</div></td></tr> }
@@ -81,7 +94,16 @@ import { currency, date } from '../core/view-utils';
             }
 
             <div class="print-row">
+              <ion-button size="small" class="apex-btn-gradient" (click)="openSalePrintPreview(sale)">
+                <ion-icon slot="start" name="eye-outline" aria-hidden="true"></ion-icon>
+                Visualizar / Imprimir 2ª Via (A4 / 80mm / 58mm)
+              </ion-button>
+              <ion-button size="small" fill="outline" (click)="downloadSalePdf(sale)">
+                <ion-icon slot="start" name="download-outline" aria-hidden="true"></ion-icon>
+                Baixar Comprovante PDF
+              </ion-button>
               <ion-button size="small" fill="outline" (click)="reprintSaleReceipt(sale)">
+                <ion-icon slot="start" name="receipt-outline" aria-hidden="true"></ion-icon>
                 Reimprimir Recibo ESC/POS
               </ion-button>
             </div>
@@ -144,6 +166,7 @@ import { currency, date } from '../core/view-utils';
           </ion-card-content>
         </ion-card>
       }
+      <apex-print-preview-modal />
     </main></ion-content>
   `,
   styles: [`
@@ -155,7 +178,7 @@ export class SalesHistoryPage {
   private readonly session = inject(SessionService);
   private readonly dialog = inject(DialogService);
   private readonly toast = inject(ToastService);
-  private readonly hardware = inject(HardwareManagerService);
+  private readonly printService = inject(CommercialDocumentPrintService);
   readonly sales = signal<Venda[]>([]); readonly selected = signal<Venda | null>(null); readonly loading = signal(false); readonly savingNotes = signal(false); readonly message = signal(''); readonly error = signal(false); readonly receiptPreview = signal('');
   readonly money = currency; readonly asDate = date; query = ''; status = '';
   editObservacao = '';
@@ -163,9 +186,12 @@ export class SalesHistoryPage {
   editObservacaoFinanceira = '';
   readonly statuses: VendaStatus[] = ['EM_ATENDIMENTO', 'AGUARDANDO_CAIXA', 'EM_PAGAMENTO', 'PAGA', 'FINALIZADA', 'CANCELADA', 'DEVOLVIDA', 'TROCA_PARCIAL', 'TROCA_TOTAL'];
   readonly canReturn = computed(() => this.session.hasAnyRole(['ROLE_SYSADMIN', 'ROLE_DONO_GERENTE', 'ROLE_DONO', 'ROLE_ADMIN', 'ROLE_GERENTE']));
-  constructor() { this.load(); }
+  constructor() {
+    addIcons({ 'download-outline': downloadOutline });
+    this.load();
+  }
   ionViewWillEnter(): void { this.load(); }
-  load(): void { this.loading.set(true); this.api.salesHistory(this.query, this.status).pipe(catchError((e) => { this.message.set(e?.error?.detail || 'Não foi possível consultar o histórico.'); this.error.set(true); return of([]); }), finalize(() => this.loading.set(false))).subscribe((value) => { this.sales.set(value); if (!this.error()) this.message.set(`${value.length} venda(s) encontrada(s).`); }); }
+  load(): void { this.loading.set(true); this.error.set(false); this.api.salesHistory(this.query, this.status).pipe(catchError((e) => { this.message.set(e?.error?.detail || 'Não foi possível consultar o histórico.'); this.error.set(true); return of([]); }), finalize(() => this.loading.set(false))).subscribe((value) => { this.sales.set(value); if (!this.error()) this.message.set(`${value.length} venda(s) encontrada(s).`); }); }
   select(sale: Venda): void {
     this.selected.set(sale);
     this.receiptPreview.set('');
@@ -174,29 +200,46 @@ export class SalesHistoryPage {
     this.editObservacaoFinanceira = sale.observacaoFinanceira ?? '';
   }
 
+  openSalePrintPreview(sale: Venda): void {
+    const doc = this.printService.fromSale(sale, {
+      companyName: this.session.activeFilialNome() || 'Apex Gestor PDV',
+      companyCnpj: sale.filialCnpj || this.session.activeFilialCnpj() || undefined,
+      isSegundaVia: true,
+      titleOverride: `REIMPRESSÃO ${sale.numeroVenda || '#' + sale.idVenda}`
+    });
+    this.printService.openPreview(doc, '80MM');
+  }
+
+  downloadSalePdf(sale: Venda): void {
+    const doc = this.printService.fromSale(sale, {
+      companyName: this.session.activeFilialNome() || 'Apex Gestor PDV',
+      companyCnpj: sale.filialCnpj || this.session.activeFilialCnpj() || undefined,
+      isSegundaVia: true
+    });
+    this.printService
+      .downloadPdf(doc, '80MM')
+      .pipe(
+        catchError((err) => {
+          this.toast.danger(parseApiError(err, 'Falha ao baixar comprovante PDF.').message);
+          return of(null);
+        }),
+        finalize(() => this.printService.downloadingPdf.set(false))
+      )
+      .subscribe((blob) => {
+        if (blob) {
+          this.toast.success('Comprovante PDF baixado.');
+        }
+      });
+  }
+
   async reprintSaleReceipt(sale: Venda): Promise<void> {
-    const doc: ReceiptPrintDocument = {
-      header: {
-        companyName: this.session.activeFilialNome() || 'Apex Gestor PDV',
-        cnpj: sale.filialCnpj || this.session.activeFilialCnpj() || undefined,
-        title: `REIMPRESSAO ${sale.numeroVenda || '#' + sale.idVenda}`
-      },
-      items: sale.itens.map((item) => ({
-        name: item.descricao,
-        quantity: item.quantidade,
-        unitPrice: item.precoUnitario,
-        total: item.precoTotal
-      })),
-      subtotal: sale.valorBruto ?? (sale.valorTotal + sale.desconto),
-      discount: sale.desconto,
-      total: sale.valorTotal,
-      payments: sale.pagamentos.length > 0
-        ? sale.pagamentos.map((p) => ({ method: p.nome, amount: p.valorPago }))
-        : [{ method: sale.status, amount: sale.valorTotal }],
-      change: sale.troco ?? 0,
-      footer: 'Segunda via · Comprovante nao fiscal'
-    };
-    const res = await this.hardware.printReceipt(doc);
+    const doc = this.printService.fromSale(sale, {
+      companyName: this.session.activeFilialNome() || 'Apex Gestor PDV',
+      companyCnpj: sale.filialCnpj || this.session.activeFilialCnpj() || undefined,
+      isSegundaVia: true,
+      titleOverride: `REIMPRESSAO ${sale.numeroVenda || '#' + sale.idVenda}`
+    });
+    const res = await this.printService.printEscPos(doc, { format: '80MM', openDrawer: false });
     this.receiptPreview.set(res.previewText);
     this.toast.success(res.simulated ? 'Segunda via gerada no simulador ESC/POS.' : 'Segunda via enviada para impressora.');
   }

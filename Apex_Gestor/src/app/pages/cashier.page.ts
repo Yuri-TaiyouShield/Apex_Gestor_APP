@@ -1,6 +1,8 @@
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import {
   IonButton,
   IonCard,
@@ -22,7 +24,6 @@ import { catchError, forkJoin, of } from 'rxjs';
 import { ApexApiService } from '../core/apex-api.service';
 import { roundMoney } from '../core/discount-math';
 import { HardwareManagerService } from '../core/hardware/hardware-manager.service';
-import { ReceiptPrintDocument } from '../core/hardware/hardware.ports';
 import {
   CaixaOperacaoConferencia,
   CaixaSessao,
@@ -32,12 +33,15 @@ import {
   RecebimentoPagamento,
   Venda
 } from '../core/models';
+import { CatalogCacheService } from '../core/offline/catalog-cache.service';
 import { SyncOutboxService } from '../core/offline/sync-outbox.service';
 import { PdvShortcutsService } from '../core/pdv/pdv-shortcuts.service';
+import { CommercialDocumentPrintService, CommercialPrintPayment } from '../core/printing/commercial-document-print.service';
 import { SessionService } from '../core/session.service';
 import { DialogService } from '../core/ui/dialog.service';
 import { ToastService } from '../core/ui/toast.service';
 import { currency } from '../core/view-utils';
+import { ApexPrintPreviewModalComponent } from '../shared/ui/apex-print-preview-modal.component';
 import { PdvHardwarePanelComponent } from './pos/pdv-hardware-panel.component';
 import { PdvOutboxDrawerComponent } from './pos/pdv-outbox-drawer.component';
 import { PdvShortcutsBarComponent } from './pos/pdv-shortcuts-bar.component';
@@ -89,6 +93,7 @@ const TOP_OWNER_ROLES = [
     IonCheckbox,
     IonNote,
     IonIcon,
+    ApexPrintPreviewModalComponent,
     PdvShortcutsBarComponent,
     PdvOutboxDrawerComponent,
     PdvHardwarePanelComponent
@@ -124,6 +129,14 @@ const TOP_OWNER_ROLES = [
         <app-pdv-shortcuts-bar />
         <app-pdv-outbox-drawer />
         <app-pdv-hardware-panel />
+
+        @if (loadError()) {
+          <div class="apex-banner is-warning" role="alert">
+            <ion-icon name="warning-outline" aria-hidden="true"></ion-icon>
+            <span class="banner-text">{{ loadError() }}</span>
+            <ion-button size="small" fill="outline" (click)="refresh()">Tentar novamente</ion-button>
+          </div>
+        }
 
         @if (feedback()) {
           <div class="apex-banner" [class.is-warning]="feedbackError()" [class.is-info]="!feedbackError()" role="status">
@@ -501,9 +514,15 @@ const TOP_OWNER_ROLES = [
                   [(ngModel)]="observacaoRecebimento"
                 ></ion-textarea>
 
-                <ion-button expand="block" [disabled]="!canConfirmReceipt() || submitting()" (click)="confirmPayment()">
-                  {{ submitting() ? 'Processando...' : 'Confirmar recebimento (F8)' }}
-                </ion-button>
+                <div class="inline-row">
+                  <ion-button expand="block" [disabled]="!canConfirmReceipt() || submitting()" (click)="confirmPayment()" class="grow-btn">
+                    {{ submitting() ? 'Processando...' : 'Confirmar recebimento (F8)' }}
+                  </ion-button>
+                  <ion-button fill="outline" type="button" (click)="openSalePrintPreview(sale)">
+                    <ion-icon slot="start" name="eye-outline" aria-hidden="true"></ion-icon>
+                    Imprimir / Preview
+                  </ion-button>
+                </div>
 
                 <div class="inline-row">
                   <ion-input label="Motivo da recusa" label-placement="stacked" [(ngModel)]="rejectReason"></ion-input>
@@ -552,6 +571,8 @@ const TOP_OWNER_ROLES = [
             </div>
           </ion-card-content>
         </ion-card>
+
+        <apex-print-preview-modal />
       </main>
     </ion-content>
   `,
@@ -590,6 +611,8 @@ const TOP_OWNER_ROLES = [
     .split-summary > div { display: flex; justify-content: space-between; }
     .warn { color: var(--apex-status-danger, #dc2626); }
     .num { text-align: right; }
+    .banner-text { flex: 1 1 auto; }
+    .grow-btn { flex: 1 1 220px; }
     @media (max-width: 900px) {
       .stats-grid, .conf-grid, .payment-line-grid, .payment-line-extra { grid-template-columns: 1fr; }
     }
@@ -597,9 +620,12 @@ const TOP_OWNER_ROLES = [
 })
 export class CashierPage {
   private readonly api = inject(ApexApiService);
+  private readonly route = inject(ActivatedRoute);
   private readonly toast = inject(ToastService);
   private readonly dialog = inject(DialogService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly catalogCache = inject(CatalogCacheService);
+  private readonly printService = inject(CommercialDocumentPrintService);
   readonly shortcuts = inject(PdvShortcutsService);
   readonly hardware = inject(HardwareManagerService);
   readonly outbox = inject(SyncOutboxService);
@@ -613,6 +639,7 @@ export class CashierPage {
   readonly submitting = signal(false);
   readonly feedback = signal('');
   readonly feedbackError = signal(false);
+  readonly loadError = signal('');
   readonly operacaoFilial = signal<CaixaOperacaoConferencia | null>(null);
   readonly cashier = signal<CaixaSessao | null>(null);
   readonly sessoesAbertas = signal<CaixaSessao[]>([]);
@@ -655,7 +682,19 @@ export class CashierPage {
   observacaoRecebimento = '';
   rejectReason = '';
 
+  private requestedVendaId: number | null = null;
+
   constructor() {
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const vendaId = Number(params.get('vendaId') ?? 0);
+      this.requestedVendaId = Number.isFinite(vendaId) && vendaId > 0 ? vendaId : null;
+      if (this.requestedVendaId && this.pendingSales().length > 0) {
+        const match = this.pendingSales().find((s) => s.idVenda === this.requestedVendaId);
+        if (match) {
+          this.selectSale(match);
+        }
+      }
+    });
     this.refresh();
     const onFilialChanged = () => {
       this.selectedSale.set(null);
@@ -709,15 +748,17 @@ export class CashierPage {
 
   refresh(): void {
     this.loading.set(true);
+    this.loadError.set('');
+    let hadError = false;
     forkJoin({
-      operacao: this.api.operacaoCaixaAtual().pipe(catchError(() => of(null))),
-      cashier: this.api.currentCashier().pipe(catchError(() => of(null))),
-      sessoesAbertas: this.api.sessoesCaixaAbertas().pipe(catchError(() => of([] as CaixaSessao[]))),
-      terminais: this.api.listarTerminaisCaixa().pipe(catchError(() => of([] as CaixaTerminal[]))),
-      pendingSales: this.api.pendingCashierSales().pipe(catchError(() => of([] as Venda[]))),
-      paymentMethods: this.api.paymentMethods().pipe(catchError(() => of([] as FormaPagamento[]))),
-      history: this.api.cashierHistory().pipe(catchError(() => of([] as CaixaSessao[])))
-    }).subscribe(({ operacao, cashier, sessoesAbertas, terminais, pendingSales, paymentMethods, history }) => {
+      operacao: this.api.operacaoCaixaAtual().pipe(catchError(() => { hadError = true; return of(null); })),
+      cashier: this.api.currentCashier().pipe(catchError(() => { hadError = true; return of(null); })),
+      sessoesAbertas: this.api.sessoesCaixaAbertas().pipe(catchError(() => { hadError = true; return of([] as CaixaSessao[]); })),
+      terminais: this.api.listarTerminaisCaixa().pipe(catchError(() => { hadError = true; return of([] as CaixaTerminal[]); })),
+      pendingSales: this.api.pendingCashierSales().pipe(catchError(() => { hadError = true; return of([] as Venda[]); })),
+      paymentMethods: this.api.paymentMethods().pipe(catchError(() => of(null as FormaPagamento[] | null))),
+      history: this.api.cashierHistory().pipe(catchError(() => { hadError = true; return of([] as CaixaSessao[]); }))
+    }).subscribe(async ({ operacao, cashier, sessoesAbertas, terminais, pendingSales, paymentMethods, history }) => {
       this.loading.set(false);
       this.operacaoFilial.set(operacao);
       this.cashier.set(cashier);
@@ -730,8 +771,34 @@ export class CashierPage {
         this.terminalIdForOpen = terminais[0].idCaixaTerminal;
       }
       this.pendingSales.set(pendingSales);
-      this.paymentMethods.set(paymentMethods.filter((pm) => (pm.status ?? 1) !== 0));
+
+      if (paymentMethods !== null) {
+        const activeMethods = paymentMethods.filter((pm) => (pm.status ?? 1) !== 0);
+        this.paymentMethods.set(activeMethods);
+        void this.catalogCache.cachePaymentMethods(activeMethods);
+      } else {
+        hadError = true;
+        const cachedMethods = await this.catalogCache.listCachedPaymentMethods();
+        this.paymentMethods.set(cachedMethods);
+      }
+
+      if (hadError) {
+        this.loadError.set(
+          this.outbox.isOnline()
+            ? 'Alguns dados do Caixa falharam ao carregar. Clique em "Tentar novamente".'
+            : 'Modo offline ativo: formas de pagamento carregadas do cache local.'
+        );
+      }
+
       this.history.set(history);
+
+      if (this.requestedVendaId) {
+        const match = pendingSales.find((s) => s.idVenda === this.requestedVendaId);
+        if (match) {
+          this.selectSale(match);
+          this.requestedVendaId = null;
+        }
+      }
     });
   }
 
@@ -1095,7 +1162,17 @@ export class CashierPage {
         cashOnly: true,
         autoFlush: false
       });
-      await this.hardware.printReceipt(this.buildReceiptDoc(sale, payload.pagamentos, methodsById, true));
+      const offlineDoc = this.printService.fromSale(sale, {
+        companyName: this.session.activeFilialNome() || 'Apex Gestor Caixa',
+        companyCnpj: sale.filialCnpj || this.session.activeFilialCnpj() || undefined,
+        kind: 'COMPROVANTE_PAGAMENTO',
+        titleOverride: `RECIBO OFFLINE ${sale.numeroVenda || '#' + sale.idVenda}`,
+        offlinePending: true,
+        openDrawer: true,
+        customPayments: this.mapPaymentsForPrint(payload.pagamentos, methodsById),
+        customChange: this.excessAmount()
+      });
+      await this.printService.printEscPos(offlineDoc, { openDrawer: true });
       this.selectedSale.set(null);
       this.paymentLines = [];
       this.showSuccess(`Recebimento em dinheiro da venda ${sale.numeroVenda || '#' + sale.idVenda} enfileirado offline.`);
@@ -1106,59 +1183,44 @@ export class CashierPage {
     }
   }
 
-  private async printReceiptForSale(sale: Venda, openDrawer: boolean): Promise<void> {
-    const doc: ReceiptPrintDocument = {
-      header: {
-        companyName: this.session.activeFilialNome() || 'Apex Gestor Caixa',
-        cnpj: sale.filialCnpj || this.session.activeFilialCnpj() || undefined,
-        title: `RECIBO DE VENDA ${sale.numeroVenda || '#' + sale.idVenda}`
-      },
-      items: sale.itens.map((item) => ({
-        name: item.descricao,
-        quantity: item.quantidade,
-        unitPrice: item.precoUnitario,
-        total: item.precoTotal
-      })),
-      subtotal: sale.valorBruto ?? (sale.valorTotal + sale.desconto),
-      discount: sale.desconto,
-      total: sale.valorTotal,
-      payments: sale.pagamentos.map((p) => ({ method: p.nome, amount: p.valorPago })),
-      change: sale.troco ?? 0,
-      footer: 'Comprovante nao fiscal de recebimento',
-      openDrawer
-    };
-    await this.hardware.printReceipt(doc);
+  openSalePrintPreview(sale: Venda): void {
+    const methodsById = new Map(this.paymentMethods().map((pm) => [pm.idFormaPagamento, pm]));
+    const customPayments = this.mapPaymentsForPrint(
+      this.paymentLines
+        .filter((l) => l.formaPagamentoId > 0 && Number(l.valor || 0) > 0)
+        .map((l) => ({ formaPagamentoId: l.formaPagamentoId, valor: Number(l.valor || 0), numeroParcelas: l.numeroParcelas })),
+      methodsById
+    );
+    const doc = this.printService.fromSale(sale, {
+      companyName: this.session.activeFilialNome() || 'Apex Gestor Caixa',
+      companyCnpj: sale.filialCnpj || this.session.activeFilialCnpj() || undefined,
+      kind: 'COMPROVANTE_PAGAMENTO',
+      customPayments: customPayments.length > 0 ? customPayments : undefined,
+      customChange: this.excessAmount()
+    });
+    this.printService.openPreview(doc, '80MM');
   }
 
-  private buildReceiptDoc(
-    sale: Venda,
-    pagamentos: RecebimentoPagamento[],
-    methodsById: Map<number | undefined, FormaPagamento>,
-    openDrawer: boolean
-  ): ReceiptPrintDocument {
-    return {
-      header: {
-        companyName: this.session.activeFilialNome() || 'Apex Gestor Caixa',
-        cnpj: sale.filialCnpj || this.session.activeFilialCnpj() || undefined,
-        title: `RECIBO OFFLINE ${sale.numeroVenda || '#' + sale.idVenda}`
-      },
-      items: sale.itens.map((item) => ({
-        name: item.descricao,
-        quantity: item.quantidade,
-        unitPrice: item.precoUnitario,
-        total: item.precoTotal
-      })),
-      subtotal: sale.valorBruto ?? (sale.valorTotal + sale.desconto),
-      discount: sale.desconto,
-      total: sale.valorTotal,
-      payments: pagamentos.map((p) => ({
-        method: methodsById.get(p.formaPagamentoId)?.nome ?? 'Dinheiro',
-        amount: p.valor
-      })),
-      change: this.excessAmount(),
-      footer: 'Sincronizacao pendente (Offline-First)',
+  private async printReceiptForSale(sale: Venda, openDrawer: boolean): Promise<void> {
+    const doc = this.printService.fromSale(sale, {
+      companyName: this.session.activeFilialNome() || 'Apex Gestor Caixa',
+      companyCnpj: sale.filialCnpj || this.session.activeFilialCnpj() || undefined,
+      kind: 'COMPROVANTE_PAGAMENTO',
+      titleOverride: `RECIBO DE VENDA ${sale.numeroVenda || '#' + sale.idVenda}`,
       openDrawer
-    };
+    });
+    await this.printService.printEscPos(doc, { openDrawer });
+  }
+
+  private mapPaymentsForPrint(
+    pagamentos: RecebimentoPagamento[],
+    methodsById: Map<number | undefined, FormaPagamento>
+  ): CommercialPrintPayment[] {
+    return pagamentos.map((p) => ({
+      method: methodsById.get(p.formaPagamentoId)?.nome ?? 'Dinheiro',
+      amount: p.valor,
+      installments: p.numeroParcelas
+    }));
   }
 
   private showSuccess(msg: string): void {

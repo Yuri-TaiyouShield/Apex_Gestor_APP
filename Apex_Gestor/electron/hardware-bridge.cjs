@@ -27,6 +27,35 @@ function formatMoneyBrl(value) {
   return `R$ ${num.toFixed(2).replace('.', ',')}`;
 }
 
+function formatReceiptQty(qty, unit) {
+  const num = Number(qty || 0);
+  const formatted = Number.isInteger(num)
+    ? String(num)
+    : num.toFixed(3).replace('.', ',');
+  const cleanUnit = sanitizeReceiptText(unit || '').trim();
+  return cleanUnit ? `${formatted} ${cleanUnit}` : formatted;
+}
+
+function buildQrCodeBuffer(data, moduleSize = 5) {
+  const clean = sanitizeReceiptText(data).trim();
+  if (!clean) {
+    return null;
+  }
+  const payload = Buffer.from(clean, 'ascii');
+  const storeLen = payload.length + 3;
+  const pL = storeLen & 0xff;
+  const pH = (storeLen >> 8) & 0xff;
+  const sizeByte = Math.max(2, Math.min(Number(moduleSize) || 5, 8));
+  return Buffer.concat([
+    Buffer.from([GS, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00]),
+    Buffer.from([GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, sizeByte]),
+    Buffer.from([GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31]),
+    Buffer.from([GS, 0x28, 0x6b, pL, pH, 0x31, 0x50, 0x30]),
+    payload,
+    Buffer.from([GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30])
+  ]);
+}
+
 function padColumns(left, right, width = 42) {
   const l = sanitizeReceiptText(left);
   const r = sanitizeReceiptText(right);
@@ -78,19 +107,49 @@ function buildEscPosReceiptBuffer(payload = {}) {
     if (header.address) {
       pushLine(header.address, 'center');
     }
+    if (payload.secondCopy) {
+      pushLine('*** 2a VIA ***', 'center', true);
+    }
     if (header.title) {
       pushLine(header.title, 'center', true);
     }
+    if (payload.fiscalNotice) {
+      pushLine(payload.fiscalNotice, 'center');
+    }
     pushLine(divider);
+
+    if (header.documentNumber || header.issuedAt) {
+      pushLine(padColumns(header.documentNumber ? `Doc: ${header.documentNumber}` : 'Documento', header.issuedAt || '', width));
+    }
+    if (header.sellerName) {
+      pushLine(`Vendedor: ${header.sellerName}`);
+    }
+    if (payload.clientName) {
+      pushLine(`Cliente: ${payload.clientName}`);
+    }
+    if (payload.clientDocument) {
+      pushLine(`CPF/CNPJ: ${payload.clientDocument}`);
+    }
+    if (payload.validUntil) {
+      pushLine(`Validade: ${payload.validUntil}`);
+    }
+    if (header.documentNumber || header.issuedAt || header.sellerName || payload.clientName || payload.validUntil) {
+      pushLine(divider);
+    }
 
     const items = Array.isArray(payload.items) ? payload.items : [];
     for (const item of items) {
       const qty = Number(item.quantity ?? item.quantidade ?? 1);
+      const unit = item.unit || item.unidadeMedida || 'UN';
       const unitPrice = Number(item.unitPrice ?? item.precoUnitario ?? 0);
+      const discount = Number(item.discount ?? 0);
       const total = Number(item.total ?? qty * unitPrice);
       const name = String(item.name ?? item.nome ?? 'Item');
       pushLine(name, 'left', false);
-      pushLine(padColumns(`  ${qty} x ${formatMoneyBrl(unitPrice)}`, formatMoneyBrl(total), width));
+      pushLine(padColumns(`  ${formatReceiptQty(qty, unit)} x ${formatMoneyBrl(unitPrice)}`, formatMoneyBrl(total), width));
+      if (discount > 0) {
+        pushLine(padColumns('  Desconto item', `-${formatMoneyBrl(discount)}`, width));
+      }
     }
 
     pushLine(divider);
@@ -99,6 +158,9 @@ function buildEscPosReceiptBuffer(payload = {}) {
     }
     if (Number(payload.discount || 0) > 0) {
       pushLine(padColumns('DESCONTO', `-${formatMoneyBrl(payload.discount)}`, width));
+    }
+    if (Number(payload.freight || 0) > 0) {
+      pushLine(padColumns('FRETE', formatMoneyBrl(payload.freight), width));
     }
     pushLine(padColumns('TOTAL', formatMoneyBrl(payload.total ?? 0), width), 'left', true);
 
@@ -109,6 +171,22 @@ function buildEscPosReceiptBuffer(payload = {}) {
 
     if (Number(payload.change || 0) > 0) {
       pushLine(padColumns('TROCO', formatMoneyBrl(payload.change), width));
+    }
+
+    if (payload.observations) {
+      pushLine(divider);
+      pushLine(`Obs: ${payload.observations}`);
+    }
+
+    if (payload.qrCodeData) {
+      const qrBuf = buildQrCodeBuffer(payload.qrCodeData);
+      if (qrBuf) {
+        pushLine(divider);
+        chunks.push(CMD_ALIGN_CENTER);
+        chunks.push(qrBuf);
+        chunks.push(CMD_ALIGN_LEFT);
+        previewLines.push(`[QR: ${sanitizeReceiptText(payload.qrCodeData).trim()}]`);
+      }
     }
 
     if (payload.footer) {
