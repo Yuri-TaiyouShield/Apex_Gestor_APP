@@ -24,6 +24,7 @@ import Repository.FormaPagamentoRepository;
 import Repository.PerfilRepository;
 import Repository.ProdutoRepository;
 import Repository.UsuarioRepository;
+import Service.FilialAccessGuardService;
 import Service.JwtTokenService;
 import Service.VendaService;
 import com.Apex.Apex_Gestordemo.ApexGestordemoApplication;
@@ -138,6 +139,7 @@ class MySql84OperationalConcurrencyIT {
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private JwtTokenService jwtTokenService;
+    @Autowired private FilialAccessGuardService filialAccessGuardService;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private VendaService vendaService;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -566,6 +568,92 @@ class MySql84OperationalConcurrencyIT {
                 "SELECT total_vendas FROM caixa_sessao WHERE operador_login=? AND empresa_id=? AND filial_id=? AND status='ABERTO'",
                 BigDecimal.class, fixture.caixa().getLogin(), fixture.empresa().getIdEmpresa(), fixture.filial().getIdFilial()))
                 .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void mysql84BidirectionalStockTransfers_zeroDeadlocksAndExactConservation() throws Exception {
+        TenantFixture fixture = createIsolatedTenant("MYXFER");
+        Filial filial2 = new Filial();
+        filial2.setEmpresa(fixture.empresa());
+        filial2.setNome("Filial MySQL 2 " + fixture.tag());
+        filial2.setCodigo("MYF2-" + fixture.tag().substring(0, Math.min(12, fixture.tag().length())));
+        filial2.setCnpj(fixture.empresa().getCnpj().substring(0, 8) + "000262");
+        filial2.setMatriz(false);
+        filial2.setStatus(1);
+        filial2 = filialRepository.save(filial2);
+
+        filialAccessGuardService.concederAcessoFilial(
+                fixture.gerente().getIdUsuario(), fixture.empresa().getIdEmpresa(), fixture.filial().getIdFilial());
+        filialAccessGuardService.concederAcessoFilial(
+                fixture.gerente().getIdUsuario(), fixture.empresa().getIdEmpresa(), filial2.getIdFilial());
+
+        String sharedSku = "MY-XFER-" + fixture.tag();
+        String sharedEan = uniqueBarcode("78983");
+        Produto prodA = createFractionalProduct(
+                fixture, "Cabo Transferencia A", sharedEan, sharedSku,
+                new BigDecimal("100.0000"), new BigDecimal("20.00"));
+
+        Produto prodB = new Produto();
+        prodB.setDescricao("Cabo Transferencia B");
+        prodB.setCodigoBarras(sharedEan);
+        prodB.setCodigoInterno(sharedSku);
+        prodB.setCusto(new BigDecimal("10.0000"));
+        prodB.setValorVenda(new BigDecimal("20.00"));
+        prodB.setQuantidadeEstoque(new BigDecimal("100.0000"));
+        prodB.setQuantidadeReservada(BigDecimal.ZERO);
+        prodB.setEstoqueMinimo(BigDecimal.ONE);
+        prodB.setUnidadeMedida("M");
+        prodB.setUnidadeCompra("M");
+        prodB.setUnidadeVenda("M");
+        prodB.setFatorConversaoCompra(BigDecimal.ONE);
+        prodB.setPermiteVendaFracionada(true);
+        prodB.setCasasDecimaisQuantidade(4);
+        prodB.setStatus(1);
+        prodB.setEmpresaId(fixture.empresa().getIdEmpresa());
+        prodB.setFilialId(filial2.getIdFilial());
+        prodB.setCategoria(fixture.categoria());
+        prodB = produtoRepository.save(prodB);
+        assertThat(prodA.getIdProduto()).isLessThan(prodB.getIdProduto());
+
+        Long prodAId = prodA.getIdProduto();
+        Long prodBId = prodB.getIdProduto();
+        Long filial1Id = fixture.filial().getIdFilial();
+        Long filial2Id = filial2.getIdFilial();
+
+        String tokenF1 = tokenFor(fixture.gerente(), "ROLE_GERENTE");
+        String tokenF2 = jwtTokenService.issueAccessToken(
+                fixture.gerente().getIdUsuario(),
+                fixture.gerente().getNome(),
+                fixture.gerente().getLogin(),
+                List.of("ROLE_GERENTE"),
+                fixture.empresa().getIdEmpresa(),
+                filial2Id,
+                Duration.ofMinutes(15));
+
+        List<Integer> statuses = runConcurrently(12, idx -> {
+            boolean aToB = (idx % 2 == 0);
+            String body = json.writeValueAsString(Map.of(
+                    "produtoId", aToB ? prodAId : prodBId,
+                    "tipo", "TRANSFERENCIA",
+                    "quantidade", new BigDecimal("2.5000"),
+                    "filialDestinoId", aToB ? filial2Id : filial1Id,
+                    "produtoDestinoId", aToB ? prodBId : prodAId,
+                    "motivo", "MySQL bidirecional #" + idx));
+            return mvc.perform(post("/api/estoque/movimentacoes")
+                            .header("Authorization", bearer(aToB ? tokenF1 : tokenF2))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andReturn().getResponse().getStatus();
+        });
+
+        assertThat(statuses).hasSize(12).allMatch(s -> s == 201);
+        BigDecimal saldoA = jdbc.queryForObject(
+                "SELECT quantidade_estoque FROM produtos WHERE id_produto = ?", BigDecimal.class, prodAId);
+        BigDecimal saldoB = jdbc.queryForObject(
+                "SELECT quantidade_estoque FROM produtos WHERE id_produto = ?", BigDecimal.class, prodBId);
+        assertThat(saldoA.add(saldoB)).isEqualByComparingTo("200.0000");
+        assertThat(saldoA).isEqualByComparingTo("100.0000");
+        assertThat(saldoB).isEqualByComparingTo("100.0000");
     }
 
     private <T> List<T> runConcurrently(int threads, IntFunctionThrowing<T> taskFactory) throws Exception {

@@ -29,4 +29,6 @@ public class EstoqueMovimentacaoRequest {
     private Long empresaId;
     private Long filialId;
     private Long usuarioId;
+    private Long filialDestinoId;
+    private Long produtoDestinoId;
 }

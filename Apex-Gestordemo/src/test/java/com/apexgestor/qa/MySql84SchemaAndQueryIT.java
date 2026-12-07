@@ -23,8 +23,9 @@ import org.testcontainers.containers.MySQLContainer;
 
 /**
  * Integracao real contra MySQL 8.4 (Testcontainers ou instancia local via APEX_MYSQL_IT_JDBC_URL).
- * Valida Flyway V2..V29 (28 scripts), artefatos criticos V28/V29 (pdv_sync_operacao,
- * forecast_versao DECIMAL(19,2), refresh_token.version, idx_consentimento_privacidade_revogacao),
+ * Valida Flyway V2..V30 (29 scripts), artefatos criticos V28/V29/V30 (pdv_sync_operacao,
+ * forecast_versao DECIMAL(19,2), refresh_token.version, idx_consentimento_privacidade_revogacao,
+ * estoque_movimentacao ARC-07 transferencia/estorno),
  * Hibernate validate, integridade referencial (FK), constraints UNIQUE de idempotencia
  * e uso efetivo de indices via EXPLAIN em produtos, venda, estoque_movimentacao,
  * pdv_sync_operacao e consentimento_privacidade.
@@ -98,16 +99,16 @@ class MySql84SchemaAndQueryIT {
     private JdbcTemplate jdbc;
 
     @Test
-    void mysql84ValidatesFlywayV2ToV29ForeignKeysUniqueIdempotencyAndExplainIndexes() {
-        // 1. Flyway V2..V29 applied cleanly (28 migration scripts, zero failures)
+    void mysql84ValidatesFlywayV2ToV30ForeignKeysUniqueIdempotencyAndExplainIndexes() {
+        // 1. Flyway V2..V30 applied cleanly (29 migration scripts, zero failures)
         Integer appliedCount = jdbc.queryForObject(
                 """
                 SELECT COUNT(*) FROM flyway_schema_history
                 WHERE success = 1
-                  AND version IN ('2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29')
+                  AND version IN ('2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30')
                 """,
                 Integer.class);
-        assertThat(appliedCount).isEqualTo(28);
+        assertThat(appliedCount).isEqualTo(29);
         Integer failedCount = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 0",
                 Integer.class);
@@ -176,6 +177,29 @@ class MySql84SchemaAndQueryIT {
                 """,
                 Integer.class);
         assertThat(pdvSyncTables).isEqualTo(2);
+
+        // 1c. V30 ARC-07 estoque_movimentacao columns & indexes on real MySQL 8.4
+        Integer v30EstoqueCols = jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE table_schema = DATABASE()
+                  AND LOWER(table_name) = 'estoque_movimentacao'
+                  AND LOWER(column_name) IN (
+                    'filial_destino_id', 'produto_destino_id', 'movimentacao_relacionada_id',
+                    'estornada', 'estornada_em', 'estornada_por_usuario_id')
+                """,
+                Integer.class);
+        assertThat(v30EstoqueCols).isEqualTo(6);
+
+        Integer v30EstoqueIndexes = jdbc.queryForObject(
+                """
+                SELECT COUNT(DISTINCT index_name) FROM information_schema.STATISTICS
+                WHERE table_schema = DATABASE()
+                  AND LOWER(table_name) = 'estoque_movimentacao'
+                  AND index_name IN ('idx_estoque_mov_relacionada', 'idx_estoque_mov_filial_destino')
+                """,
+                Integer.class);
+        assertThat(v30EstoqueIndexes).isEqualTo(2);
 
         // 2. Foreign Key constraint rejection proof (orphan insert must fail with DataIntegrityViolationException)
         assertThatThrownBy(() -> jdbc.update("""

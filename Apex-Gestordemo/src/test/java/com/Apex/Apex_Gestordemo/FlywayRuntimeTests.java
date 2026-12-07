@@ -33,7 +33,7 @@ class FlywayRuntimeTests {
                 SELECT COUNT(*)
                 FROM flyway_schema_history
                 WHERE success = TRUE
-                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25')
+                  AND version IN ('2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30')
                 """, Integer.class);
         Integer caixaSessao = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
@@ -133,8 +133,15 @@ class FlywayRuntimeTests {
                 SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'produto_fornecedor'
                 """, Integer.class);
 
+        Integer v30EstoqueCols = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_NAME = 'estoque_movimentacao'
+                  AND COLUMN_NAME IN ('filial_destino_id', 'produto_destino_id', 'movimentacao_relacionada_id', 'estornada', 'estornada_em', 'estornada_por_usuario_id')
+                """, Integer.class);
+
         assertThat(historico).isEqualTo(1);
-        assertThat(migrations).isEqualTo(24);
+        assertThat(migrations).isEqualTo(29);
+        assertThat(v30EstoqueCols).isEqualTo(6);
         assertThat(politicaSodCol).isEqualTo(1);
         assertThat(v21Operacao).isEqualTo(1);
         assertThat(v22DePara).isEqualTo(1);
