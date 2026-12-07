@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { addIcons } from 'ionicons';
 import {
   alertCircleOutline,
@@ -11,16 +11,20 @@ import {
   checkmarkCircleOutline,
   closeOutline,
   cloudOfflineOutline,
+  documentTextOutline,
+  eyeOutline,
   peopleOutline,
   receiptOutline,
   syncOutline,
   warningOutline
 } from 'ionicons/icons';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { ApexApiService } from '../core/apex-api.service';
+import { QuotesApiService } from '../core/api/quotes-api.service';
 import { AuthService } from '../core/auth.service';
 import { Cliente, CondicaoPagamento, Produto } from '../core/models';
+import { OrcamentoComercial } from '../core/models/commercial.models';
 import { LocalStoreService, MemoryLocalStoreAdapter } from '../core/offline/local-store.service';
 import { SyncOutboxService } from '../core/offline/sync-outbox.service';
 import { PdvDraftStateService } from '../core/pdv-draft-state.service';
@@ -32,6 +36,8 @@ import { PointOfSalePage } from './point-of-sale.page';
 
 describe('PointOfSalePage', () => {
   let apiSpy: jasmine.SpyObj<ApexApiService>;
+  let quotesApiSpy: jasmine.SpyObj<QuotesApiService>;
+  let toastSpy: jasmine.SpyObj<ToastService>;
   let workspaceSpy: jasmine.SpyObj<WorkspaceTabsService> & { entityMutated$: Subject<WorkspaceEntityMutationEvent> };
   let memoryAdapter: MemoryLocalStoreAdapter;
 
@@ -55,6 +61,16 @@ describe('PointOfSalePage', () => {
       unidadeMedida: 'KG',
       permiteFracionado: true,
       status: 1
+    },
+    {
+      idProduto: 30,
+      descricao: 'Acafrao Fracionado',
+      codigoBarras: '00333',
+      valorVenda: 120,
+      quantidadeEstoque: 0.5,
+      unidadeMedida: 'KG',
+      permiteFracionado: true,
+      status: 1
     }
   ];
   const sampleClients: Cliente[] = [
@@ -69,6 +85,8 @@ describe('PointOfSalePage', () => {
       'sync-outline': syncOutline,
       'cash-outline': cashOutline,
       'receipt-outline': receiptOutline,
+      'document-text-outline': documentTextOutline,
+      'eye-outline': eyeOutline,
       'checkmark-circle-outline': checkmarkCircleOutline,
       'cloud-offline-outline': cloudOfflineOutline,
       'alert-circle-outline': alertCircleOutline,
@@ -85,6 +103,24 @@ describe('PointOfSalePage', () => {
     });
     apiSpy.checkoutVenda.and.returnValue(of({ idVenda: 500, numeroVenda: 'V-500' }));
 
+    quotesApiSpy = jasmine.createSpyObj<QuotesApiService>('QuotesApiService', ['create']);
+    const savedQuote: OrcamentoComercial = {
+      id: 77,
+      numeroOrcamento: 'ORC-00000077',
+      clienteId: 1,
+      clienteNome: 'Cliente Padrao',
+      validade: '2026-12-31',
+      valorBruto: 100,
+      valorDesconto: 0,
+      valorFrete: 0,
+      valorLiquido: 100,
+      status: 'RASCUNHO',
+      itens: []
+    };
+    quotesApiSpy.create.and.returnValue(of(savedQuote));
+
+    toastSpy = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'danger']);
+
     const spy = jasmine.createSpyObj<WorkspaceTabsService>('WorkspaceTabsService', [
       'openChildTab',
       'setTabDirtyByPath'
@@ -98,10 +134,11 @@ describe('PointOfSalePage', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: ApexApiService, useValue: apiSpy },
+        { provide: QuotesApiService, useValue: quotesApiSpy },
         { provide: AuthService, useValue: { user: signal({ usuarioId: 5, login: 'vendedor1' }) } },
         { provide: WorkspaceTabsService, useValue: workspaceSpy },
         { provide: DialogService, useValue: { confirm: () => Promise.resolve(true), prompt: () => Promise.resolve('2.5'), active: signal(null) } },
-        { provide: ToastService, useValue: { success: () => undefined, danger: () => undefined } },
+        { provide: ToastService, useValue: toastSpy },
         { provide: LocalStoreService, useValue: memoryAdapter },
         SessionService,
         PdvDraftStateService
@@ -169,5 +206,55 @@ describe('PointOfSalePage', () => {
     expect(apiSpy.checkoutVenda).not.toHaveBeenCalled();
     expect(cmp.cart.length).toBe(0);
     expect(cmp.hardware.lastReceiptPreview()).toContain('PRE-VENDA OFFLINE');
+  });
+
+  it('limita addToCart ao estoque disponivel e preserva quantidade fracionada < 1 na restauracao do rascunho', () => {
+    const first = TestBed.createComponent(PointOfSalePage);
+    first.detectChanges();
+
+    // Tenta adicionar 2kg quando ha apenas 0.5kg em estoque -> deve limitar em 0.5
+    first.componentInstance.addToCart(sampleProducts[2], 2);
+    expect(first.componentInstance.cart[0].quantidade).toBe(0.5);
+    expect(toastSpy.danger).toHaveBeenCalled();
+
+    // Ajusta para 0.250 kg e reconstroi componente
+    first.componentInstance.setItemQuantity(first.componentInstance.cart[0], 0.25);
+    first.destroy();
+
+    const second = TestBed.createComponent(PointOfSalePage);
+    second.detectChanges();
+    expect(second.componentInstance.cart.length).toBe(1);
+    expect(second.componentInstance.cart[0].quantidade).toBe(0.25);
+  });
+
+  it('fornece fallback Consumidor Final e banner de erro quando offline sem cache de clientes', async () => {
+    apiSpy.list.and.returnValue(throwError(() => ({ status: 0 })) as never);
+
+    const fixture = TestBed.createComponent(PointOfSalePage);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const cmp = fixture.componentInstance;
+    expect(cmp.clients().length).toBe(1);
+    expect(cmp.clients()[0].nomeRazao).toBe('Consumidor Final');
+    expect(cmp.clientId).toBe(1);
+    expect(cmp.catalogError()).toContain('cache local');
+  });
+
+  it('salva rascunho do PDV como Orcamento Comercial sem chamar checkoutVenda e navega para /quotes/:id', () => {
+    const router = TestBed.inject(Router);
+    const navSpy = spyOn(router, 'navigate').and.resolveTo(true);
+
+    const fixture = TestBed.createComponent(PointOfSalePage);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    cmp.addToCart(sampleProducts[0], 1);
+    cmp.saveAsQuote();
+
+    expect(quotesApiSpy.create).toHaveBeenCalled();
+    expect(apiSpy.checkoutVenda).not.toHaveBeenCalled();
+    expect(cmp.cart.length).toBe(0);
+    expect(navSpy).toHaveBeenCalledWith(['/quotes', 77]);
   });
 });

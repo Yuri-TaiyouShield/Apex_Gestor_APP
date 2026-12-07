@@ -110,13 +110,45 @@ export class EscPosEncoder {
     if (doc.header.address) {
       encoder.line(doc.header.address);
     }
+    if (doc.secondCopy) {
+      encoder.bold(true).line('*** 2a VIA ***').bold(false);
+    }
     encoder.bold(true).line(doc.header.title).bold(false);
+    if (doc.fiscalNotice) {
+      encoder.line(doc.fiscalNotice);
+    }
     encoder.align('left').line(divider);
+
+    if (doc.header.documentNumber || doc.header.issuedAt) {
+      encoder.columns(
+        doc.header.documentNumber ? `Doc: ${doc.header.documentNumber}` : 'Documento',
+        doc.header.issuedAt ?? '',
+        width
+      );
+    }
+    if (doc.header.sellerName) {
+      encoder.line(`Vendedor: ${doc.header.sellerName}`);
+    }
+    if (doc.clientName) {
+      encoder.line(`Cliente: ${doc.clientName}`);
+    }
+    if (doc.clientDocument) {
+      encoder.line(`CPF/CNPJ: ${doc.clientDocument}`);
+    }
+    if (doc.validUntil) {
+      encoder.line(`Validade: ${doc.validUntil}`);
+    }
+    if (doc.header.documentNumber || doc.header.issuedAt || doc.header.sellerName || doc.clientName || doc.validUntil) {
+      encoder.line(divider);
+    }
 
     for (const item of doc.items) {
       encoder.line(item.name);
       const qtyLabel = formatReceiptQty(item.quantity, item.unit);
       encoder.columns(`  ${qtyLabel} x ${formatReceiptLineMoney(item.unitPrice)}`, formatReceiptLineMoney(item.total), width);
+      if ((item.discount ?? 0) > 0) {
+        encoder.columns('  Desconto item', `-${formatReceiptLineMoney(item.discount ?? 0)}`, width);
+      }
     }
 
     encoder.line(divider);
@@ -126,6 +158,9 @@ export class EscPosEncoder {
     if ((doc.discount ?? 0) > 0) {
       encoder.columns('DESCONTO', `-${formatReceiptLineMoney(doc.discount ?? 0)}`, width);
     }
+    if ((doc.freight ?? 0) > 0) {
+      encoder.columns('FRETE', formatReceiptLineMoney(doc.freight ?? 0), width);
+    }
     encoder.bold(true).doubleHeight(true).columns('TOTAL', formatReceiptLineMoney(doc.total), width).doubleHeight(false).bold(false);
 
     for (const pay of doc.payments) {
@@ -133,6 +168,9 @@ export class EscPosEncoder {
     }
     if ((doc.change ?? 0) > 0) {
       encoder.columns('TROCO', formatReceiptLineMoney(doc.change ?? 0), width);
+    }
+    if (doc.observations) {
+      encoder.line(divider).line(`Obs: ${doc.observations}`);
     }
     if (doc.qrCodeData) {
       encoder.line(divider).align('center').qrCode(doc.qrCodeData).align('left');

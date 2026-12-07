@@ -115,5 +115,24 @@ describe('LocalStoreService & CatalogCacheService', () => {
     expect(byBarcode?.idProduto).toBe(101);
     expect(byInternal?.idProduto).toBe(101);
     expect(inactive).toBeNull();
+
+    const cachedClients = await cache.cacheClients([
+      { idCliente: 7, nomeRazao: 'Mercado Esperanca', cpfCnpj: '12345678000199', status: 1 },
+      { idCliente: 8, nomeRazao: 'Inativo', status: 0 }
+    ]);
+    expect(cachedClients).toBe(1);
+    expect((await cache.listCachedClients('Esperanca'))[0].idCliente).toBe(7);
+
+    const cachedConds = await cache.cachePaymentConditions([
+      { idCondicaoPagamento: 3, nome: '30 dias', tipoPagamento: 'BOLETO', quantidadeParcelas: 1, prazoDias: 30, percentual: 0, status: 1 }
+    ]);
+    expect(cachedConds).toBe(1);
+    expect((await cache.listCachedPaymentConditions())[0].nome).toBe('30 dias');
+
+    const cachedMethods = await cache.cachePaymentMethods([
+      { idFormaPagamento: 2, nome: 'PIX', modalidadePadrao: 'PIX', status: 1 }
+    ]);
+    expect(cachedMethods).toBe(1);
+    expect((await cache.listCachedPaymentMethods())[0].nome).toBe('PIX');
   });
 });

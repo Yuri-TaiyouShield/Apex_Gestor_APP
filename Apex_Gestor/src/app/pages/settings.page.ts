@@ -38,11 +38,12 @@ import { ToastService } from '../core/ui/toast.service';
               <ion-item>
                 <ion-input label="Login" label-placement="stacked" [value]="auth.user()?.login || ''" readonly></ion-input>
               </ion-item>
-              <ion-item>
-                <ion-input type="password" label="Nova senha" label-placement="stacked" [(ngModel)]="newPassword" placeholder="Mínimo 8 caracteres"></ion-input>
-              </ion-item>
-              <ion-note color="medium">Troca de senha fica preparada para endpoint dedicado; senhas nunca são exibidas em resposta.</ion-note>
-              <ion-button expand="block" fill="outline" disabled>Trocar senha</ion-button>
+              @if (canManageUsers()) {
+                <ion-note color="medium">Redefinição de senha de usuários e operadores é gerenciada com auditoria em Funcionários / Ponto.</ion-note>
+                <ion-button expand="block" fill="outline" routerLink="/users">Gerenciar usuários e senhas</ion-button>
+              } @else {
+                <ion-note color="medium">Para redefinir sua senha de acesso, solicite ao gerente ou administrador da filial.</ion-note>
+              }
               <ion-button expand="block" color="danger" (click)="logout()">
                 <ion-icon slot="start" name="log-out-outline"></ion-icon>
                 Encerrar sessão
@@ -179,6 +180,7 @@ export class SettingsPage {
 
   readonly mode = signal<'personal' | 'admin'>('personal');
   readonly adminMode = computed(() => this.mode() === 'admin' && this.session.hasAnyRole(['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_ADMIN_MASTER', 'ROLE_GERENTE']));
+  readonly canManageUsers = computed(() => this.session.hasAnyRole(['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO', 'ROLE_ADMIN_MASTER', 'ROLE_GERENTE', 'ROLE_GESTOR']));
   readonly preferenceMessage = signal('');
   readonly licenseStatus = signal<LicenseValidationResponse | null>(this.license.readCachedStatus());
   readonly deviceFingerprintShort = signal('Carregando...');
@@ -188,7 +190,6 @@ export class SettingsPage {
   licenseKey = '';
   theme: ApexThemePreference = this.themeService.preference();
   density: ApexDensityPreference = this.themeService.density();
-  newPassword = '';
 
   constructor() {
     effect(() => {

@@ -276,17 +276,28 @@ test('hardware-bridge.cjs generates ESC/POS buffers, drawer kick, and parses sca
   assert.equal(kick.toString('hex'), '1b700019fa');
 
   const receipt = hardware.buildEscPosReceiptBuffer({
-    header: { companyName: 'Apex Mercado Ltda', cnpj: '12.345.678/0001-99', title: 'CUPOM NAO FISCAL' },
-    items: [{ name: 'Pao Frances', quantity: 0.5, unitPrice: 14.0, total: 7.0 }],
+    header: {
+      companyName: 'Apex Mercado Ltda',
+      cnpj: '12.345.678/0001-99',
+      title: 'CUPOM NAO FISCAL',
+      documentNumber: 'V-0001',
+      sellerName: 'Ana'
+    },
+    clientName: 'Cliente Teste',
+    items: [{ name: 'Pao Frances', quantity: 0.5, unit: 'KG', unitPrice: 14.0, total: 7.0 }],
     total: 7.0,
     payments: [{ method: 'PIX', amount: 7.0 }],
+    qrCodeData: 'https://apexgestor.local/cupom/1',
     openDrawer: true
   });
   assert.equal(receipt.buffer[0], 0x1b);
   assert.equal(receipt.buffer[1], 0x40);
+  assert.ok(receipt.buffer.includes(Buffer.from([0x1d, 0x28, 0x6b])));
   assert.ok(receipt.buffer.includes(Buffer.from([0x1d, 0x56, 0x42, 0x00])));
   assert.ok(receipt.buffer.includes(kick));
   assert.match(receipt.previewText, /Apex Mercado Ltda/);
+  assert.match(receipt.previewText, /0,500 KG/);
+  assert.match(receipt.previewText, /\[QR: https:\/\/apexgestor\.local\/cupom\/1\]/);
 
   const toledo = hardware.parseScaleFrame('\x0201250\r', 'toledo');
   assert.equal(toledo.ok, true);

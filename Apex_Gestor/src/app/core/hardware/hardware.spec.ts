@@ -13,10 +13,19 @@ describe('Hardware Abstraction Layer (ESC/POS, Barcode, Scales, Adapters)', () =
       header: {
         companyName: 'Apex Mercado Ltda',
         cnpj: '99.999.999/0001-99',
-        title: 'COMPROVANTE NAO FISCAL'
+        title: 'COMPROVANTE NAO FISCAL',
+        documentNumber: 'ORC-0001',
+        issuedAt: '06/12/2026 15:00',
+        sellerName: 'Carlos'
       },
+      clientName: 'Cliente Alfa',
+      clientDocument: '12.345.678/0001-99',
+      validUntil: '31/12/2026',
+      secondCopy: true,
+      fiscalNotice: 'DOCUMENTO SEM VALOR FISCAL',
+      observations: 'Entregar na obra',
       items: [
-        { name: 'Picanha Kg', quantity: 1.25, unit: 'KG', unitPrice: 80, total: 100 }
+        { name: 'Picanha Kg', quantity: 1.25, unit: 'KG', unitPrice: 80, discount: 5, total: 95 }
       ],
       subtotal: 100,
       discount: 10,
@@ -38,6 +47,9 @@ describe('Hardware Abstraction Layer (ESC/POS, Barcode, Scales, Adapters)', () =
     expect(hex).toContain('1b700019fa');
     expect(hex).toContain('1d286b'); // QR code GS ( k
     expect(result.previewText).toContain('Apex Mercado Ltda');
+    expect(result.previewText).toContain('*** 2a VIA ***');
+    expect(result.previewText).toContain('ORC-0001');
+    expect(result.previewText).toContain('Cliente Alfa');
     expect(result.previewText).toContain('COMPROVANTE NAO FISCAL');
     expect(result.previewText).toContain('[QR: https://apexgestor.local/recibo/123]');
   });

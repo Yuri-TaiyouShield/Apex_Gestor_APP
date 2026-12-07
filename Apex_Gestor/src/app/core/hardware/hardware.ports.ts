@@ -19,6 +19,7 @@ export interface ReceiptPrintItem {
   quantity: number;
   unit?: string;
   unitPrice: number;
+  discount?: number;
   total: number;
 }
 
@@ -33,13 +34,23 @@ export interface ReceiptPrintDocument {
     cnpj?: string;
     address?: string;
     title: string;
+    documentNumber?: string;
+    issuedAt?: string;
+    sellerName?: string;
   };
+  clientName?: string;
+  clientDocument?: string;
+  validUntil?: string;
   items: ReceiptPrintItem[];
   subtotal?: number;
   discount?: number;
+  freight?: number;
   total: number;
   payments: ReceiptPrintPayment[];
   change?: number;
+  observations?: string;
+  secondCopy?: boolean;
+  fiscalNotice?: string;
   qrCodeData?: string;
   footer?: string;
   columns?: number;
