@@ -3,42 +3,142 @@
 }
 
 ion-menu {
-  --width: 288px;
-  --background: var(--apex-sidebar);
+  --width: var(--apex-current-sidebar-width, var(--apex-sidebar-width));
+  --background: transparent;
+  transition: width var(--apex-duration) var(--apex-ease);
 }
 
 ion-split-pane {
-  --side-max-width: 288px;
-  --side-min-width: 288px;
-  --side-width: 288px;
+  --side-max-width: var(--apex-current-sidebar-width, var(--apex-sidebar-width));
+  --side-min-width: var(--apex-current-sidebar-width, var(--apex-sidebar-width));
+  --side-width: var(--apex-current-sidebar-width, var(--apex-sidebar-width));
 }
 
-ion-menu ion-content,
+.apex-shell-pane {
+  display: grid;
+  grid-template-columns: var(--apex-current-sidebar-width, var(--apex-sidebar-width)) minmax(0, 1fr);
+  min-height: 100vh;
+  transition: grid-template-columns var(--apex-duration) var(--apex-ease);
+}
+
+@media (min-width: 768px) {
+  ion-menu {
+    background: var(--apex-bg-sidebar);
+    border-right: 1px solid var(--apex-sidebar-border);
+    display: block;
+    grid-column: 1;
+    min-height: 100vh;
+    position: relative;
+    width: var(--apex-current-sidebar-width, var(--apex-sidebar-width));
+  }
+}
+
+ion-menu ion-content {
+  --background: transparent;
+  background: var(--apex-bg-sidebar-glow), var(--apex-bg-sidebar);
+  display: block;
+  min-height: 100vh;
+  position: relative;
+}
+
 ion-menu ion-list {
-  --background: var(--apex-sidebar);
-  background: var(--apex-sidebar);
+  --background: transparent;
+  background: transparent;
+  padding-top: 2px;
+}
+
+ion-menu ion-list,
+ion-menu ion-menu-toggle {
+  display: block;
+}
+
+.sidebar-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding-bottom: 14px;
+}
+
+.sidebar-nav {
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-bottom: 10px;
 }
 
 ion-menu ion-item {
   --background: transparent;
-  --border-radius: 8px;
-  --color: #334155;
-  --min-height: 44px;
-  margin: 3px 10px;
+  --border-radius: var(--apex-radius-md);
+  --color: var(--apex-sidebar-muted);
+  --inner-padding-end: 12px;
+  --min-height: 38px;
+  align-items: center;
+  display: flex;
+  font-size: 0.86rem;
+  font-weight: 550;
+  margin: 2px 10px;
+  min-height: 38px;
+  padding: 0 10px;
+  position: relative;
+  transition:
+    background var(--apex-duration-fast) var(--apex-ease),
+    color var(--apex-duration-fast) var(--apex-ease),
+    padding var(--apex-duration) var(--apex-ease),
+    margin var(--apex-duration) var(--apex-ease);
+}
+
+ion-menu ion-item:hover {
+  --background: rgba(255, 255, 255, 0.06);
+  --color: var(--apex-sidebar-text);
 }
 
 ion-menu ion-item.selected {
-  --background: rgba(11, 58, 66, 0.12);
-  --color: var(--ion-color-primary);
+  --background: linear-gradient(90deg, rgba(37, 99, 235, 0.92) 0%, rgba(124, 58, 237, 0.88) 58%, rgba(225, 29, 72, 0.82) 100%);
+  --color: #ffffff;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.28);
   font-weight: 700;
 }
 
+ion-menu ion-item ion-icon {
+  color: currentColor;
+  flex-shrink: 0;
+  font-size: 1.08rem;
+  margin-right: 10px;
+  transition: margin var(--apex-duration) var(--apex-ease);
+}
+
+ion-menu ion-item ion-label {
+  opacity: 1;
+  transition: opacity var(--apex-duration-fast) var(--apex-ease);
+}
+
+ion-menu.collapsed ion-item {
+  --inner-padding-end: 0;
+  --padding-start: 0;
+  justify-content: center;
+  margin: 4px 12px;
+  padding: 0;
+}
+
+ion-menu.collapsed ion-item ion-icon {
+  margin-right: 0;
+}
+
 .brand-panel {
-  display: grid;
-  grid-template-columns: 44px 1fr;
-  gap: 12px;
   align-items: center;
-  padding: 18px 18px 12px;
+  border-bottom: 1px solid var(--apex-sidebar-border);
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 16px 14px 12px;
+  transition: padding var(--apex-duration) var(--apex-ease);
+}
+
+.brand-panel.is-collapsed {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  padding: 14px 8px 12px;
 }
 
 .brand-panel strong,
@@ -47,39 +147,376 @@ ion-menu ion-item.selected {
 }
 
 .brand-panel span {
-  color: var(--apex-muted);
-  font-size: 0.82rem;
+  color: var(--apex-sidebar-muted);
+  font-size: 0.78rem;
   margin-top: 2px;
 }
 
 .brand-mark {
   align-items: center;
-  background: var(--apex-primary);
-  border-radius: 8px;
+  background: var(--apex-brand-gradient);
+  border-radius: var(--apex-radius-md);
+  box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35);
   color: #ffffff;
   display: flex;
-  font-weight: 800;
-  height: 44px;
+  font-size: 1.1rem;
+  font-weight: 850;
+  height: 38px;
   justify-content: center;
-  width: 44px;
+  width: 38px;
+}
+
+.brand-copy {
+  min-width: 0;
+  opacity: 1;
+  transition: opacity var(--apex-duration-fast) var(--apex-ease);
+}
+
+.brand-copy strong,
+.brand-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-copy strong {
+  color: var(--apex-sidebar-text);
+  font-size: 0.98rem;
+  font-weight: 800;
+}
+
+.tenant-chip {
+  background: rgba(124, 58, 237, 0.24);
+  border: 1px solid rgba(167, 139, 250, 0.32);
+  border-radius: var(--apex-radius-pill);
+  color: #e9d5ff;
+  font-size: 0.7rem;
+  font-weight: 750;
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 4px 10px;
+}
+
+.nav-group-toggle {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: rgba(203, 213, 225, 0.62);
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  margin: 12px 14px 4px;
+  padding: 4px 4px;
+  text-align: left;
+  width: calc(100% - 28px);
+}
+
+.nav-group-toggle:hover {
+  color: var(--apex-sidebar-text);
+}
+
+.nav-label {
+  color: inherit;
+  font-size: 0.69rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.nav-group-chevron {
+  font-size: 0.85rem;
+  transition: transform var(--apex-duration-fast) var(--apex-ease);
+}
+
+.nav-group-chevron.expanded {
+  transform: rotate(90deg);
+}
+
+.nav-divider {
+  border-top: 1px solid var(--apex-sidebar-border);
+  margin: 10px 18px 8px;
+}
+
+.sidebar-footer {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--apex-sidebar-border);
+  border-radius: var(--apex-radius-md);
+  margin: 10px 12px 0;
+  padding: 12px;
+  transition: padding var(--apex-duration) var(--apex-ease), margin var(--apex-duration) var(--apex-ease);
+}
+
+.sidebar-footer.is-collapsed {
+  display: flex;
+  justify-content: center;
+  margin: 10px 12px 0;
+  padding: 6px;
+}
+
+.sidebar-footer span,
+.sidebar-footer strong {
+  display: block;
+}
+
+.sidebar-footer span {
+  color: var(--apex-sidebar-muted);
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  margin-bottom: 3px;
+  text-transform: uppercase;
+}
+
+.sidebar-footer strong {
+  color: var(--apex-sidebar-text);
+  font-size: 0.9rem;
+}
+
+.sidebar-footer a {
+  color: #93c5fd;
+  display: inline-flex;
+  font-size: 0.78rem;
+  font-weight: 700;
+  margin-top: 8px;
+  text-decoration: none;
+}
+
+.sidebar-footer a.sidebar-footer-compact {
+  align-items: center;
+  height: 32px;
+  justify-content: center;
+  margin-top: 0;
+  width: 32px;
+}
+
+.sidebar-footer a:hover {
+  color: #ffffff;
 }
 
 .app-header ion-toolbar {
-  --background: rgba(255, 255, 255, 0.94);
-  --border-color: var(--apex-border);
-  backdrop-filter: blur(14px);
+  --background: var(--apex-bg-header);
+  --border-color: var(--apex-border-subtle);
+  min-height: var(--apex-topbar-height);
+}
+
+.sidebar-toggle-btn {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 1.25rem;
+  height: 36px;
+  justify-content: center;
+  margin-right: 4px;
+  padding: 0;
+  transition: color var(--apex-duration-fast) var(--apex-ease),
+    background-color var(--apex-duration-fast) var(--apex-ease);
+  width: 38px;
+}
+
+.sidebar-toggle-btn:hover {
+  background: var(--apex-primary-faint);
+  color: var(--apex-text-primary);
+}
+
+.sidebar-toggle-btn:focus-visible {
+  outline: 2px solid var(--apex-brand-primary);
+  outline-offset: 2px;
+}
+
+.toolbar-title {
+  display: grid;
+  gap: 2px;
+}
+
+.toolbar-title strong {
+  color: var(--apex-text-primary);
+  font-size: 0.96rem;
+  font-weight: 800;
+}
+
+.toolbar-title small {
+  color: var(--apex-text-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
 }
 
 .header-actions ion-button {
-  --border-radius: 8px;
+  --border-radius: var(--apex-radius-md);
+  --padding-end: 10px;
+  --padding-start: 10px;
+  gap: 6px;
+  height: 36px;
+  margin-left: 4px;
+  min-height: 36px;
+  min-width: 38px;
+  width: auto;
 }
 
-.app-header ion-menu-button {
+.header-actions ion-button::part(native) {
+  min-height: 36px;
+}
+
+.header-actions ion-button[fill="clear"] {
+  --color: var(--apex-text-secondary);
+}
+
+.header-actions ion-button span {
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
+.privacy-badge {
+  align-items: center;
+  background: var(--apex-status-success-bg);
+  border: 1px solid var(--apex-status-success-border);
+  border-radius: var(--apex-radius-pill);
+  color: var(--apex-status-success);
   display: inline-flex;
+  font-size: 0.74rem;
+  font-weight: 750;
+  gap: 6px;
+  height: 28px;
+  line-height: 1;
+  margin-right: 6px;
+  padding: 0 10px;
+  white-space: nowrap;
 }
 
-@media (min-width: 992px) {
+.privacy-badge ion-icon {
+  font-size: 0.95rem;
+}
+
+.access-banner {
+  align-items: center;
+  background: var(--apex-status-warning-bg);
+  border-top: 1px solid var(--apex-status-warning-border);
+  color: var(--apex-status-warning);
+  display: flex;
+  font-size: 0.82rem;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 14px;
+}
+
+.access-banner span {
+  flex: 1;
+}
+
+.access-banner button {
+  background: transparent;
+  border: 0;
+  color: var(--apex-text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 750;
+}
+
+.app-shell {
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  grid-column: 2;
+  inset: auto !important;
+  min-height: 100vh;
+  min-width: 0;
+  overflow: hidden;
+  position: relative !important;
+}
+
+.sidebar-tooltip {
+  background: var(--apex-bg-surface-elevated);
+  border: 1px solid var(--apex-border-strong);
+  border-radius: var(--apex-radius-md);
+  box-shadow: var(--apex-shadow-md);
+  color: var(--apex-text-primary);
+  display: grid;
+  gap: 2px;
+  left: 0;
+  max-width: 240px;
+  padding: 8px 12px;
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  transform: translateY(-50%);
+  z-index: var(--apex-z-dropdown);
+}
+
+.sidebar-tooltip__group {
+  color: var(--apex-text-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sidebar-tooltip strong {
+  font-size: 0.84rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+@media (min-width: 768px) {
   ion-menu ion-header {
     display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .apex-shell-pane {
+    display: block;
+  }
+
+  /* O drawer visual (menu-inner) e posicionado pelo Ionic; quando fechado o host nao pode cobrir o viewport mobile. */
+  ion-menu {
+    --width: min(86vw, 320px);
+    background: transparent;
+    border-right: 0;
+    inset: 0 auto 0 0;
+    position: fixed;
+    z-index: var(--apex-z-drawer);
+  }
+
+  ion-menu:not(.show-menu) {
+    display: none;
+    pointer-events: none;
+  }
+
+  ion-menu.show-menu {
+    display: block;
+    pointer-events: auto;
+    width: min(86vw, 320px);
+  }
+}
+
+@media (max-width: 520px) {
+  .toolbar-title small {
+    display: none;
+  }
+
+  .header-actions ion-button span {
+    display: none;
+  }
+
+  .privacy-badge span {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apex-shell-pane,
+  ion-menu,
+  ion-menu ion-item,
+  ion-menu ion-item ion-icon,
+  ion-menu ion-item ion-label,
+  .brand-panel,
+  .brand-copy,
+  .nav-group-chevron,
+  .sidebar-footer,
+  .sidebar-toggle-btn {
+    transition: none !important;
   }
 }

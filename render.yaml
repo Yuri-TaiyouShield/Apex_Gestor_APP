@@ -1,25 +1,45 @@
 services:
   - type: web
     runtime: docker
-    name: apex-gestor-api
+    name: apex-gestor-demo-api
     plan: free
     region: ohio
-    branch: main
+    branch: deploy/apex-gestor-demo-cloud
     dockerfilePath: ./Apex-Gestordemo/Dockerfile
     dockerContext: ./Apex-Gestordemo
     healthCheckPath: /actuator/health
-    autoDeployTrigger: commit
+    # O workflow do GitHub dispara o Deploy Hook somente depois dos gates.
+    # Evita que um push publique uma segunda vez antes da validacao.
+    autoDeployTrigger: off
     envVars:
       - key: PORT
         value: 8080
       - key: SPRING_PROFILES_ACTIVE
-        value: default
+        value: demo
       - key: JPA_DDL_AUTO
-        value: update
+        value: validate
+      - key: FLYWAY_ENABLED
+        value: true
       - key: APEX_SECURITY_REQUIRE_AUTH
+        value: true
+      - key: APEX_EMAIL_ENABLED
         value: false
+      - key: APEX_RABBIT_ENABLED
+        value: false
+      - key: APEX_SEED_HOMOLOGACAO
+        value: false
+      - key: DB_POOL_MAX
+        value: 5
+      - key: DB_POOL_MIN_IDLE
+        value: 1
+      - key: APEX_DEMO_SEED_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: PRIVACY_HASH_PEPPER
+        sync: false
       - key: APEX_CORS_ALLOWED_ORIGINS
-        value: https://yuri-taiyoushield.github.io
+        sync: false
       - key: DB_URL
         sync: false
       - key: DB_USERNAME

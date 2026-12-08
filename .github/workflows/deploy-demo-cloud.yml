@@ -1,0 +1,169 @@
+name: Deploy Demo Cloud (Cloudflare Pages + Render)
+
+on:
+  push:
+    branches:
+      - deploy/apex-gestor-demo-cloud
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-demo-cloud-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+  JAVA_VERSION: '25'
+
+jobs:
+  gates-and-build:
+    name: Quality Gates & Demo Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: Apex_Gestor/package-lock.json
+
+      - name: Setup Java
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Static Security & JPA Audits
+        run: |
+          node scripts/audit-no-secrets.cjs
+          node scripts/audit-spring-data-jpa.cjs
+
+      - name: Frontend Install, Lint, Tests & Demo Build
+        working-directory: Apex_Gestor
+        run: |
+          npm ci --legacy-peer-deps
+          npm audit --omit=dev --audit-level=high
+          npm run lint
+          npx ng test --watch=false --browsers=ChromeHeadless
+          npm run build:web:demo
+
+      - name: Backend Tests & Package
+        run: |
+          node scripts/run-maven.cjs -B test
+          cd Apex-Gestordemo
+          ./mvnw -B -q -DskipTests package
+
+      - name: Validate Backend Dockerfile Build
+        run: |
+          docker build -t apex-gestor-demo-api:ci -f Apex-Gestordemo/Dockerfile Apex-Gestordemo
+
+      - name: Upload Frontend Demo Artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: apex-gestor-demo-dist
+          path: Apex_Gestor/dist/apex-gestor/browser
+          retention-days: 7
+
+  deployment-configuration:
+    name: Validate Cloud Deployment Configuration
+    needs: gates-and-build
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      DEMO_FRONTEND_URL: ${{ vars.DEMO_FRONTEND_URL }}
+    steps:
+      - name: Fail explicitly when provider configuration is incomplete
+        shell: bash
+        run: |
+          missing=()
+          [[ -n "$CLOUDFLARE_API_TOKEN" ]] || missing+=("secret CLOUDFLARE_API_TOKEN")
+          [[ -n "$CLOUDFLARE_ACCOUNT_ID" ]] || missing+=("secret CLOUDFLARE_ACCOUNT_ID")
+          [[ -n "$RENDER_DEPLOY_HOOK_URL" ]] || missing+=("secret RENDER_DEPLOY_HOOK_URL")
+          [[ -n "$DEMO_FRONTEND_URL" ]] || missing+=("variable DEMO_FRONTEND_URL")
+          if (( ${#missing[@]} > 0 )); then
+            echo "Cloud deployment is not configured. Add the following GitHub repository settings:"
+            printf ' - %s\n' "${missing[@]}"
+            echo "The workflow intentionally stops before publishing when any provider setting is absent."
+            exit 1
+          fi
+          echo "Provider credentials and remote verification URL are configured."
+
+  deploy-cloudflare-pages:
+    name: Deploy Frontend (Cloudflare Pages)
+    needs:
+      - gates-and-build
+      - deployment-configuration
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Download Frontend Demo Artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: apex-gestor-demo-dist
+          path: Apex_Gestor/dist/apex-gestor/browser
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Publish to Cloudflare Pages
+        working-directory: Apex_Gestor
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx --yes wrangler@3.114.11 pages deploy dist/apex-gestor/browser --project-name=apex-gestor-demo --branch=deploy/apex-gestor-demo-cloud
+
+  deploy-render-backend:
+    name: Trigger Backend Deploy (Render)
+    needs:
+      - gates-and-build
+      - deployment-configuration
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+
+  verify-health:
+    name: Verify Remote Health
+    needs:
+      - gates-and-build
+      - deployment-configuration
+      - deploy-cloudflare-pages
+      - deploy-render-backend
+    if: ${{ always() && needs.gates-and-build.result == 'success' && needs.deployment-configuration.result == 'success' && needs.deploy-cloudflare-pages.result == 'success' && needs.deploy-render-backend.result == 'success' && vars.DEMO_FRONTEND_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Health Endpoint
+        env:
+          DEMO_FRONTEND_URL: ${{ vars.DEMO_FRONTEND_URL }}
+        run: |
+          base_url="${DEMO_FRONTEND_URL%/}"
+          for i in $(seq 1 18); do
+            if curl --fail --silent --show-error --location --max-time 20 "${base_url}/actuator/health" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"'; then
+              echo "Health UP!"
+              exit 0
+            fi
+            echo "Attempt $i: waiting for Render cold start or Pages proxy..."
+            sleep 10
+          done
+          echo "Health check failed after 180s"
+          exit 1
