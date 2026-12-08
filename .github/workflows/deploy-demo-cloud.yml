@@ -50,6 +50,7 @@ jobs:
         working-directory: Apex_Gestor
         run: |
           npm ci --legacy-peer-deps
+          npm audit --omit=dev --audit-level=high
           npm run lint
           npx ng test --watch=false --browsers=ChromeHeadless
           npm run build:web:demo
