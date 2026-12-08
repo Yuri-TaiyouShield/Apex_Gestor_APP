@@ -8,7 +8,9 @@ services:
     dockerfilePath: ./Apex-Gestordemo/Dockerfile
     dockerContext: ./Apex-Gestordemo
     healthCheckPath: /actuator/health
-    autoDeployTrigger: commit
+    # O workflow do GitHub dispara o Deploy Hook somente depois dos gates.
+    # Evita que um push publique uma segunda vez antes da validacao.
+    autoDeployTrigger: off
     envVars:
       - key: PORT
         value: 8080
@@ -24,10 +26,14 @@ services:
         value: false
       - key: APEX_RABBIT_ENABLED
         value: false
+      - key: APEX_SEED_HOMOLOGACAO
+        value: false
       - key: DB_POOL_MAX
         value: 5
       - key: DB_POOL_MIN_IDLE
         value: 1
+      - key: APEX_DEMO_SEED_PASSWORD
+        sync: false
       - key: JWT_SECRET
         sync: false
       - key: PRIVACY_HASH_PEPPER

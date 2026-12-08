@@ -2,6 +2,8 @@
 
 > **Importante:** Este ambiente destina-se exclusivamente a **demonstração e homologação** com dados fictícios. Não deve ser utilizado como ambiente de produção comercial.
 
+> **Fonte operacional:** os runbooks separados e mantidos para esta filial estão em [`docs/deployment/`](deployment/DEPLOYMENT_GUIDE.md). Este documento preserva a visão rápida da arquitetura e das variáveis.
+
 ---
 
 ## 1. Arquitetura Implantada
@@ -39,9 +41,9 @@
 
 | Camada | Provedor / Plano | Recursos e Limitações Oficiais |
 | :--- | :--- | :--- |
-| **Frontend + Proxy** | **Cloudflare Pages (Free)** | Assets estáticos e banda ilimitados; 500 builds/mês; Pages Functions compartilham o limite do Workers Free (100.000 requisições/dia, 10 ms CPU por invocação). |
+| **Frontend + Proxy** | **Cloudflare Pages (Free)** | Assets estáticos não são cobrados; 500 builds/mês; Pages Functions compartilham a cota de requisições do Workers Free. A função de proxy conta como execução e não deve ser tratada como banda/API ilimitada. |
 | **Backend API** | **Render Web Service (Free)** | 512 MB RAM, CPU compartilhada, 750 horas/mês por workspace. **Hiberna após 15 minutos sem tráfego**; o primeiro acesso após hibernação leva ~50–60s (*cold start*). |
-| **Banco de Dados** | **TiDB Cloud Starter (Free)** | Compatível com MySQL (sem cartão de crédito); até 5 GiB OLTP + 5 GiB OLAP por instância (25 GiB/org) e 250M RUs/mês por organização. Endpoint público possui *idle timeout* de ~340s (mitigado com `max-lifetime=240000` no HikariCP). Não suporta `CREATE PROCEDURE` / `DELIMITER` (mitigado com `classpath:db/migration-tidb`). |
+| **Banco de Dados** | **TiDB Cloud Starter (Free)** | Compatível com MySQL; a cota gratuita documentada por instância inclui 5 GiB de armazenamento row-based, 5 GiB columnar e 50 milhões de RUs/mês. Ao atingir a cota, novas conexões podem ser negadas até o reset ou aumento de quota. Não suporta `CREATE PROCEDURE` / `DELIMITER` (mitigado com `classpath:db/migration-tidb`). |
 
 > **Nota sobre mecanismos artificiais de ping:** Conforme política da plataforma e diretrizes do projeto, **não** devem ser utilizados scripts ou serviços externos de ping contínuo para impedir a hibernação do plano gratuito do Render.
 
@@ -107,20 +109,18 @@
 4. Após confirmar que o seed executou e o `/actuator/health` retornou `{"status":"UP"}`, alterar `APEX_SEED_HOMOLOGACAO=false` e remover `APEX_DEMO_SEED_PASSWORD`.
 
 ### 4.3 Frontend (Cloudflare Pages)
-1. Acessar [pages.cloudflare.com](https://pages.cloudflare.com/) -> **Create application** -> **Pages** -> **Connect to Git**.
+1. Acessar [pages.cloudflare.com](https://pages.cloudflare.com/) -> **Create application** -> **Pages** -> **Direct Upload**. A função em `Apex_Gestor/functions` exige publicação via Wrangler; upload por arrastar arquivos no painel não compila a pasta `functions`.
 2. Configurar:
-   - **Repository:** `Yuri-TaiyouShield/Apex_Gestor_APP`
-   - **Production branch:** `deploy/apex-gestor-demo-cloud`
-   - **Root directory:** `Apex_Gestor`
-   - **Build command:** `npm ci --legacy-peer-deps && npm run lint && npm run build:web:demo`
-   - **Build output directory:** `dist/apex-gestor/browser`
+   - **Project name:** `apex-gestor-demo`
+   - **Upload:** feito pelo workflow GitHub Actions, que executa o build e o Wrangler a partir de `Apex_Gestor`
+   - **Branch de publicação:** `deploy/apex-gestor-demo-cloud`
 3. Em **Settings -> Environment variables**, adicionar `APEX_API_ORIGIN` com a URL HTTPS do Render.
 
 ---
 
 ## 5. Operação, Atualização, Rollback e Backup
 
-- **Publicação e Atualização:** Todo `push` na branch `deploy/apex-gestor-demo-cloud` dispara `.github/workflows/deploy-demo-cloud.yml`, que executa auditorias estáticas, lint, testes, `build:web:demo`, testes Maven, validação Docker e publica automaticamente no Cloudflare Pages e Render (quando os secrets estiverem configurados).
+- **Publicação e Atualização:** Todo `push` na branch `deploy/apex-gestor-demo-cloud` dispara `.github/workflows/deploy-demo-cloud.yml`, que executa auditorias estáticas, lint, testes, `build:web:demo`, testes Maven, validação Docker e publica no Cloudflare Pages e Render somente quando os secrets estiverem configurados. O Render usa `autoDeployTrigger: off` para evitar deploy duplicado; a publicação ocorre pelo Deploy Hook após os gates.
 - **Rollback:**
   - **Frontend:** No painel do Cloudflare Pages (*Deployments*), clicar em *Rollback to this deployment* em qualquer versão anterior.
   - **Backend:** No painel do Render, reverter o commit na branch `deploy/apex-gestor-demo-cloud` ou usar *Rollback* no histórico de deploys.

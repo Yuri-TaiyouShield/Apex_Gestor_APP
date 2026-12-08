@@ -71,10 +71,37 @@ jobs:
           path: Apex_Gestor/dist/apex-gestor/browser
           retention-days: 7
 
+  deployment-configuration:
+    name: Validate Cloud Deployment Configuration
+    needs: gates-and-build
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      DEMO_FRONTEND_URL: ${{ vars.DEMO_FRONTEND_URL }}
+    steps:
+      - name: Fail explicitly when provider configuration is incomplete
+        shell: bash
+        run: |
+          missing=()
+          [[ -n "$CLOUDFLARE_API_TOKEN" ]] || missing+=("secret CLOUDFLARE_API_TOKEN")
+          [[ -n "$CLOUDFLARE_ACCOUNT_ID" ]] || missing+=("secret CLOUDFLARE_ACCOUNT_ID")
+          [[ -n "$RENDER_DEPLOY_HOOK_URL" ]] || missing+=("secret RENDER_DEPLOY_HOOK_URL")
+          [[ -n "$DEMO_FRONTEND_URL" ]] || missing+=("variable DEMO_FRONTEND_URL")
+          if (( ${#missing[@]} > 0 )); then
+            echo "Cloud deployment is not configured. Add the following GitHub repository settings:"
+            printf ' - %s\n' "${missing[@]}"
+            echo "The workflow intentionally stops before publishing when any provider setting is absent."
+            exit 1
+          fi
+          echo "Provider credentials and remote verification URL are configured."
+
   deploy-cloudflare-pages:
     name: Deploy Frontend (Cloudflare Pages)
-    needs: gates-and-build
-    if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+    needs:
+      - gates-and-build
+      - deployment-configuration
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -103,8 +130,9 @@ jobs:
 
   deploy-render-backend:
     name: Trigger Backend Deploy (Render)
-    needs: gates-and-build
-    if: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
+    needs:
+      - gates-and-build
+      - deployment-configuration
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Render Deploy Hook
@@ -116,22 +144,25 @@ jobs:
   verify-health:
     name: Verify Remote Health
     needs:
+      - gates-and-build
+      - deployment-configuration
       - deploy-cloudflare-pages
       - deploy-render-backend
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && vars.DEMO_FRONTEND_URL != '' }}
+    if: ${{ always() && needs.gates-and-build.result == 'success' && needs.deployment-configuration.result == 'success' && needs.deploy-cloudflare-pages.result == 'success' && needs.deploy-render-backend.result == 'success' && vars.DEMO_FRONTEND_URL != '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check Health Endpoint
         env:
           DEMO_FRONTEND_URL: ${{ vars.DEMO_FRONTEND_URL }}
         run: |
-          for i in $(seq 1 12); do
-            if curl -fsS "${DEMO_FRONTEND_URL}/actuator/health" | grep -q '"status":"UP"'; then
+          base_url="${DEMO_FRONTEND_URL%/}"
+          for i in $(seq 1 18); do
+            if curl --fail --silent --show-error --location --max-time 20 "${base_url}/actuator/health" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"'; then
               echo "Health UP!"
               exit 0
             fi
-            echo "Attempt $i: waiting for cold start..."
+            echo "Attempt $i: waiting for Render cold start or Pages proxy..."
             sleep 10
           done
-          echo "Health check failed after 120s"
+          echo "Health check failed after 180s"
           exit 1
