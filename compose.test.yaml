@@ -70,8 +70,9 @@ services:
     volumes:
       - ./Apex_Gestor/playwright.config.ts:/work/playwright.config.ts:ro
       - ./Apex_Gestor/e2e:/work/e2e:ro
+    shm_size: "1gb"
     tmpfs:
-      - /tmp:rw,noexec,nosuid,size=128m,uid=1001,gid=1001,mode=0700
+      - /tmp:rw,noexec,nosuid,size=1024m,uid=1001,gid=1001,mode=0700
     networks:
       - apex_net
     security_opt:
