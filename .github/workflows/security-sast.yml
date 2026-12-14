@@ -20,52 +20,12 @@ concurrency:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
+# Nota arquitetural (Opcao A — Consolidacao CodeQL):
+# A analise CodeQL (javascript-typescript, java-kotlin e actions) e executada de forma nativa
+# pelo GitHub CodeQL Default Setup configurado no repositorio. O job duplicado de CodeQL foi
+# removido deste workflow para eliminar conflitos de upload SARIF, preservando integralmente
+# a auditoria de segredos e de misconfiguracoes de IaC abaixo.
 jobs:
-  codeql:
-    name: CodeQL SAST (${{ matrix.language }})
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - language: java-kotlin
-            build-mode: manual
-          - language: javascript-typescript
-            build-mode: none
-    steps:
-      - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-
-      - name: Setup Java (for Java CodeQL)
-        if: matrix.language == 'java-kotlin'
-        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.build-mode }}
-
-      - name: Build Java backend for CodeQL analysis
-        if: matrix.language == 'java-kotlin'
-        working-directory: Apex-Gestordemo
-        run: ./mvnw -B -DskipTests compile
-
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          category: "/language:${{ matrix.language }}"
-
   iac-and-secrets-audit:
     name: IaC Misconfiguration & Secret Audit
     runs-on: ubuntu-latest
