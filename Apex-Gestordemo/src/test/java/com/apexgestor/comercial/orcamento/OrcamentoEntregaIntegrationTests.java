@@ -10,12 +10,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import Model.Categoria;
 import Model.Cliente;
 import Model.Empresa;
+import Model.EmpresaPlanoLicenca;
 import Model.Filial;
 import Model.Perfil;
 import Model.Produto;
 import Model.Usuario;
 import Repository.CategoriaRepository;
 import Repository.ClienteRepository;
+import Repository.EmpresaPlanoLicencaRepository;
 import Repository.EmpresaRepository;
 import Repository.FilialRepository;
 import Repository.PerfilRepository;
@@ -64,6 +66,9 @@ class OrcamentoEntregaIntegrationTests {
 
     @Autowired
     private EmpresaRepository empresaRepository;
+
+    @Autowired
+    private EmpresaPlanoLicencaRepository planoRepository;
 
     @Autowired
     private FilialRepository filialRepository;
@@ -406,6 +411,20 @@ class OrcamentoEntregaIntegrationTests {
         fil.setCodigo("FILY");
         fil.setStatus(1);
         fil = filialRepository.save(fil);
+
+        EmpresaPlanoLicenca plano = new EmpresaPlanoLicenca();
+        plano.setEmpresaId(emp.getIdEmpresa());
+        plano.setTenantCode("t-" + unique);
+        plano.setTenantName(emp.getRazaoSocial());
+        plano.setSubscriptionTier("GROWTH");
+        plano.setFeaturesHabilitadas("BASIC_PRICING,FINANCIAL_CORE,LOGISTICS_DELIVERY");
+        plano.setStatus("ATIVO");
+        plano.setValidoAte(LocalDateTime.now().plusDays(30));
+        plano.setUltimaValidacaoEm(LocalDateTime.now());
+        plano.setGracePeriodHoras(72);
+        plano.setContingenciaAte(LocalDateTime.now().plusDays(33));
+        plano.setAtualizadoPor("TEST");
+        planoRepository.save(plano);
 
         Perfil perfilGerente = perfilRepository.findByNome("GERENTE").orElseThrow();
         Usuario u = new Usuario();
