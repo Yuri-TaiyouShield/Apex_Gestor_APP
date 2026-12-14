@@ -242,7 +242,7 @@ BACKUP_ARGS=(--output-dir "$WORK_DIR" --mode "$MODE" --database "$SOURCE_DB")
 [[ -n "$CONTAINER_NAME" ]] && BACKUP_ARGS+=(--container "$CONTAINER_NAME")
 [[ -n "$TARGET_HOST" ]] && BACKUP_ARGS+=(--host "$TARGET_HOST")
 [[ -n "$TARGET_PORT" ]] && BACKUP_ARGS+=(--port "$TARGET_PORT")
-"${SCRIPT_DIR}/backup-mysql.sh" "${BACKUP_ARGS[@]}"
+bash "${SCRIPT_DIR}/backup-mysql.sh" "${BACKUP_ARGS[@]}"
 
 ENC_FILE="$(find "$WORK_DIR" -maxdepth 1 -type f -name "apex-${SOURCE_DB}-*.sql.gz.enc" | sort | tail -n 1)"
 [[ -n "$ENC_FILE" && -f "${ENC_FILE}.sha256" && -f "${ENC_FILE}.manifest.json" ]] || { echo "Artefato .sql.gz.enc, .sha256 ou .manifest.json nao gerado." >&2; exit 1; }
@@ -275,7 +275,7 @@ RESTORE_ARGS=(--file "$ENC_FILE" --allow-data-loss --confirm-db "$VERIFY_SCHEMA"
 [[ -n "$CONTAINER_NAME" ]] && RESTORE_ARGS+=(--container "$CONTAINER_NAME")
 [[ -n "$TARGET_HOST" ]] && RESTORE_ARGS+=(--host "$TARGET_HOST")
 [[ -n "$TARGET_PORT" ]] && RESTORE_ARGS+=(--port "$TARGET_PORT")
-"${SCRIPT_DIR}/restore-mysql.sh" "${RESTORE_ARGS[@]}"
+bash "${SCRIPT_DIR}/restore-mysql.sh" "${RESTORE_ARGS[@]}"
 
 echo "[4/5] Verificando contagem exata de tabelas, linhas e integridade em '${VERIFY_SCHEMA}'..."
 mapfile -t SRC_TABLE_NAMES < <(run_mysql_sql "SELECT table_name FROM information_schema.tables WHERE table_schema='${SOURCE_DB}' AND table_type='BASE TABLE' ORDER BY table_name;" | tr -d '\r')

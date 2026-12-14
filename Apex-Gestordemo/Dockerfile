@@ -40,7 +40,10 @@ RUN mkdir -p /probe \
 # Runtime Temurin 25 JRE Jammy pinada por digest SHA-256, executando estritamente sem root
 FROM eclipse-temurin:25-jre-jammy@sha256:1c6798886da1ae157e6c751cedb80eacf15d883e651ffe9acdcc534c19f482de
 
-RUN groupadd --gid 10001 apex \
+RUN DEBIAN_FRONTEND=noninteractive apt-get update \
+  && apt-get upgrade -y --no-install-recommends \
+  && rm -rf /var/lib/apt/lists/* \
+  && groupadd --gid 10001 apex \
   && useradd --uid 10001 --gid 10001 --create-home --home-dir /home/apex --shell /usr/sbin/nologin apex \
   && mkdir -p /app \
   && chown -R 10001:10001 /app
