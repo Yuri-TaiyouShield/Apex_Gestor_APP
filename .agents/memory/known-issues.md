@@ -46,9 +46,9 @@
 - `ARC-07` (`PERDA`, `AVARIA`, `TRANSFERENCIA`, `ESTORNO`, `V30`) implementado e validado (`ee36c589`).
 - Erro de parser em `.github/workflows/main.yml` (`secrets.SONAR_TOKEN` em `jobs.sonarcloud.if`) e divergência em `backend-ci.yml` (`6689d3fa`, `e27a9ae2`).
 
-### Abertos / Monitorados Pós-Fase 4.1
-- **PERF-F5-01 (k6 `finance-reports-load` alto volume):** Com `8.958` vendas no mês, `p95=1.985ms` (>1.500ms) e heap `2.36 GB` (`0.00%` erro). Requer agregação SQL/cache no DRE e Fluxo de Caixa na Fase 5.
+### Abertos / Monitorados Pós-Fase 4.1 (Base v4.0 Consolidada)
+- **PERF-F5-01 (k6 `finance-reports-load` alto volume):** Com `8.958` vendas no mês, `p95=1.985ms` (>1.500ms) e heap `2.36 GB` (`0.00%` erro). Mantido no backlog pós-consolidação (Fase 5) para agregação SQL pura e cache no DRE e Fluxo de Caixa.
 - **PERF-F5-02 (k6 `pdv-checkout-load` SKU único 100 VUs):** `p95=549.77ms` (+`49.77ms` acima de `500ms`, `0.00%` erro) por contenção legítima `PESSIMISTIC_WRITE` no mesmo `produtoId=2`.
-- **SEC-DEV-01:** `39` advisories exclusivamente em `devDependencies` (`1C [tar] / 12H / 26M` em ferramentas de build/Karma); produção zerada (`0`).
-- **OPS-WIP-01:** Working tree local em `F:\Apex_Gestor_APP` contém `51` arquivos externos não commitados (`V31/V32/logistica` + `ADR-010`) que devem permanecer isolados fora da PR da Fase 4.1.
+- **SEC-DEV-01:** `39` advisories exclusivamente em `devDependencies` (`1C [tar] / 12H / 26M` em ferramentas de build/Karma/Electron); produção zerada (`0` CVEs em `npm audit --omit=dev`).
+- **LOGISTICA-WIP-01:** O módulo completo de Logística e Expedição (`V31..V36`, `com.apexgestor.logistica` e `ADR-010`) foi isolado na branch dedicada `wip/logistica-expedicao-v31-v36` para desenvolvimento e homologação em PR futura, preservado fora da base v4.0 da `main`.
 - **EXT-HOMOL-01:** Homologações externas pendentes para Go-Live comercial: SEFAZ A1/CSC, PSP PIX produção, TEF/Pinpad, hardware físico (ESC/POS/balança/leitor) e certificados Authenticode/Android Keystore.
