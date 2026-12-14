@@ -191,7 +191,23 @@ export class SalesHistoryPage {
     this.load();
   }
   ionViewWillEnter(): void { this.load(); }
-  load(): void { this.loading.set(true); this.error.set(false); this.api.salesHistory(this.query, this.status).pipe(catchError((e) => { this.message.set(e?.error?.detail || 'Não foi possível consultar o histórico.'); this.error.set(true); return of([]); }), finalize(() => this.loading.set(false))).subscribe((value) => { this.sales.set(value); if (!this.error()) this.message.set(`${value.length} venda(s) encontrada(s).`); }); }
+  load(preserveMessage = false): void {
+    this.loading.set(true);
+    this.error.set(false);
+    this.api.salesHistory(this.query, this.status).pipe(
+      catchError((e) => {
+        this.message.set(e?.error?.detail || 'Não foi possível consultar o histórico.');
+        this.error.set(true);
+        return of([]);
+      }),
+      finalize(() => this.loading.set(false))
+    ).subscribe((value) => {
+      this.sales.set(value);
+      if (!this.error() && !preserveMessage) {
+        this.message.set(`${value.length} venda(s) encontrada(s).`);
+      }
+    });
+  }
   select(sale: Venda): void {
     this.selected.set(sale);
     this.receiptPreview.set('');
@@ -269,7 +285,7 @@ export class SalesHistoryPage {
       });
   }
   async operateReturn(sale: Venda, tipo: VendaDevolucaoRequest['tipo']): Promise<void> {
-    const actionLabel = tipo === 'TROCA' ? 'Troca de item' : tipo === 'PARCIAL' ? 'Devolução parcial' : 'Devolução total';
+    const actionLabel = this.resolveReturnActionLabel(tipo);
     const motivo = await this.dialog.prompt({
       title: `${actionLabel} · Venda #${sale.idVenda}`,
       message: 'Informe o motivo operacional para registrar a movimentação auditável.',
@@ -287,46 +303,8 @@ export class SalesHistoryPage {
       return;
     }
 
-    let itens: VendaDevolucaoRequest['itens'];
-    if (tipo === 'TOTAL') {
-      itens = sale.itens.map((item) => ({ produtoOriginalId: item.produtoId, quantidade: item.quantidade }));
-    } else {
-      const produtoPrompt = await this.dialog.prompt({
-        title: `${actionLabel} · Produto de origem`,
-        label: 'ID do produto original',
-        initialValue: String(sale.itens[0]?.produtoId ?? ''),
-        required: true,
-        confirmLabel: 'Avançar',
-        cancelLabel: 'Cancelar'
-      });
-      const produtoId = Number(produtoPrompt);
-      if (!produtoPrompt || !Number.isFinite(produtoId) || produtoId <= 0) return;
-
-      const qtdPrompt = await this.dialog.prompt({
-        title: `${actionLabel} · Quantidade`,
-        label: 'Quantidade a movimentar',
-        initialValue: '1',
-        required: true,
-        confirmLabel: tipo === 'TROCA' ? 'Avançar' : 'Confirmar',
-        cancelLabel: 'Cancelar'
-      });
-      const quantidade = Number(qtdPrompt);
-      if (!qtdPrompt || !Number.isFinite(quantidade) || quantidade < 1) return;
-
-      let produtoNovoId: number | undefined;
-      if (tipo === 'TROCA') {
-        const novoPrompt = await this.dialog.prompt({
-          title: 'Troca · Novo produto',
-          label: 'ID do novo produto substituto',
-          required: true,
-          confirmLabel: 'Confirmar troca',
-          cancelLabel: 'Cancelar'
-        });
-        produtoNovoId = Number(novoPrompt);
-        if (!novoPrompt || !Number.isFinite(produtoNovoId) || produtoNovoId <= 0) return;
-      }
-      itens = [{ produtoOriginalId: produtoId, produtoNovoId, quantidade }];
-    }
+    const itens = await this.collectReturnItems(sale, tipo, actionLabel);
+    if (!itens) return;
 
     this.loading.set(true);
     this.api.returnSale(sale.idVenda, { tipo, motivo, itens }).pipe(
@@ -341,7 +319,72 @@ export class SalesHistoryPage {
       this.message.set(`${tipo} registrada com vínculo à venda original.`);
       this.error.set(false);
       this.selected.set(null);
-      this.load();
+      this.load(true);
     });
+  }
+
+  private resolveReturnActionLabel(tipo: VendaDevolucaoRequest['tipo']): string {
+    if (tipo === 'TROCA') return 'Troca de item';
+    if (tipo === 'PARCIAL') return 'Devolução parcial';
+    return 'Devolução total';
+  }
+
+  private async collectReturnItems(
+    sale: Venda,
+    tipo: VendaDevolucaoRequest['tipo'],
+    actionLabel: string
+  ): Promise<VendaDevolucaoRequest['itens'] | null> {
+    if (tipo === 'TOTAL') {
+      return sale.itens.map((item) => ({ produtoOriginalId: item.produtoId, quantidade: item.quantidade }));
+    }
+
+    const produtoId = await this.promptPositiveNumber({
+      title: `${actionLabel} · Produto de origem`,
+      label: 'ID do produto original',
+      initialValue: String(sale.itens[0]?.produtoId ?? ''),
+      confirmLabel: 'Avançar'
+    });
+    if (produtoId === null) return null;
+
+    const quantidade = await this.promptPositiveNumber({
+      title: `${actionLabel} · Quantidade`,
+      label: 'Quantidade a movimentar',
+      initialValue: '1',
+      confirmLabel: tipo === 'TROCA' ? 'Avançar' : 'Confirmar'
+    });
+    if (quantidade === null) return null;
+
+    let produtoNovoId: number | undefined;
+    if (tipo === 'TROCA') {
+      const novoId = await this.promptPositiveNumber({
+        title: 'Troca · Novo produto',
+        label: 'ID do novo produto substituto',
+        confirmLabel: 'Confirmar troca'
+      });
+      if (novoId === null) return null;
+      produtoNovoId = novoId;
+    }
+    return [{ produtoOriginalId: produtoId, produtoNovoId, quantidade }];
+  }
+
+  private async promptPositiveNumber(opts: {
+    title: string;
+    label: string;
+    initialValue?: string;
+    confirmLabel: string;
+  }): Promise<number | null> {
+    const raw = await this.dialog.prompt({
+      title: opts.title,
+      label: opts.label,
+      initialValue: opts.initialValue,
+      required: true,
+      confirmLabel: opts.confirmLabel,
+      cancelLabel: 'Cancelar'
+    });
+    const parsed = Number(raw);
+    if (!raw || !Number.isFinite(parsed) || parsed <= 0) {
+      return null;
+    }
+    return parsed;
   }
 }

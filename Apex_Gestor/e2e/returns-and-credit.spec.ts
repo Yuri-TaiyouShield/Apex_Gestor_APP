@@ -73,10 +73,10 @@ test.describe('Devolucoes, Trocas e Credito do Cliente em Loja', () => {
     await dialog.locator('input, textarea').first().fill('Produto com embalagem avariada na entrega');
     await dialog.getByRole('button', { name: 'Continuar' }).click();
 
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Produto de origem');
     await dialog.getByRole('button', { name: 'Avançar' }).click();
 
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Quantidade');
     await dialog.getByRole('button', { name: /Confirmar|Enviar|Devolver/i }).click();
     await expect(page.getByText(/PARCIAL registrada com vínculo à venda original/i)).toBeVisible();
 

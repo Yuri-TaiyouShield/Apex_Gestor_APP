@@ -175,6 +175,16 @@ describe('SalesHistoryPage', () => {
       itens: [{ produtoOriginalId: 10, produtoNovoId: 22, quantidade: 1 }]
     });
 
+    // Devolucao PARCIAL preserva mensagem de retorno apos recarregar historico
+    promptSpy.and.returnValues('Embalagem avariada', '10', '1');
+    await cmp.operateReturn(sale, 'PARCIAL');
+    expect(apiSpy.returnSale).toHaveBeenCalledWith(302, {
+      tipo: 'PARCIAL',
+      motivo: 'Embalagem avariada',
+      itens: [{ produtoOriginalId: 10, produtoNovoId: undefined, quantidade: 1 }]
+    });
+    expect(cmp.message()).toBe('PARCIAL registrada com vínculo à venda original.');
+
     // Erro em operateReturn e em load()
     apiSpy.returnSale.and.returnValue(throwError(() => ({ error: { detail: 'Erro na devolucao' } })));
     promptSpy.and.resolveTo('Motivo');
