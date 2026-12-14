@@ -2,10 +2,12 @@ package Service;
 
 import Model.Endereco;
 import Repository.EnderecoRepository;
+import com.apexgestor.logistica.cadastro.LogisticaRegiaoEntregaRepository;
 import com.apexgestor.shared.web.TenantContextMissingException;
 import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -13,10 +15,18 @@ import org.springframework.stereotype.Service;
 public class EnderecoService {
 
     private final EnderecoRepository enderecoRepository;
+    private final LogisticaRegiaoEntregaRepository regiaoEntregaRepository;
+
+    public EnderecoService(EnderecoRepository enderecoRepository) {
+        this(enderecoRepository, null);
+    }
 
     @Autowired
-    public EnderecoService(EnderecoRepository enderecoRepository) {
+    public EnderecoService(
+            EnderecoRepository enderecoRepository,
+            ObjectProvider<LogisticaRegiaoEntregaRepository> regiaoEntregaProvider) {
         this.enderecoRepository = enderecoRepository;
+        this.regiaoEntregaRepository = regiaoEntregaProvider == null ? null : regiaoEntregaProvider.getIfAvailable();
     }
 
     public List<Endereco> listarTodos(Long empresaId, Long filialId) {
@@ -34,6 +44,12 @@ public class EnderecoService {
         if (endereco.getIdEndereco() != null) {
             buscarPorId(endereco.getIdEndereco(), empresaId, filialId)
                     .orElseThrow(() -> new EntityNotFoundException("Endereco nao encontrado no escopo da empresa/filial."));
+        }
+        if (endereco.getRegiaoEntregaId() != null && regiaoEntregaRepository != null) {
+            regiaoEntregaRepository.findByIdLogisticaRegiaoEntregaAndEmpresaIdAndFilialId(
+                            endereco.getRegiaoEntregaId(), empresaId, filialId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Regiao de entrega nao encontrada no escopo da empresa/filial."));
         }
         endereco.setEmpresaId(empresaId);
         endereco.setFilialId(filialId);

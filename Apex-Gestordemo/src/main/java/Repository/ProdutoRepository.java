@@ -16,6 +16,11 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Produto> findByIdProdutoAndEmpresaIdAndFilialId(Long idProduto, Long empresaId, Long filialId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Produto> findLockedByIdProdutoAndEmpresaIdAndFilialId(Long idProduto, Long empresaId, Long filialId);
+
+    Optional<Produto> findFirstByIdProdutoAndEmpresaIdAndFilialId(Long idProduto, Long empresaId, Long filialId);
+
     Optional<ProdutoSkuProjection> findProjectedByIdProdutoAndEmpresaIdAndFilialId(
             Long idProduto, Long empresaId, Long filialId);
 
@@ -40,4 +45,7 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
     boolean existsByCodigoInternoAndEmpresaIdAndFilialId(String codigoInterno, Long empresaId, Long filialId);
 
     long countByEmpresaIdAndFilialId(Long empresaId, Long filialId);
+
+    List<Produto> findByIdProdutoInAndEmpresaIdAndFilialId(
+            java.util.Collection<Long> ids, Long empresaId, Long filialId);
 }

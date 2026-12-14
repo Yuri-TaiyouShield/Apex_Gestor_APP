@@ -271,7 +271,7 @@ public class EmissaoFiscalService {
 
         String xmlBase = xmlBuilder.buildNfeXml(
                 nota, cfg, emitData, origemDados.destinatario(), origemDados.pagamentos(),
-                chave.cNf8(), chave.digitoVerificador(), req.informacoesComplementares());
+                chave.cNf8(), chave.digitoVerificador(), req.informacoesComplementares(), origemDados.modFrete());
 
         boolean hasActiveCert = certificadoRepository
                 .findFirstByEmpresaIdAndFilialIdAndAtivoTrueOrderByCriadoEmDesc(empresaId, filialId)
@@ -865,7 +865,8 @@ public class EmissaoFiscalService {
             Long clienteId,
             DestinatarioXmlData destinatario,
             List<ItemFiscalInput> itens,
-            List<PagamentoXmlData> pagamentos) {
+            List<PagamentoXmlData> pagamentos,
+            String modFrete) {
     }
 
     private ResolvedVendaOrItens resolveItensEPagamentos(Long empresaId, Long filialId, EmitirNotaFiscalRequest req) {
@@ -873,10 +874,18 @@ public class EmissaoFiscalService {
         DestinatarioXmlData destXml = mapDestinatario(req.destinatario());
         List<ItemFiscalInput> itemInputs = new ArrayList<>();
         List<PagamentoXmlData> pagInputs = new ArrayList<>();
+        String modFrete = null;
+        BigDecimal freteVenda = BigDecimal.ZERO;
 
         if (req.vendaId() != null) {
             Venda venda = vendaRepository.findByIdVendaAndEmpresaIdAndFilialId(req.vendaId(), empresaId, filialId)
                     .orElseThrow(() -> new IllegalArgumentException("Venda nao encontrada para esta filial."));
+            freteVenda = venda.getValorFrete() != null && venda.getValorFrete().compareTo(BigDecimal.ZERO) > 0
+                    ? venda.getValorFrete().setScale(2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO;
+            boolean entregaDomicilio = "ENTREGA_DOMICILIO".equalsIgnoreCase(venda.getTipoEntrega());
+            modFrete = (freteVenda.compareTo(BigDecimal.ZERO) > 0 || entregaDomicilio) ? "0" : "9";
+
             if (destXml == null && venda.getCliente() != null) {
                 Cliente c = venda.getCliente();
                 clienteId = c.getIdCliente();
@@ -897,7 +906,10 @@ public class EmissaoFiscalService {
                         end != null ? end.getCep() : null);
             }
             if (req.itens() == null || req.itens().isEmpty()) {
-                for (ProdutoVenda pv : venda.getItens()) {
+                List<ProdutoVenda> itensVenda = venda.getItens() != null ? venda.getItens() : List.of();
+                List<BigDecimal> fretesRateados = ratearFreteProporcional(itensVenda, freteVenda);
+                for (int idx = 0; idx < itensVenda.size(); idx++) {
+                    ProdutoVenda pv = itensVenda.get(idx);
                     Produto prod = pv.getProduto();
                     ProdutoFiscalPerfil perfil = produtoFiscalRepository
                             .findByEmpresaIdAndFilialIdAndProdutoId(empresaId, filialId, prod.getIdProduto())
@@ -915,7 +927,7 @@ public class EmissaoFiscalService {
                             pv.getQuantidade() != null ? pv.getQuantidade() : BigDecimal.ZERO,
                             pv.getPrecoUnitario(),
                             pv.getDescontoValor(),
-                            BigDecimal.ZERO,
+                            fretesRateados.get(idx),
                             BigDecimal.ZERO,
                             BigDecimal.ZERO,
                             perfil,
@@ -934,7 +946,13 @@ public class EmissaoFiscalService {
         }
 
         if (req.itens() != null && !req.itens().isEmpty()) {
-            for (ItemEmissaoRequest itemReq : req.itens()) {
+            boolean algumItemComFrete = req.itens().stream()
+                    .anyMatch(i -> i.valorFrete() != null && i.valorFrete().compareTo(BigDecimal.ZERO) > 0);
+            List<BigDecimal> fretesManuais = (!algumItemComFrete && freteVenda.compareTo(BigDecimal.ZERO) > 0)
+                    ? ratearFreteManual(req.itens(), freteVenda)
+                    : null;
+            for (int idx = 0; idx < req.itens().size(); idx++) {
+                ItemEmissaoRequest itemReq = req.itens().get(idx);
                 Produto prod = itemReq.produtoId() != null
                         ? produtoRepository.findByIdProdutoAndEmpresaIdAndFilialId(itemReq.produtoId(), empresaId, filialId)
                                 .orElseThrow(() -> new IllegalArgumentException("Produto nao encontrado: " + itemReq.produtoId()))
@@ -943,6 +961,7 @@ public class EmissaoFiscalService {
                         ? produtoFiscalRepository.findByEmpresaIdAndFilialIdAndProdutoId(empresaId, filialId, itemReq.produtoId())
                                 .orElse(null)
                         : null;
+                BigDecimal freteItem = fretesManuais != null ? fretesManuais.get(idx) : itemReq.valorFrete();
                 itemInputs.add(new ItemFiscalInput(
                         itemReq.produtoId(),
                         nonBlank(itemReq.codigoProduto(), prod != null ? prod.getCodigoInterno() : "PROD"),
@@ -956,7 +975,7 @@ public class EmissaoFiscalService {
                         itemReq.quantidade(),
                         itemReq.valorUnitario(),
                         itemReq.valorDesconto(),
-                        itemReq.valorFrete(),
+                        freteItem,
                         itemReq.valorSeguro(),
                         itemReq.valorOutros(),
                         perfil,
@@ -971,7 +990,71 @@ public class EmissaoFiscalService {
                 pagInputs.add(new PagamentoXmlData(p.meioPagamentoSefaz(), p.valorPago(), p.valorTroco()));
             }
         }
-        return new ResolvedVendaOrItens(clienteId, destXml, itemInputs, pagInputs);
+        return new ResolvedVendaOrItens(clienteId, destXml, itemInputs, pagInputs, modFrete);
+    }
+
+    private List<BigDecimal> ratearFreteProporcional(List<ProdutoVenda> itens, BigDecimal freteTotal) {
+        List<BigDecimal> result = new ArrayList<>(itens.size());
+        if (itens.isEmpty()) {
+            return result;
+        }
+        if (freteTotal == null || freteTotal.compareTo(BigDecimal.ZERO) <= 0) {
+            for (int i = 0; i < itens.size(); i++) {
+                result.add(BigDecimal.ZERO);
+            }
+            return result;
+        }
+        BigDecimal baseTotal = BigDecimal.ZERO;
+        List<BigDecimal> bases = new ArrayList<>(itens.size());
+        for (ProdutoVenda pv : itens) {
+            BigDecimal q = pv.getQuantidade() != null ? pv.getQuantidade() : BigDecimal.ZERO;
+            BigDecimal u = pv.getPrecoUnitario() != null ? pv.getPrecoUnitario() : BigDecimal.ZERO;
+            BigDecimal b = q.multiply(u).max(BigDecimal.ZERO);
+            bases.add(b);
+            baseTotal = baseTotal.add(b);
+        }
+        BigDecimal acumulado = BigDecimal.ZERO;
+        for (int i = 0; i < itens.size(); i++) {
+            if (i == itens.size() - 1) {
+                result.add(freteTotal.subtract(acumulado).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP));
+            } else {
+                BigDecimal parcela = baseTotal.compareTo(BigDecimal.ZERO) > 0
+                        ? freteTotal.multiply(bases.get(i)).divide(baseTotal, 2, RoundingMode.HALF_UP)
+                        : freteTotal.divide(BigDecimal.valueOf(itens.size()), 2, RoundingMode.HALF_UP);
+                acumulado = acumulado.add(parcela);
+                result.add(parcela);
+            }
+        }
+        return result;
+    }
+
+    private List<BigDecimal> ratearFreteManual(List<ItemEmissaoRequest> itens, BigDecimal freteTotal) {
+        List<BigDecimal> result = new ArrayList<>(itens.size());
+        if (itens.isEmpty()) {
+            return result;
+        }
+        BigDecimal baseTotal = BigDecimal.ZERO;
+        List<BigDecimal> bases = new ArrayList<>(itens.size());
+        for (ItemEmissaoRequest it : itens) {
+            BigDecimal q = it.quantidade() != null ? it.quantidade() : BigDecimal.ZERO;
+            BigDecimal u = it.valorUnitario() != null ? it.valorUnitario() : BigDecimal.ZERO;
+            BigDecimal b = q.multiply(u).max(BigDecimal.ZERO);
+            bases.add(b);
+            baseTotal = baseTotal.add(b);
+        }
+        BigDecimal acumulado = BigDecimal.ZERO;
+        for (int i = 0; i < itens.size(); i++) {
+            if (i == itens.size() - 1) {
+                result.add(freteTotal.subtract(acumulado).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP));
+            } else {
+                BigDecimal parcela = baseTotal.compareTo(BigDecimal.ZERO) > 0
+                        ? freteTotal.multiply(bases.get(i)).divide(baseTotal, 2, RoundingMode.HALF_UP)
+                        : freteTotal.divide(BigDecimal.valueOf(itens.size()), 2, RoundingMode.HALF_UP);
+                acumulado = acumulado.add(parcela);
+                result.add(parcela);
+            }
+        }
+        return result;
     }
 
     private DestinatarioXmlData mapDestinatario(DestinatarioRequest d) {

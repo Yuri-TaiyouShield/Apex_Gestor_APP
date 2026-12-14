@@ -1,5 +1,9 @@
 package com.apexgestor.comercial.entrega;
 
+import Model.ModalidadeEntrega;
+import Model.ProdutoVenda;
+import Model.Venda;
+import Model.VendaStatus;
 import Repository.ClienteRepository;
 import Repository.ProdutoRepository;
 import Repository.VendaRepository;
@@ -10,8 +14,17 @@ import com.apexgestor.comercial.entrega.EntregaDtos.CriarEntregaRequest;
 import com.apexgestor.comercial.entrega.EntregaDtos.DespacharEntregaRequest;
 import com.apexgestor.comercial.entrega.EntregaDtos.EntregaItemRequest;
 import com.apexgestor.comercial.entrega.EntregaDtos.EntregaPedidoResponse;
+import com.apexgestor.comercial.entrega.EntregaDtos.ItemConfirmadoRequest;
 import com.apexgestor.comercial.entrega.EntregaDtos.RegistrarOcorrenciaRequest;
 import com.apexgestor.comercial.orcamento.OrcamentoComercialRepository;
+import com.apexgestor.logistica.agendamento.LogisticaAgendamento;
+import com.apexgestor.logistica.agendamento.LogisticaAgendamentoItem;
+import com.apexgestor.logistica.agendamento.LogisticaAgendamentoItemRepository;
+import com.apexgestor.logistica.agendamento.LogisticaAgendamentoRepository;
+import com.apexgestor.logistica.custodia.AgendamentoStatus;
+import com.apexgestor.logistica.custodia.LogisticaCustodiaMovimento;
+import com.apexgestor.logistica.custodia.LogisticaCustodiaMovimentoRepository;
+import com.apexgestor.logistica.custodia.TipoMovimentoCustodia;
 import com.apexgestor.shared.pagination.PageResponse;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.criteria.Predicate;
@@ -20,10 +33,19 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.hibernate.Hibernate;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -42,6 +64,9 @@ public class EntregaPedidoService {
     private final OrcamentoComercialRepository orcamentoRepository;
     private final ClienteRepository clienteRepository;
     private final ProdutoRepository produtoRepository;
+    private final LogisticaAgendamentoRepository logisticaAgendamentoRepository;
+    private final LogisticaAgendamentoItemRepository logisticaAgendamentoItemRepository;
+    private final LogisticaCustodiaMovimentoRepository custodiaMovimentoRepository;
 
     public EntregaPedidoService(
             EntregaPedidoRepository pedidoRepository,
@@ -53,6 +78,24 @@ public class EntregaPedidoService {
             OrcamentoComercialRepository orcamentoRepository,
             ClienteRepository clienteRepository,
             ProdutoRepository produtoRepository) {
+        this(pedidoRepository, itemRepository, ocorrenciaRepository, integracaoHook, tenantSupport,
+                vendaRepository, orcamentoRepository, clienteRepository, produtoRepository, null, null, null);
+    }
+
+    @Autowired
+    public EntregaPedidoService(
+            EntregaPedidoRepository pedidoRepository,
+            EntregaPedidoItemRepository itemRepository,
+            EntregaOcorrenciaRepository ocorrenciaRepository,
+            EntregaIntegracaoHook integracaoHook,
+            ComercialTenantSupport tenantSupport,
+            VendaRepository vendaRepository,
+            OrcamentoComercialRepository orcamentoRepository,
+            ClienteRepository clienteRepository,
+            ProdutoRepository produtoRepository,
+            ObjectProvider<LogisticaAgendamentoRepository> logisticaAgendamentoProvider,
+            ObjectProvider<LogisticaAgendamentoItemRepository> logisticaAgendamentoItemProvider,
+            ObjectProvider<LogisticaCustodiaMovimentoRepository> custodiaMovimentoProvider) {
         this.pedidoRepository = pedidoRepository;
         this.itemRepository = itemRepository;
         this.ocorrenciaRepository = ocorrenciaRepository;
@@ -62,6 +105,12 @@ public class EntregaPedidoService {
         this.orcamentoRepository = orcamentoRepository;
         this.clienteRepository = clienteRepository;
         this.produtoRepository = produtoRepository;
+        this.logisticaAgendamentoRepository = logisticaAgendamentoProvider == null
+                ? null : logisticaAgendamentoProvider.getIfAvailable();
+        this.logisticaAgendamentoItemRepository = logisticaAgendamentoItemProvider == null
+                ? null : logisticaAgendamentoItemProvider.getIfAvailable();
+        this.custodiaMovimentoRepository = custodiaMovimentoProvider == null
+                ? null : custodiaMovimentoProvider.getIfAvailable();
     }
 
     @Transactional
@@ -79,13 +128,14 @@ public class EntregaPedidoService {
             }
         }
 
-        validarReferenciasTenant(request, empresaId, filialId);
+        Venda venda = validarReferenciasTenant(request, empresaId, filialId);
+        validarTetoQuantidadesVenda(venda, request.itens(), empresaId, filialId);
 
         BigDecimal totalItens = BigDecimal.ZERO;
         List<EntregaPedidoItem> itens = new ArrayList<>(request.itens().size());
         for (EntregaItemRequest itemReq : request.itens()) {
             if (itemReq.produtoId() != null) {
-                produtoRepository.findByIdProdutoAndEmpresaIdAndFilialId(itemReq.produtoId(), empresaId, filialId)
+                produtoRepository.findFirstByIdProdutoAndEmpresaIdAndFilialId(itemReq.produtoId(), empresaId, filialId)
                         .orElseThrow(() -> new IllegalArgumentException(
                                 "Produto #" + itemReq.produtoId() + " nao encontrado no escopo da empresa/filial."));
             }
@@ -152,7 +202,23 @@ public class EntregaPedidoService {
             Long filialId,
             String userLogin,
             HttpServletRequest httpRequest) {
-        EntregaPedido pedido = findScoped(id, empresaId, filialId);
+        return despacharRota(id, request, empresaId, filialId, userLogin, httpRequest, null);
+    }
+
+    @Transactional
+    public EntregaPedidoResponse despacharRota(
+            Long id,
+            DespacharEntregaRequest request,
+            Long empresaId,
+            Long filialId,
+            String userLogin,
+            HttpServletRequest httpRequest,
+            String idempotencyKey) {
+        EntregaPedido pedido = findLockedScoped(id, empresaId, filialId);
+        String keyNorm = trimOrNull(idempotencyKey);
+        if (keyNorm != null && keyNorm.equals(pedido.getDespachoIdempotencyKey())) {
+            return toResponse(pedido);
+        }
         if (pedido.getStatus() != EntregaStatus.PENDENTE && pedido.getStatus() != EntregaStatus.OCORRENCIA) {
             throw new IllegalStateException("Apenas entregas PENDENTE ou com OCORRENCIA podem entrar em rota.");
         }
@@ -163,7 +229,9 @@ public class EntregaPedidoService {
         pedido.setVeiculoPlaca(trimOrNull(request.veiculoPlaca()));
         pedido.setRotaCodigo(trimOrNull(request.rotaCodigo()));
         pedido.setDespachadoEm(LocalDateTime.now());
-        pedido.setEstoqueReservadoBaixado(true);
+        if (keyNorm != null) {
+            pedido.setDespachoIdempotencyKey(keyNorm);
+        }
         EntregaPedido saved = pedidoRepository.save(pedido);
 
         registrarOcorrenciaInterna(
@@ -200,7 +268,7 @@ public class EntregaPedidoService {
             Long filialId,
             String userLogin,
             HttpServletRequest httpRequest) {
-        EntregaPedido pedido = findScoped(id, empresaId, filialId);
+        EntregaPedido pedido = findLockedScoped(id, empresaId, filialId);
         if (pedido.getStatus() == EntregaStatus.ENTREGUE || pedido.getStatus() == EntregaStatus.CANCELADA) {
             throw new IllegalStateException("Nao e possivel registrar ocorrencia em entrega " + pedido.getStatus());
         }
@@ -240,7 +308,25 @@ public class EntregaPedidoService {
             Long filialId,
             String userLogin,
             HttpServletRequest httpRequest) {
-        EntregaPedido pedido = findScoped(id, empresaId, filialId);
+        return confirmarEntrega(id, request, empresaId, filialId, userLogin, httpRequest, null);
+    }
+
+    @Transactional
+    public EntregaPedidoResponse confirmarEntrega(
+            Long id,
+            ConfirmarEntregaRequest request,
+            Long empresaId,
+            Long filialId,
+            String userLogin,
+            HttpServletRequest httpRequest,
+            String idempotencyKey) {
+        EntregaPedido pedido = findLockedScoped(id, empresaId, filialId);
+        String keyNorm = trimOrNull(idempotencyKey);
+        if (keyNorm != null && (keyNorm.equals(pedido.getConfirmacaoIdempotencyKey())
+                || ocorrenciaRepository.findByEntregaIdAndEmpresaIdAndFilialIdAndIdempotencyKey(
+                        id, empresaId, filialId, keyNorm).isPresent())) {
+            return toResponse(pedido);
+        }
         if (pedido.getStatus() == EntregaStatus.ENTREGUE) {
             return toResponse(pedido);
         }
@@ -248,41 +334,76 @@ public class EntregaPedidoService {
             throw new IllegalStateException("Entrega cancelada nao pode ser confirmada.");
         }
 
-        String anterior = pedido.getStatus().name();
-        pedido.setStatus(EntregaStatus.ENTREGUE);
-        pedido.setRecebedorNome(request.recebedorNome().trim());
-        pedido.setRecebedorDocumento(trimOrNull(request.recebedorDocumento()));
-        pedido.setComprovanteUrl(trimOrNull(request.comprovanteUrl()));
-        pedido.setEntregueEm(LocalDateTime.now());
-        pedido.setEstoqueReservadoBaixado(true);
-        EntregaPedido saved = pedidoRepository.save(pedido);
-
         List<EntregaPedidoItem> itens = itemRepository
                 .findByEntregaIdAndEmpresaIdAndFilialIdOrderByIdEntregaPedidoItemAsc(id, empresaId, filialId);
-        for (EntregaPedidoItem item : itens) {
-            item.setQuantidadeEntregue(item.getQuantidade());
+        BigDecimal qtdConfirmadaNestaOperacao = BigDecimal.ZERO;
+
+        if (request.itensEntregues() == null || request.itensEntregues().isEmpty()) {
+            for (EntregaPedidoItem item : itens) {
+                BigDecimal restante = nvl(item.getQuantidade()).subtract(nvl(item.getQuantidadeEntregue()))
+                        .max(BigDecimal.ZERO);
+                qtdConfirmadaNestaOperacao = qtdConfirmadaNestaOperacao.add(restante);
+                item.setQuantidadeEntregue(item.getQuantidade());
+            }
+        } else {
+            for (ItemConfirmadoRequest ic : request.itensEntregues()) {
+                EntregaPedidoItem alvo = itens.stream()
+                        .filter(i -> (ic.entregaItemId() != null && ic.entregaItemId().equals(i.getIdEntregaPedidoItem()))
+                                || (ic.entregaItemId() == null && ic.produtoId() != null && ic.produtoId().equals(i.getProdutoId())))
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Item nao pertence ao pedido de entrega #" + id + "."));
+                BigDecimal qtdAgora = ic.quantidadeEntregue().setScale(4, RoundingMode.HALF_UP);
+                BigDecimal acumulado = nvl(alvo.getQuantidadeEntregue()).add(qtdAgora).setScale(4, RoundingMode.HALF_UP);
+                if (acumulado.compareTo(nvl(alvo.getQuantidade())) > 0) {
+                    throw new IllegalArgumentException(
+                            "Quantidade entregue (" + acumulado + ") excede a quantidade prevista ("
+                                    + alvo.getQuantidade() + ") para o item " + alvo.getDescricaoItem() + ".");
+                }
+                alvo.setQuantidadeEntregue(acumulado);
+                qtdConfirmadaNestaOperacao = qtdConfirmadaNestaOperacao.add(qtdAgora);
+            }
         }
         itemRepository.saveAll(itens);
 
+        boolean entregaIntegral = itens.stream()
+                .allMatch(i -> nvl(i.getQuantidadeEntregue()).compareTo(nvl(i.getQuantidade())) >= 0);
+
+        String anterior = pedido.getStatus().name();
+        pedido.setStatus(entregaIntegral ? EntregaStatus.ENTREGUE : EntregaStatus.OCORRENCIA);
+        pedido.setRecebedorNome(request.recebedorNome().trim());
+        pedido.setRecebedorDocumento(trimOrNull(request.recebedorDocumento()));
+        pedido.setComprovanteUrl(trimOrNull(request.comprovanteUrl()));
+        if (entregaIntegral) {
+            pedido.setEntregueEm(LocalDateTime.now());
+        }
+        if (keyNorm != null) {
+            pedido.setConfirmacaoIdempotencyKey(keyNorm);
+        }
+        EntregaPedido saved = pedidoRepository.save(pedido);
+
         registrarOcorrenciaInterna(
                 saved,
-                EntregaOcorrenciaTipo.ENTREGUE,
+                entregaIntegral ? EntregaOcorrenciaTipo.ENTREGUE : EntregaOcorrenciaTipo.ENTREGA_PARCIAL,
                 request.observacao() != null && !request.observacao().isBlank()
                         ? request.observacao().trim()
-                        : "Entregue para " + saved.getRecebedorNome(),
-                saved.getQuantidadeTotalItens(),
+                        : (entregaIntegral ? "Entregue para " : "Entrega parcial para ") + saved.getRecebedorNome(),
+                qtdConfirmadaNestaOperacao.setScale(4, RoundingMode.HALF_UP),
                 null,
                 null,
+                keyNorm,
                 userLogin);
 
-        integracaoHook.onEntregaConcluida(saved, itens);
+        if (entregaIntegral) {
+            integracaoHook.onEntregaConcluida(saved, itens);
+        }
 
         tenantSupport.audit(
-                "ENTREGA_CONFIRMADA",
+                entregaIntegral ? "ENTREGA_CONFIRMADA" : "ENTREGA_PARCIAL_CONFIRMADA",
                 "EntregaPedido",
                 saved.getIdEntregaPedido(),
                 anterior,
-                "status=ENTREGUE;recebedor=" + saved.getRecebedorNome(),
+                "status=" + saved.getStatus() + ";recebedor=" + saved.getRecebedorNome(),
                 httpRequest,
                 "Confirmacao de entrega com comprovante.");
         return toResponse(saved);
@@ -296,7 +417,23 @@ public class EntregaPedidoService {
             Long filialId,
             String userLogin,
             HttpServletRequest httpRequest) {
-        EntregaPedido pedido = findScoped(id, empresaId, filialId);
+        return cancelarEntrega(id, request, empresaId, filialId, userLogin, httpRequest, null);
+    }
+
+    @Transactional
+    public EntregaPedidoResponse cancelarEntrega(
+            Long id,
+            CancelarEntregaRequest request,
+            Long empresaId,
+            Long filialId,
+            String userLogin,
+            HttpServletRequest httpRequest,
+            String idempotencyKey) {
+        EntregaPedido pedido = findLockedScoped(id, empresaId, filialId);
+        String keyNorm = trimOrNull(idempotencyKey);
+        if (keyNorm != null && keyNorm.equals(pedido.getCancelamentoIdempotencyKey())) {
+            return toResponse(pedido);
+        }
         if (pedido.getStatus() == EntregaStatus.CANCELADA) {
             return toResponse(pedido);
         }
@@ -307,6 +444,9 @@ public class EntregaPedidoService {
         String anterior = pedido.getStatus().name();
         pedido.setStatus(EntregaStatus.CANCELADA);
         pedido.setCanceladoEm(LocalDateTime.now());
+        if (keyNorm != null) {
+            pedido.setCancelamentoIdempotencyKey(keyNorm);
+        }
         EntregaPedido saved = pedidoRepository.save(pedido);
 
         registrarOcorrenciaInterna(
@@ -381,13 +521,32 @@ public class EntregaPedidoService {
             return cb.and(predicates.toArray(Predicate[]::new));
         };
         Page<EntregaPedido> page = pedidoRepository.findAll(spec, pageable);
-        return PageResponse.from(page, this::toResponse);
+        List<Long> entregaIds = page.getContent().stream().map(EntregaPedido::getIdEntregaPedido).toList();
+        if (entregaIds.isEmpty()) {
+            return PageResponse.from(page, p -> EntregaPedidoResponse.from(p, List.of(), List.of()));
+        }
+        Map<Long, List<EntregaPedidoItem>> itensMap = itemRepository
+                .findByEntregaIdInAndEmpresaIdAndFilialIdOrderByIdEntregaPedidoItemAsc(entregaIds, empresaId, filialId)
+                .stream().collect(Collectors.groupingBy(EntregaPedidoItem::getEntregaId));
+        Map<Long, List<EntregaOcorrencia>> ocorrMap = ocorrenciaRepository
+                .findByEntregaIdInAndEmpresaIdAndFilialIdOrderByOcorridoEmAsc(entregaIds, empresaId, filialId)
+                .stream().collect(Collectors.groupingBy(EntregaOcorrencia::getEntregaId));
+        return PageResponse.from(page, p -> EntregaPedidoResponse.from(
+                p,
+                itensMap.getOrDefault(p.getIdEntregaPedido(), List.of()),
+                ocorrMap.getOrDefault(p.getIdEntregaPedido(), List.of())));
     }
 
-    private void validarReferenciasTenant(CriarEntregaRequest request, Long empresaId, Long filialId) {
-        vendaRepository.findByIdVendaAndEmpresaIdAndFilialId(request.vendaId(), empresaId, filialId)
+    private Venda validarReferenciasTenant(CriarEntregaRequest request, Long empresaId, Long filialId) {
+        Venda venda = vendaRepository.findLockedByIdVendaAndEmpresaIdAndFilialId(request.vendaId(), empresaId, filialId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Venda #" + request.vendaId() + " nao encontrada no escopo da empresa/filial."));
+        Hibernate.initialize(venda.getItens());
+        if (venda.getStatusOperacional() == VendaStatus.CANCELADA
+                || venda.getStatusOperacional() == VendaStatus.DEVOLVIDA
+                || venda.getStatusOperacional() == VendaStatus.TROCA_TOTAL) {
+            throw new IllegalStateException("Venda em status " + venda.getStatusOperacional() + " nao permite entrega.");
+        }
         if (request.orcamentoId() != null) {
             orcamentoRepository.findByIdOrcamentoComercialAndEmpresaIdAndFilialId(
                     request.orcamentoId(), empresaId, filialId)
@@ -399,6 +558,109 @@ public class EntregaPedidoService {
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Cliente #" + request.clienteId() + " nao encontrado no escopo da empresa/filial."));
         }
+        return venda;
+    }
+
+    private void validarTetoQuantidadesVenda(
+            Venda venda, List<EntregaItemRequest> solicitados, Long empresaId, Long filialId) {
+        if (venda.getItens() == null || venda.getItens().isEmpty()) {
+            return;
+        }
+        Map<Long, BigDecimal> vendidoPorProduto = new LinkedHashMap<>();
+        BigDecimal totalVendido = BigDecimal.ZERO;
+        for (ProdutoVenda pv : venda.getItens()) {
+            BigDecimal q = nvl(pv.getQuantidade()).setScale(4, RoundingMode.HALF_UP);
+            totalVendido = totalVendido.add(q);
+            if (pv.getProduto() != null && pv.getProduto().getIdProduto() != null) {
+                vendidoPorProduto.merge(pv.getProduto().getIdProduto(), q, BigDecimal::add);
+            }
+        }
+
+        List<EntregaPedido> existentes = pedidoRepository.findByVendaIdAndEmpresaIdAndFilialIdAndStatusNot(
+                venda.getIdVenda(), empresaId, filialId, EntregaStatus.CANCELADA);
+        Map<Long, BigDecimal> agendadoPorProduto = new LinkedHashMap<>();
+        BigDecimal totalAgendadoV27SemProduto = BigDecimal.ZERO;
+        if (!existentes.isEmpty()) {
+            List<Long> ids = existentes.stream().map(EntregaPedido::getIdEntregaPedido).toList();
+            List<EntregaPedidoItem> itensExistentes = itemRepository
+                    .findByEntregaIdInAndEmpresaIdAndFilialIdOrderByIdEntregaPedidoItemAsc(ids, empresaId, filialId);
+            for (EntregaPedidoItem item : itensExistentes) {
+                BigDecimal q = nvl(item.getQuantidade()).setScale(4, RoundingMode.HALF_UP);
+                if (item.getProdutoId() != null) {
+                    agendadoPorProduto.merge(item.getProdutoId(), q, BigDecimal::add);
+                } else {
+                    totalAgendadoV27SemProduto = totalAgendadoV27SemProduto.add(q);
+                }
+            }
+        }
+
+        // Reconcilia teto unificado com agendamentos V32 ativos e entregas diretas no caixa (sem dupla deducao)
+        Map<Long, BigDecimal> agImediataV32 = new LinkedHashMap<>();
+        Map<Long, BigDecimal> agOutrasV32 = new LinkedHashMap<>();
+        if (logisticaAgendamentoRepository != null && logisticaAgendamentoItemRepository != null) {
+            List<LogisticaAgendamento> agsV32 = logisticaAgendamentoRepository
+                    .findByVendaIdAndEmpresaIdAndFilialIdAndStatusNotOrderByCriadoEmAsc(
+                            venda.getIdVenda(), empresaId, filialId, AgendamentoStatus.CANCELADO);
+            if (!agsV32.isEmpty()) {
+                List<Long> agIds = agsV32.stream().map(LogisticaAgendamento::getIdLogisticaAgendamento).toList();
+                for (LogisticaAgendamentoItem ai : logisticaAgendamentoItemRepository
+                        .findByAgendamentoIdInAndEmpresaIdAndFilialIdOrderByIdLogisticaAgendamentoItemAsc(
+                                agIds, empresaId, filialId)) {
+                    Map<Long, BigDecimal> target = ai.getModalidade() == ModalidadeEntrega.RETIRADA_IMEDIATA
+                            ? agImediataV32 : agOutrasV32;
+                    target.merge(ai.getProdutoId(), nvl(ai.getQuantidadeSolicitada()), BigDecimal::add);
+                }
+            }
+        }
+        Map<Long, BigDecimal> entregueNoAto = new LinkedHashMap<>();
+        if (custodiaMovimentoRepository != null) {
+            for (LogisticaCustodiaMovimento mov : custodiaMovimentoRepository
+                    .findByVendaIdAndEmpresaIdAndFilialIdOrderByCriadoEmAsc(venda.getIdVenda(), empresaId, filialId)) {
+                if (mov.getTipoMovimento() == TipoMovimentoCustodia.ENTREGUE_NO_ATO && mov.getProdutoId() != null) {
+                    entregueNoAto.merge(mov.getProdutoId(), nvl(mov.getQuantidade()), BigDecimal::add);
+                }
+            }
+        }
+        Set<Long> pidsComprometidos = new TreeSet<>(agendadoPorProduto.keySet());
+        pidsComprometidos.addAll(agImediataV32.keySet());
+        pidsComprometidos.addAll(agOutrasV32.keySet());
+        pidsComprometidos.addAll(entregueNoAto.keySet());
+        Map<Long, BigDecimal> comprometidoTotalPorProduto = new LinkedHashMap<>();
+        BigDecimal totalComprometido = totalAgendadoV27SemProduto;
+        for (Long pid : pidsComprometidos) {
+            BigDecimal v32 = nvl(agImediataV32.get(pid)).max(nvl(entregueNoAto.get(pid)))
+                    .add(nvl(agOutrasV32.get(pid)));
+            BigDecimal totProd = nvl(agendadoPorProduto.get(pid)).add(v32).setScale(4, RoundingMode.HALF_UP);
+            comprometidoTotalPorProduto.put(pid, totProd);
+            totalComprometido = totalComprometido.add(totProd);
+        }
+
+        BigDecimal totalNovo = BigDecimal.ZERO;
+        Map<Long, BigDecimal> novoPorProduto = new LinkedHashMap<>();
+        for (EntregaItemRequest reqItem : solicitados) {
+            BigDecimal q = reqItem.quantidade().setScale(4, RoundingMode.HALF_UP);
+            totalNovo = totalNovo.add(q);
+            if (reqItem.produtoId() != null) {
+                if (!vendidoPorProduto.containsKey(reqItem.produtoId())) {
+                    throw new IllegalArgumentException(
+                            "Produto #" + reqItem.produtoId() + " nao pertence a venda #" + venda.getIdVenda() + ".");
+                }
+                novoPorProduto.merge(reqItem.produtoId(), q, BigDecimal::add);
+            }
+        }
+
+        if (totalComprometido.add(totalNovo).compareTo(totalVendido) > 0) {
+            throw new IllegalArgumentException(
+                    "Quantidade total solicitada para entrega excede a quantidade vendida na venda #" + venda.getIdVenda() + ".");
+        }
+        for (Map.Entry<Long, BigDecimal> e : novoPorProduto.entrySet()) {
+            BigDecimal vendido = vendidoPorProduto.getOrDefault(e.getKey(), BigDecimal.ZERO);
+            BigDecimal acumulado = comprometidoTotalPorProduto.getOrDefault(e.getKey(), BigDecimal.ZERO).add(e.getValue());
+            if (acumulado.compareTo(vendido) > 0) {
+                throw new IllegalArgumentException(
+                        "Quantidade acumulada de entrega excede a quantidade vendida para o produto #" + e.getKey() + ".");
+            }
+        }
     }
 
     private void registrarOcorrenciaInterna(
@@ -409,6 +671,18 @@ public class EntregaPedidoService {
             BigDecimal lat,
             BigDecimal lon,
             String userLogin) {
+        registrarOcorrenciaInterna(pedido, tipo, descricao, quantidadeAfetada, lat, lon, null, userLogin);
+    }
+
+    private void registrarOcorrenciaInterna(
+            EntregaPedido pedido,
+            EntregaOcorrenciaTipo tipo,
+            String descricao,
+            BigDecimal quantidadeAfetada,
+            BigDecimal lat,
+            BigDecimal lon,
+            String idempotencyKey,
+            String userLogin) {
         EntregaOcorrencia occ = new EntregaOcorrencia();
         occ.setEntregaId(pedido.getIdEntregaPedido());
         occ.setEmpresaId(pedido.getEmpresaId());
@@ -418,6 +692,7 @@ public class EntregaPedidoService {
         occ.setQuantidadeAfetada(quantidadeAfetada != null ? quantidadeAfetada.setScale(4, RoundingMode.HALF_UP) : null);
         occ.setLatitude(lat);
         occ.setLongitude(lon);
+        occ.setIdempotencyKey(idempotencyKey);
         occ.setRegistradoPor(userLogin);
         ocorrenciaRepository.save(occ);
     }
@@ -437,11 +712,20 @@ public class EntregaPedidoService {
                 .orElseThrow(() -> new EntityNotFoundException("Pedido de entrega nao encontrado."));
     }
 
+    private EntregaPedido findLockedScoped(Long id, Long empresaId, Long filialId) {
+        return pedidoRepository.findLockedByIdEntregaPedidoAndEmpresaIdAndFilialId(id, empresaId, filialId)
+                .orElseThrow(() -> new EntityNotFoundException("Pedido de entrega nao encontrado."));
+    }
+
     private String gerarCodigoRastreio() {
         return "ENT-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
     }
 
     private String trimOrNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private BigDecimal nvl(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
     }
 }

@@ -50,6 +50,14 @@ public class ProdutoVenda {
     private BigDecimal descontoPercentual;
     @Column(name = "desconto_valor", precision = 12, scale = 2)
     private BigDecimal descontoValor;
+    @Column(name = "modalidade_entrega", length = 30)
+    private String modalidadeEntrega;
+    @Column(name = "qtd_retirada_imediata", nullable = false, precision = 15, scale = 4)
+    private BigDecimal qtdRetiradaImediata = BigDecimal.ZERO;
+    @Column(name = "qtd_retirada_expedicao", nullable = false, precision = 15, scale = 4)
+    private BigDecimal qtdRetiradaExpedicao = BigDecimal.ZERO;
+    @Column(name = "qtd_entrega_domicilio", nullable = false, precision = 15, scale = 4)
+    private BigDecimal qtdEntregaDomicilio = BigDecimal.ZERO;
 
     @Override
     public final boolean equals(Object o) {

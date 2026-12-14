@@ -73,6 +73,32 @@ public class Produto {
     private BigDecimal margem;
     @Column(length = 80)
     private String localizacao;
+    @Column(name = "peso_bruto_kg", nullable = false, precision = 12, scale = 4)
+    private BigDecimal pesoBrutoKg = BigDecimal.ZERO;
+    @Column(name = "peso_liquido_kg", nullable = false, precision = 12, scale = 4)
+    private BigDecimal pesoLiquidoKg = BigDecimal.ZERO;
+    @Column(name = "volume_m3", nullable = false, precision = 12, scale = 6)
+    private BigDecimal volumeM3 = BigDecimal.ZERO;
+    @Column(name = "altura_cm", nullable = false, precision = 10, scale = 2)
+    private BigDecimal alturaCm = BigDecimal.ZERO;
+    @Column(name = "largura_cm", nullable = false, precision = 10, scale = 2)
+    private BigDecimal larguraCm = BigDecimal.ZERO;
+    @Column(name = "comprimento_cm", nullable = false, precision = 10, scale = 2)
+    private BigDecimal comprimentoCm = BigDecimal.ZERO;
+    @Column(nullable = false)
+    private boolean fragil = false;
+    @Column(name = "exige_expedicao", nullable = false)
+    private boolean exigeExpedicao = false;
+    @Column(name = "disponivel_area_venda", nullable = false)
+    private boolean disponivelAreaVenda = true;
+    @Column(name = "controla_lote", nullable = false)
+    private boolean controlaLote = false;
+    @Column(name = "controla_serie", nullable = false)
+    private boolean controlaSerie = false;
+    @Column(name = "exige_validade", nullable = false)
+    private boolean exigeValidade = false;
+    @Column(name = "cuidados_especiais", length = 255)
+    private String cuidadosEspeciais;
     @Column(name = "situacao_fiscal", length = 60)
     private String situacaoFiscal;
     @Column(length = 12)

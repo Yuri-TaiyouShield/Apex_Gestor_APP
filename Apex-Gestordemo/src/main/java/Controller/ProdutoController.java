@@ -222,6 +222,45 @@ public class ProdutoController {
         produto.setValorVenda(request.valorVenda());
         produto.setMargem(request.margem());
         produto.setLocalizacao(request.localizacao());
+        if (request.pesoBrutoKg() != null) {
+            produto.setPesoBrutoKg(request.pesoBrutoKg());
+        }
+        if (request.pesoLiquidoKg() != null) {
+            produto.setPesoLiquidoKg(request.pesoLiquidoKg());
+        }
+        if (request.volumeM3() != null) {
+            produto.setVolumeM3(request.volumeM3());
+        }
+        if (request.alturaCm() != null) {
+            produto.setAlturaCm(request.alturaCm());
+        }
+        if (request.larguraCm() != null) {
+            produto.setLarguraCm(request.larguraCm());
+        }
+        if (request.comprimentoCm() != null) {
+            produto.setComprimentoCm(request.comprimentoCm());
+        }
+        if (request.fragil() != null) {
+            produto.setFragil(request.fragil());
+        }
+        if (request.exigeExpedicao() != null) {
+            produto.setExigeExpedicao(request.exigeExpedicao());
+        }
+        if (request.disponivelAreaVenda() != null) {
+            produto.setDisponivelAreaVenda(request.disponivelAreaVenda());
+        }
+        if (request.controlaLote() != null) {
+            produto.setControlaLote(request.controlaLote());
+        }
+        if (request.controlaSerie() != null) {
+            produto.setControlaSerie(request.controlaSerie());
+        }
+        if (request.exigeValidade() != null) {
+            produto.setExigeValidade(request.exigeValidade());
+        }
+        if (request.cuidadosEspeciais() != null) {
+            produto.setCuidadosEspeciais(request.cuidadosEspeciais());
+        }
         produto.setSituacaoFiscal(request.situacaoFiscal());
         produto.setNcm(request.ncm());
         produto.setCfop(request.cfop());
@@ -302,7 +341,27 @@ public class ProdutoController {
                 produto.getFatorConversaoCompra(),
                 produto.isPermiteVendaFracionada(),
                 produto.getCasasDecimaisQuantidade(),
-                produto.getQuantidadeReservada());
+                produto.getQuantidadeReservada(),
+                produto.getPesoBrutoKg(),
+                produto.getPesoLiquidoKg(),
+                produto.getVolumeM3(),
+                produto.getAlturaCm(),
+                produto.getLarguraCm(),
+                produto.getComprimentoCm(),
+                produto.isFragil(),
+                produto.isExigeExpedicao(),
+                produto.isDisponivelAreaVenda(),
+                produto.isControlaLote(),
+                produto.isControlaSerie(),
+                produto.isExigeValidade(),
+                produto.getCuidadosEspeciais(),
+                saldoVendavel(produto));
+    }
+
+    private BigDecimal saldoVendavel(Produto produto) {
+        BigDecimal est = produto.getQuantidadeEstoque() == null ? BigDecimal.ZERO : produto.getQuantidadeEstoque();
+        BigDecimal res = produto.getQuantidadeReservada() == null ? BigDecimal.ZERO : produto.getQuantidadeReservada();
+        return est.subtract(res).max(BigDecimal.ZERO);
     }
 
     private FornecedorResumoDTO fornecedorResumo(Fornecedor fornecedor, boolean fullAccess) {

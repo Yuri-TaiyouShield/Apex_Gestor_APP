@@ -31,4 +31,7 @@ public interface NotaFiscalSaidaRepository extends JpaRepository<NotaFiscalSaida
 
     List<NotaFiscalSaida> findByEmpresaIdAndFilialIdOrderByDataEmissaoDescIdNfSaidaDesc(
             Long empresaId, Long filialId);
+
+    List<NotaFiscalSaida> findByVendaIdInAndEmpresaIdAndFilialIdOrderByDataEmissaoDescIdNfSaidaDesc(
+            java.util.Collection<Long> vendaIds, Long empresaId, Long filialId);
 }

@@ -55,11 +55,26 @@ public final class EntregaDtos {
             LocalDateTime novoPrazo) {
     }
 
+    public record ItemConfirmadoRequest(
+            Long entregaItemId,
+            Long produtoId,
+            @NotNull @DecimalMin("0.0001") BigDecimal quantidadeEntregue) {
+    }
+
     public record ConfirmarEntregaRequest(
             @NotBlank @Size(max = 120) String recebedorNome,
             @Size(max = 20) String recebedorDocumento,
             @Size(max = 500) String comprovanteUrl,
-            @Size(max = 500) String observacao) {
+            @Size(max = 500) String observacao,
+            List<@Valid ItemConfirmadoRequest> itensEntregues) {
+
+        public ConfirmarEntregaRequest(
+                String recebedorNome,
+                String recebedorDocumento,
+                String comprovanteUrl,
+                String observacao) {
+            this(recebedorNome, recebedorDocumento, comprovanteUrl, observacao, null);
+        }
     }
 
     public record CancelarEntregaRequest(

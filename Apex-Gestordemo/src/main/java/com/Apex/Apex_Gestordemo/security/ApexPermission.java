@@ -75,7 +75,27 @@ public enum ApexPermission {
     CONSENT_MANAGE("consent.manage"),
     AUDIT_LOG_VIEW("audit_log.view"),
     TIMECLOCK_ADJUST("timeclock.adjust"),
-    DELIVERY_DISPATCH("delivery.dispatch");
+    DELIVERY_DISPATCH("delivery.dispatch"),
+    DELIVERY_VIEW("delivery.view"),
+    DELIVERY_SCHEDULE("delivery.schedule"),
+    DELIVERY_SCHEDULE_MANAGE("delivery.schedule.manage"),
+    DELIVERY_SCHEDULE_CANCEL("delivery.schedule.cancel"),
+    PICKING_VIEW("picking.view"),
+    PICKING_EXECUTE("picking.execute"),
+    PICKING_DIVERGENCE("picking.divergence"),
+    CONFERENCE_EXECUTE("conference.execute"),
+    CONFERENCE_APPROVE_DIVERGENCE("conference.approve.divergence"),
+    DELIVERY_ORDER_ISSUE("delivery_order.issue"),
+    MANIFEST_MANAGE("manifest.manage"),
+    LOAD_PLAN("load.plan"),
+    FLEET_MANAGE("fleet.manage"),
+    LOADING_CONFIRM("loading.confirm"),
+    DISPATCH_AUTHORIZE("dispatch.authorize"),
+    POD_REGISTER("pod.register"),
+    OCCURRENCE_MANAGE("occurrence.manage"),
+    LOGISTICS_CANCEL_AUTHORIZE("logistics.cancel.authorize"),
+    LOGISTICS_REPORTS_VIEW("logistics.reports.view"),
+    LOGISTICS_CONFIG_MANAGE("logistics.config.manage");
 
     private final String code;
 

@@ -1,5 +1,7 @@
 package com.apexgestor.comercial.entrega;
 
+import Service.TenantFeatureGuardService;
+import com.Apex.Apex_Gestordemo.security.ApexFeature;
 import com.Apex.Apex_Gestordemo.security.ApexPermission;
 import com.apexgestor.comercial.config.ComercialTenantSupport;
 import com.apexgestor.comercial.entrega.EntregaDtos.CancelarEntregaRequest;
@@ -41,12 +43,15 @@ public class EntregaPedidoController {
 
     private final EntregaPedidoService entregaService;
     private final ComercialTenantSupport tenantSupport;
+    private final TenantFeatureGuardService featureGuard;
 
     public EntregaPedidoController(
             EntregaPedidoService entregaService,
-            ComercialTenantSupport tenantSupport) {
+            ComercialTenantSupport tenantSupport,
+            TenantFeatureGuardService featureGuard) {
         this.entregaService = entregaService;
         this.tenantSupport = tenantSupport;
+        this.featureGuard = featureGuard;
     }
 
     @PostMapping
@@ -56,6 +61,7 @@ public class EntregaPedidoController {
             @Valid @RequestBody CriarEntregaRequest body,
             @RequestHeader(value = "Idempotency-Key", required = false) String headerIdempotencyKey,
             HttpServletRequest request) {
+        featureGuard.requireFeature(request, ApexFeature.LOGISTICS_DELIVERY, "ComercialEntregas", "criar entrega");
         tenantSupport.requirePermission(request, ApexPermission.STOCK_VIEW, "ComercialEntregas", "criar entrega");
         var scope = tenantSupport.requireScope(request);
         CriarEntregaRequest effective = (body.idempotencyKey() == null && headerIdempotencyKey != null)
@@ -92,6 +98,7 @@ public class EntregaPedidoController {
             @RequestParam(required = false) Integer size,
             @RequestParam(required = false) String sort,
             HttpServletRequest request) {
+        featureGuard.requireFeature(request, ApexFeature.LOGISTICS_DELIVERY, "ComercialEntregas", "listar entregas");
         tenantSupport.requirePermission(request, ApexPermission.STOCK_VIEW, "ComercialEntregas", "listar entregas");
         var scope = tenantSupport.requireScope(request);
         Pageable pageable = PaginationUtils.toPageable(
@@ -111,6 +118,7 @@ public class EntregaPedidoController {
     @PreAuthorize("hasAnyRole('VENDEDOR','CAIXA','ESTOQUISTA','DESPACHANTE','SUPERVISOR','FINANCEIRO','FINANCAS','AUDITOR','GESTOR','GERENTE','ADMIN','ADMINISTRACAO','DONO','DONO_GERENTE','SYSADMIN')")
     @Operation(summary = "Consultar pedido de entrega por ID")
     public EntregaPedidoResponse consultar(@PathVariable Long id, HttpServletRequest request) {
+        featureGuard.requireFeature(request, ApexFeature.LOGISTICS_DELIVERY, "ComercialEntregas", "consultar entrega");
         tenantSupport.requirePermission(request, ApexPermission.STOCK_VIEW, "ComercialEntregas", "consultar entrega");
         var scope = tenantSupport.requireScope(request);
         return entregaService.consultar(id, scope.empresaId(), scope.filialId());
@@ -121,6 +129,7 @@ public class EntregaPedidoController {
     @Operation(summary = "Consultar entrega por codigo de rastreio")
     public EntregaPedidoResponse consultarPorRastreio(
             @PathVariable String codigoRastreio, HttpServletRequest request) {
+        featureGuard.requireFeature(request, ApexFeature.LOGISTICS_DELIVERY, "ComercialEntregas", "rastrear entrega");
         tenantSupport.requirePermission(request, ApexPermission.STOCK_VIEW, "ComercialEntregas", "rastrear entrega");
         var scope = tenantSupport.requireScope(request);
         return entregaService.consultarPorRastreio(codigoRastreio, scope.empresaId(), scope.filialId());
@@ -132,10 +141,13 @@ public class EntregaPedidoController {
     public EntregaPedidoResponse despachar(
             @PathVariable Long id,
             @Valid @RequestBody DespacharEntregaRequest body,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             HttpServletRequest request) {
+        featureGuard.requireFeature(request, ApexFeature.LOGISTICS_DELIVERY, "ComercialEntregas", "despachar entrega");
         tenantSupport.requirePermission(request, ApexPermission.STOCK_CHANGE, "ComercialEntregas", "despachar entrega");
         var scope = tenantSupport.requireScope(request);
-        return entregaService.despacharRota(id, body, scope.empresaId(), scope.filialId(), scope.userLogin(), request);
+        return entregaService.despacharRota(
+                id, body, scope.empresaId(), scope.filialId(), scope.userLogin(), request, idempotencyKey);
     }
 
     @PostMapping("/{id}/ocorrencias")
@@ -145,6 +157,7 @@ public class EntregaPedidoController {
             @PathVariable Long id,
             @Valid @RequestBody RegistrarOcorrenciaRequest body,
             HttpServletRequest request) {
+        featureGuard.requireFeature(request, ApexFeature.LOGISTICS_DELIVERY, "ComercialEntregas", "registrar ocorrencia entrega");
         tenantSupport.requirePermission(request, ApexPermission.STOCK_CHANGE, "ComercialEntregas", "registrar ocorrencia entrega");
         var scope = tenantSupport.requireScope(request);
         return entregaService.registrarOcorrencia(
@@ -157,11 +170,13 @@ public class EntregaPedidoController {
     public EntregaPedidoResponse confirmar(
             @PathVariable Long id,
             @Valid @RequestBody ConfirmarEntregaRequest body,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             HttpServletRequest request) {
+        featureGuard.requireFeature(request, ApexFeature.LOGISTICS_DELIVERY, "ComercialEntregas", "confirmar entrega");
         tenantSupport.requirePermission(request, ApexPermission.STOCK_CHANGE, "ComercialEntregas", "confirmar entrega");
         var scope = tenantSupport.requireScope(request);
         return entregaService.confirmarEntrega(
-                id, body, scope.empresaId(), scope.filialId(), scope.userLogin(), request);
+                id, body, scope.empresaId(), scope.filialId(), scope.userLogin(), request, idempotencyKey);
     }
 
     @PostMapping("/{id}/cancelar")
@@ -170,11 +185,13 @@ public class EntregaPedidoController {
     public EntregaPedidoResponse cancelar(
             @PathVariable Long id,
             @Valid @RequestBody CancelarEntregaRequest body,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             HttpServletRequest request) {
+        featureGuard.requireFeature(request, ApexFeature.LOGISTICS_DELIVERY, "ComercialEntregas", "cancelar entrega");
         tenantSupport.requirePermission(request, ApexPermission.SALE_CANCEL, "ComercialEntregas", "cancelar entrega");
         var scope = tenantSupport.requireScope(request);
         return entregaService.cancelarEntrega(
-                id, body, scope.empresaId(), scope.filialId(), scope.userLogin(), request);
+                id, body, scope.empresaId(), scope.filialId(), scope.userLogin(), request, idempotencyKey);
     }
 
     private LocalDateTime parseFilterDateTime(String raw, boolean endOfDay) {

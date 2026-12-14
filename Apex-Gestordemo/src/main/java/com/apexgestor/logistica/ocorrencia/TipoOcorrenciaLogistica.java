@@ -1,0 +1,15 @@
+package com.apexgestor.logistica.ocorrencia;
+
+public enum TipoOcorrenciaLogistica {
+    CLIENTE_AUSENTE,
+    ENDERECO_INCORRETO,
+    RECUSA_TOTAL,
+    RECUSA_PARCIAL,
+    AVARIA_TRANSPORTE,
+    PRODUTO_DIVERGENTE,
+    PROBLEMA_VEICULO,
+    REAGENDAMENTO_SOLICITADO,
+    ENTREGA_PARCIAL,
+    ATRASO_ROTA,
+    OUTROS
+}

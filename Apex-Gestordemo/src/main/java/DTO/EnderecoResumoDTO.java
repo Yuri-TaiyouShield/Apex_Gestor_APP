@@ -1,6 +1,7 @@
 package DTO;
 
 import Model.Endereco;
+import java.math.BigDecimal;
 
 public record EnderecoResumoDTO(
         Long idEndereco,
@@ -11,7 +12,27 @@ public record EnderecoResumoDTO(
         String logradouro,
         String uf,
         String numero,
-        String complemento) {
+        String complemento,
+        String referencia,
+        String instrucoesAcesso,
+        Long regiaoEntregaId,
+        Boolean padraoEntrega,
+        BigDecimal latitude,
+        BigDecimal longitude) {
+
+    public EnderecoResumoDTO(
+            Long idEndereco,
+            String estado,
+            String cidade,
+            String cep,
+            String bairro,
+            String logradouro,
+            String uf,
+            String numero,
+            String complemento) {
+        this(idEndereco, estado, cidade, cep, bairro, logradouro, uf, numero, complemento,
+                null, null, null, Boolean.FALSE, null, null);
+    }
 
     public static EnderecoResumoDTO from(Endereco endereco) {
         if (endereco == null) {
@@ -26,7 +47,13 @@ public record EnderecoResumoDTO(
                 endereco.getLogradouro(),
                 endereco.getUf(),
                 endereco.getNumero(),
-                endereco.getComplemento());
+                endereco.getComplemento(),
+                endereco.getReferencia(),
+                endereco.getInstrucoesAcesso(),
+                endereco.getRegiaoEntregaId(),
+                endereco.isPadraoEntrega(),
+                endereco.getLatitude(),
+                endereco.getLongitude());
     }
 
     public Endereco toEntity() {
@@ -40,6 +67,12 @@ public record EnderecoResumoDTO(
         endereco.setUf(uf);
         endereco.setNumero(numero);
         endereco.setComplemento(complemento);
+        endereco.setReferencia(referencia);
+        endereco.setInstrucoesAcesso(instrucoesAcesso);
+        endereco.setRegiaoEntregaId(regiaoEntregaId);
+        endereco.setPadraoEntrega(Boolean.TRUE.equals(padraoEntrega));
+        endereco.setLatitude(latitude);
+        endereco.setLongitude(longitude);
         return endereco;
     }
 }

@@ -66,6 +66,12 @@ public class Venda {
     private String observacao;
     @Column(name = "observacao_entrega", columnDefinition = "TEXT")
     private String observacaoEntrega;
+    @Column(name = "valor_frete", nullable = false, precision = 15, scale = 2)
+    private BigDecimal valorFrete = BigDecimal.ZERO;
+    @Column(name = "tipo_entrega", length = 30)
+    private String tipoEntrega;
+    @Column(name = "endereco_entrega_id")
+    private Long enderecoEntregaId;
     @Column(name = "observacao_financeira", columnDefinition = "TEXT")
     private String observacaoFinanceira;
     @Column(name = "valor_pago_parcial", precision = 12, scale = 2)
@@ -107,6 +113,8 @@ public class Venda {
     private String motivoDevolucao;
     @Column(name = "estoque_movimentado", nullable = false)
     private boolean estoqueMovimentado;
+    @Transient
+    private boolean reservarEstoque;
     @Version
     @Column(nullable = false)
     private Long version;

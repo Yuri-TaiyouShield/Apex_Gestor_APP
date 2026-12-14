@@ -6,6 +6,9 @@ import DTO.VendaObservacoesRequestDTO;
 import Model.*;
 import Repository.*;
 import com.apexgestor.estoque.UnidadeMedidaConversaoService;
+import com.apexgestor.logistica.config.LogisticaParametroFilial;
+import com.apexgestor.logistica.config.LogisticaParametroFilialRepository;
+import com.apexgestor.logistica.custodia.CustodiaLogisticaService;
 import jakarta.servlet.http.HttpServletRequest;
 import com.apexgestor.shared.web.TenantContextMissingException;
 import java.math.BigDecimal;
@@ -54,8 +57,37 @@ public class VendaService {
     private AuditTrailService auditTrailService;
     private PrivacyGuardService privacyGuardService;
     private UnidadeMedidaConversaoService unidadeMedidaConversaoService;
+    private CustodiaLogisticaService custodiaLogisticaService;
+    private EnderecoRepository enderecoRepository;
+    private LogisticaParametroFilialRepository logisticaParametroFilialRepository;
 
     public VendaService() {
+    }
+
+    public VendaService(
+            VendaRepository vendaRepository,
+            ProdutoRepository produtoRepository,
+            ClienteRepository clienteRepository,
+            UsuarioRepository usuarioRepository,
+            FormaPagamentoRepository formaPagamentoRepository,
+            CondicaoPagamentoRepository condicaoPagamentoRepository,
+            VendaPagamentoRepository vendaPagamentoRepository,
+            VendaEventoRepository vendaEventoRepository,
+            VendaDevolucaoRepository vendaDevolucaoRepository,
+            EstoqueMovimentacaoService estoqueMovimentacaoService,
+            CaixaService caixaService,
+            FinanceiroOperacionalService financeiroOperacionalService,
+            CreditoClienteService creditoClienteService,
+            AuditTrailService auditTrailService,
+            PrivacyGuardService privacyGuardService,
+            ObjectProvider<UnidadeMedidaConversaoService> unidadeMedidaConversaoProvider,
+            ObjectProvider<CustodiaLogisticaService> custodiaLogisticaProvider) {
+        this(vendaRepository, produtoRepository, clienteRepository, usuarioRepository,
+                formaPagamentoRepository, condicaoPagamentoRepository, vendaPagamentoRepository,
+                vendaEventoRepository, vendaDevolucaoRepository, estoqueMovimentacaoService,
+                caixaService, financeiroOperacionalService, creditoClienteService,
+                auditTrailService, privacyGuardService, unidadeMedidaConversaoProvider,
+                custodiaLogisticaProvider, null, null);
     }
 
     @Autowired
@@ -75,7 +107,10 @@ public class VendaService {
             CreditoClienteService creditoClienteService,
             AuditTrailService auditTrailService,
             PrivacyGuardService privacyGuardService,
-            ObjectProvider<UnidadeMedidaConversaoService> unidadeMedidaConversaoProvider) {
+            ObjectProvider<UnidadeMedidaConversaoService> unidadeMedidaConversaoProvider,
+            ObjectProvider<CustodiaLogisticaService> custodiaLogisticaProvider,
+            ObjectProvider<EnderecoRepository> enderecoProvider,
+            ObjectProvider<LogisticaParametroFilialRepository> logisticaParametroProvider) {
         this.vendaRepository = vendaRepository;
         this.produtoRepository = produtoRepository;
         this.clienteRepository = clienteRepository;
@@ -92,6 +127,9 @@ public class VendaService {
         this.auditTrailService = auditTrailService;
         this.privacyGuardService = privacyGuardService;
         this.unidadeMedidaConversaoService = unidadeMedidaConversaoProvider == null ? null : unidadeMedidaConversaoProvider.getIfAvailable();
+        this.custodiaLogisticaService = custodiaLogisticaProvider == null ? null : custodiaLogisticaProvider.getIfAvailable();
+        this.enderecoRepository = enderecoProvider == null ? null : enderecoProvider.getIfAvailable();
+        this.logisticaParametroFilialRepository = logisticaParametroProvider == null ? null : logisticaParametroProvider.getIfAvailable();
     }
 
     @Transactional(readOnly = true)
@@ -180,6 +218,17 @@ public class VendaService {
                     .findByIdCondicaoPagamentoAndEmpresaIdAndFilialId(venda.getCondicaoPagamentoId(), empresaId, filialId)
                     .orElseThrow(() -> new IllegalArgumentException("Condicao de pagamento nao encontrada."));
         }
+        if (venda.getEnderecoEntregaId() != null && enderecoRepository != null) {
+            enderecoRepository.findByIdEnderecoAndEmpresaIdAndFilialId(
+                            venda.getEnderecoEntregaId(), empresaId, filialId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Endereco de entrega nao encontrado no escopo da empresa/filial."));
+            boolean pertenceAoCliente = cliente.getEnderecos() != null && cliente.getEnderecos().stream()
+                    .anyMatch(e -> venda.getEnderecoEntregaId().equals(e.getIdEndereco()));
+            if (!pertenceAoCliente) {
+                throw new AccessDeniedException("Endereco de entrega nao pertence ao cliente informado.");
+            }
+        }
 
         List<ProdutoVenda> itensRecebidos = new ArrayList<>(venda.getItens());
         venda.setItens(new ArrayList<>());
@@ -202,6 +251,9 @@ public class VendaService {
         String tipoDescontoVendaSolicitado = venda.getDescontoTipo();
         BigDecimal descontoVendaValorSolicitado = nvl(venda.getDesconto());
         BigDecimal descontoVendaPctSolicitado = venda.getDescontoPercentual();
+        BigDecimal valorFreteSolicitado = nvl(venda.getValorFrete()).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        venda.setValorFrete(valorFreteSolicitado);
+        venda.setTipoEntrega(trimToNull(venda.getTipoEntrega()));
 
         // A venda precisa existir para compor as chaves dos itens, mas valor_total e obrigatorio no schema.
         venda.setValorTotal(BigDecimal.ZERO);
@@ -256,6 +308,7 @@ public class VendaService {
             item.setDescontoPercentual(descItem.descontoPercentual());
             item.setDescontoValor(descItem.descontoValor());
             item.setPrecoTotal(descItem.valorFinal());
+            preencherModalidadeItem(item, recebido, conv.quantidadeVendida(), salva.getTipoEntrega());
             salva.getItens().add(item);
 
             subtotalBrutoItens = subtotalBrutoItens.add(descItem.valorBruto());
@@ -279,10 +332,13 @@ public class VendaService {
         salva.setDescontoTipo(descVenda.tipo());
         salva.setDesconto(descontoTotal);
         salva.setDescontoPercentual(totalDescontoItens.signum() > 0 ? percentualTotalEquivalente : descVenda.descontoPercentual());
-        salva.setValorTotal(descVenda.valorFinal());
+        salva.setValorTotal(descVenda.valorFinal().add(valorFreteSolicitado).setScale(2, RoundingMode.HALF_UP));
         salva = vendaRepository.save(salva);
         salva.setNumeroVenda("V-" + filialId + "-" + String.format(Locale.ROOT, "%08d", salva.getIdVenda()));
         salva = vendaRepository.save(salva);
+        if (custodiaLogisticaService != null && deveReservarEstoquePreCaixa(salva)) {
+            custodiaLogisticaService.reservarPreCaixaVenda(salva, currentLoginSafe(request));
+        }
         registrarEvento(salva, "ENVIADA_CAIXA", null, VendaStatus.AGUARDANDO_CAIXA, null, request);
         auditTrailService.registrarPrivacidadeNaTransacaoAtual("VENDA_ENVIADA_CAIXA", "Venda", salva.getIdVenda(), "Vendas",
                 null, resumoVenda(salva), request, "Venda criada pelo vendedor e enviada ao caixa.");
@@ -491,7 +547,13 @@ public class VendaService {
             }
         }
 
+        if (custodiaLogisticaService != null) {
+            custodiaLogisticaService.liberarReservaPreCaixaNaLiquidacao(venda, operadorLogin);
+        }
         baixarEstoque(venda);
+        if (custodiaLogisticaService != null) {
+            custodiaLogisticaService.registrarCustodiaPosCaixa(venda, operadorLogin);
+        }
         if (pixTotal.signum() == 0 && cartaoTotal.signum() == 0 && outrosTotal.signum() == 0
                 && dinheiroLiquido.signum() > 0) {
             caixaService.registrarVenda(dinheiroLiquido, venda.getIdVenda(), request);
@@ -555,6 +617,9 @@ public class VendaService {
         if (venda.isEstoqueMovimentado()) {
             devolverEstoque(venda, TipoMovimentacaoEstoque.CANCELAMENTO_VENDA, "Cancelamento de venda");
             venda.setEstoqueMovimentado(false);
+        }
+        if (custodiaLogisticaService != null) {
+            custodiaLogisticaService.estornarPorCancelamentoVenda(venda, currentLoginSafe(request));
         }
         BigDecimal excessoTrocoRestante = calcularExcessoPagamentosParaTroco(venda);
         BigDecimal estornoDinheiro = BigDecimal.ZERO;
@@ -675,8 +740,11 @@ public class VendaService {
         BigDecimal somaLiquidaItens = venda.getItens().stream()
                 .map(i -> nvl(i.getPrecoTotal()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal fatorLiquidoVenda = somaLiquidaItens.signum() > 0 && venda.getValorTotal() != null
-                ? venda.getValorTotal().divide(somaLiquidaItens, 6, RoundingMode.HALF_UP)
+        BigDecimal totalMercadoriaLiquido = venda.getValorTotal() != null
+                ? venda.getValorTotal().subtract(nvl(venda.getValorFrete())).max(BigDecimal.ZERO)
+                : null;
+        BigDecimal fatorLiquidoVenda = somaLiquidaItens.signum() > 0 && totalMercadoriaLiquido != null
+                ? totalMercadoriaLiquido.divide(somaLiquidaItens, 6, RoundingMode.HALF_UP)
                 : BigDecimal.ONE;
 
         // Pre-aquisicao ordenada de locks pessimistas em produto_id evita deadlocks em devolucao/troca concorrente.
@@ -879,9 +947,66 @@ public class VendaService {
         if (produto.getValorVenda() == null || produto.getValorVenda().compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("Produto exige valor de venda valido.");
         }
-        if (nvl(produto.getQuantidadeEstoque()).compareTo(nvl(quantidade)) < 0) {
+        BigDecimal saldoVendavel = nvl(produto.getQuantidadeEstoque())
+                .subtract(nvl(produto.getQuantidadeReservada()))
+                .max(BigDecimal.ZERO);
+        if (saldoVendavel.compareTo(nvl(quantidade)) < 0) {
             throw new IllegalArgumentException("Estoque insuficiente para o produto " + produto.getDescricao() + ".");
         }
+    }
+
+    private void preencherModalidadeItem(
+            ProdutoVenda destino, ProdutoVenda origem, BigDecimal qtdVendida, String tipoEntregaVenda) {
+        String mod = trimToNull(origem.getModalidadeEntrega());
+        BigDecimal im = nvl(origem.getQtdRetiradaImediata()).max(BigDecimal.ZERO).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal exp = nvl(origem.getQtdRetiradaExpedicao()).max(BigDecimal.ZERO).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal dom = nvl(origem.getQtdEntregaDomicilio()).max(BigDecimal.ZERO).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal somaSplit = im.add(exp).add(dom).setScale(4, RoundingMode.HALF_UP);
+        if (somaSplit.compareTo(qtdVendida) > 0) {
+            throw new IllegalArgumentException(
+                    "Soma das quantidades por modalidade (" + somaSplit + ") excede a quantidade vendida (" + qtdVendida + ").");
+        }
+        if (somaSplit.signum() == 0 && mod != null) {
+            String upper = mod.toUpperCase(Locale.ROOT);
+            switch (upper) {
+                case "RETIRADA_IMEDIATA" -> im = qtdVendida;
+                case "RETIRADA_EXPEDICAO" -> exp = qtdVendida;
+                case "ENTREGA_DOMICILIO" -> dom = qtdVendida;
+                default -> { }
+            }
+        }
+        destino.setModalidadeEntrega(mod != null ? mod.toUpperCase(Locale.ROOT)
+                : (tipoEntregaVenda != null ? tipoEntregaVenda.toUpperCase(Locale.ROOT) : null));
+        destino.setQtdRetiradaImediata(im);
+        destino.setQtdRetiradaExpedicao(exp);
+        destino.setQtdEntregaDomicilio(dom);
+    }
+
+    private boolean deveReservarEstoquePreCaixa(Venda venda) {
+        if (logisticaParametroFilialRepository != null
+                && venda.getEmpresaId() != null
+                && venda.getFilialId() != null) {
+            Optional<LogisticaParametroFilial> parametroOpt = logisticaParametroFilialRepository
+                    .findByEmpresaIdAndFilialId(venda.getEmpresaId(), venda.getFilialId());
+            if (parametroOpt.isPresent() && !parametroOpt.get().isReservarPreCaixa()) {
+                return false;
+            }
+        }
+        if (venda.isReservarEstoque()) {
+            return true;
+        }
+        if (venda.getTipoEntrega() != null && !"RETIRADA_IMEDIATA".equalsIgnoreCase(venda.getTipoEntrega())) {
+            return true;
+        }
+        return venda.getItens() != null && venda.getItens().stream().anyMatch(i ->
+                (i.getQtdRetiradaExpedicao() != null && i.getQtdRetiradaExpedicao().signum() > 0)
+                        || (i.getQtdEntregaDomicilio() != null && i.getQtdEntregaDomicilio().signum() > 0)
+                        || ("RETIRADA_EXPEDICAO".equalsIgnoreCase(i.getModalidadeEntrega())
+                                || "ENTREGA_DOMICILIO".equalsIgnoreCase(i.getModalidadeEntrega())));
+    }
+
+    private String currentLoginSafe(HttpServletRequest request) {
+        return privacyGuardService != null ? privacyGuardService.currentUserLogin(request) : "sistema";
     }
 
     private Venda getScoped(Long id, Long empresaId, Long filialId) {
@@ -1026,6 +1151,9 @@ public class VendaService {
                 .append(venda.getObservacao()).append('|')
                 .append(venda.getObservacaoEntrega()).append('|')
                 .append(venda.getObservacaoFinanceira()).append('|')
+                .append(venda.getValorFrete()).append('|')
+                .append(venda.getTipoEntrega()).append('|')
+                .append(venda.getEnderecoEntregaId()).append('|')
                 .append(venda.getCaixaSessaoId()).append('|').append(venda.getCondicaoPagamentoId());
         if (venda.getItens() != null) {
             venda.getItens().forEach(item -> payload.append('|')

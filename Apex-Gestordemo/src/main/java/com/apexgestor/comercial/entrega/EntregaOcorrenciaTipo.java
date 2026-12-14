@@ -8,6 +8,7 @@ public enum EntregaOcorrenciaTipo {
     RECUSA,
     DEVOLUCAO_ORIGEM,
     ENTREGUE,
+    ENTREGA_PARCIAL,
     REAGENDAMENTO,
     CANCELAMENTO
 }

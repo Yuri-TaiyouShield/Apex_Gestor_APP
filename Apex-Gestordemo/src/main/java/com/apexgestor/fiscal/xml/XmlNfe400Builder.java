@@ -86,6 +86,19 @@ public class XmlNfe400Builder {
             String cNf8,
             int cDv,
             String informacoesComplementares) {
+        return buildNfeXml(nota, cfg, emitente, destinatario, pagamentos, cNf8, cDv, informacoesComplementares, null);
+    }
+
+    public String buildNfeXml(
+            NotaFiscalSaida nota,
+            ConfiguracaoFiscalFilial cfg,
+            EmitenteXmlData emitente,
+            DestinatarioXmlData destinatario,
+            List<PagamentoXmlData> pagamentos,
+            String cNf8,
+            int cDv,
+            String informacoesComplementares,
+            String modFreteOverride) {
         try {
             DocumentBuilderFactory dbf = createSecureDbf();
             DocumentBuilder builder = dbf.newDocumentBuilder();
@@ -126,7 +139,7 @@ public class XmlNfe400Builder {
             }
 
             appendTotal(doc, infNFe, nota, temRtc, temIs);
-            appendTransp(doc, infNFe, nota.getModelo());
+            appendTransp(doc, infNFe, nota, modFreteOverride);
             appendPag(doc, infNFe, nota, pagamentos);
             appendInfAdic(doc, infNFe, nota, informacoesComplementares);
 
@@ -580,10 +593,18 @@ public class XmlNfe400Builder {
         }
     }
 
-    private void appendTransp(Document doc, Element infNFe, String modelo) {
+    private void appendTransp(Document doc, Element infNFe, NotaFiscalSaida nota, String modFreteOverride) {
         Element transp = doc.createElementNS(NFE_NAMESPACE, "transp");
         infNFe.appendChild(transp);
-        addText(doc, transp, "modFrete", ModeloDocumentoFiscal.NFCE.getCodigo().equals(modelo) ? "9" : "9");
+        String modFrete;
+        if (modFreteOverride != null && !modFreteOverride.isBlank()) {
+            modFrete = modFreteOverride.trim();
+        } else if (nota.getValorFrete() != null && nota.getValorFrete().compareTo(BigDecimal.ZERO) > 0) {
+            modFrete = "0";
+        } else {
+            modFrete = "9";
+        }
+        addText(doc, transp, "modFrete", modFrete);
     }
 
     private void appendPag(Document doc, Element infNFe, NotaFiscalSaida nota, List<PagamentoXmlData> pagamentos) {

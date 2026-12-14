@@ -12,11 +12,18 @@ import Repository.CreditoClienteRepository;
 import Repository.RefreshTokenRepository;
 import Repository.VendaRepository;
 import Service.AuditTrailService;
+import com.apexgestor.logistica.ports.BinaryStoragePort;
+import com.apexgestor.logistica.transporte.LogisticaComprovanteEntrega;
+import com.apexgestor.logistica.transporte.LogisticaComprovanteEntregaRepository;
+import com.apexgestor.logistica.transporte.LogisticaEvidenciaArquivo;
+import com.apexgestor.logistica.transporte.LogisticaEvidenciaArquivoRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -25,8 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Job agendado de retencao e anonimizacao LGPD.
- * Purga apenas tokens de sessao expirados/revogados antigos e consentimentos revogados apos prazo legal,
- * e anonimiza PII de clientes inativos sem pendencias financeiras abertas — nunca exclui registros fiscais/contabeis.
+ * Purga apenas tokens de sessao expirados/revogados antigos, consentimentos revogados apos prazo legal
+ * e evidencias binarias logisticas vencidas; anonimiza PII de clientes inativos sem pendencias financeiras
+ * e de comprovantes de entrega (POD) vencidos — nunca exclui registros fiscais/contabeis.
  */
 @Component
 @ConditionalOnProperty(name = "apex.lgpd.retention.enabled", havingValue = "true")
@@ -41,10 +49,14 @@ public class LgpdRetentionJob {
     private final ContaReceberRepository contaReceberRepository;
     private final CreditoClienteRepository creditoClienteRepository;
     private final AuditTrailService auditTrailService;
+    private final LogisticaComprovanteEntregaRepository comprovanteRepository;
+    private final LogisticaEvidenciaArquivoRepository evidenciaRepository;
+    private final BinaryStoragePort binaryStoragePort;
 
     private final long refreshTokenRetentionDays;
     private final long revokedConsentRetentionDays;
     private final long inactiveClientRetentionDays;
+    private final long logisticaPodRetentionDays;
 
     public LgpdRetentionJob(
             RefreshTokenRepository refreshTokenRepository,
@@ -54,9 +66,42 @@ public class LgpdRetentionJob {
             ContaReceberRepository contaReceberRepository,
             CreditoClienteRepository creditoClienteRepository,
             AuditTrailService auditTrailService,
+            long refreshTokenRetentionDays,
+            long revokedConsentRetentionDays,
+            long inactiveClientRetentionDays) {
+        this(
+                refreshTokenRepository,
+                consentimentoRepository,
+                clienteRepository,
+                vendaRepository,
+                contaReceberRepository,
+                creditoClienteRepository,
+                auditTrailService,
+                null,
+                null,
+                null,
+                refreshTokenRetentionDays,
+                revokedConsentRetentionDays,
+                inactiveClientRetentionDays,
+                1825L);
+    }
+
+    @Autowired
+    public LgpdRetentionJob(
+            RefreshTokenRepository refreshTokenRepository,
+            ConsentimentoPrivacidadeRepository consentimentoRepository,
+            ClienteRepository clienteRepository,
+            VendaRepository vendaRepository,
+            ContaReceberRepository contaReceberRepository,
+            CreditoClienteRepository creditoClienteRepository,
+            AuditTrailService auditTrailService,
+            ObjectProvider<LogisticaComprovanteEntregaRepository> comprovanteProvider,
+            ObjectProvider<LogisticaEvidenciaArquivoRepository> evidenciaProvider,
+            ObjectProvider<BinaryStoragePort> binaryStorageProvider,
             @Value("${apex.lgpd.retention.refresh-token-days:90}") long refreshTokenRetentionDays,
             @Value("${apex.lgpd.retention.revoked-consent-days:1825}") long revokedConsentRetentionDays,
-            @Value("${apex.lgpd.retention.inactive-client-days:1825}") long inactiveClientRetentionDays) {
+            @Value("${apex.lgpd.retention.inactive-client-days:1825}") long inactiveClientRetentionDays,
+            @Value("${apex.lgpd.retention.logistica-pod-days:1825}") long logisticaPodRetentionDays) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.consentimentoRepository = consentimentoRepository;
         this.clienteRepository = clienteRepository;
@@ -64,9 +109,13 @@ public class LgpdRetentionJob {
         this.contaReceberRepository = contaReceberRepository;
         this.creditoClienteRepository = creditoClienteRepository;
         this.auditTrailService = auditTrailService;
+        this.comprovanteRepository = comprovanteProvider == null ? null : comprovanteProvider.getIfAvailable();
+        this.evidenciaRepository = evidenciaProvider == null ? null : evidenciaProvider.getIfAvailable();
+        this.binaryStoragePort = binaryStorageProvider == null ? null : binaryStorageProvider.getIfAvailable();
         this.refreshTokenRetentionDays = Math.max(1L, refreshTokenRetentionDays);
         this.revokedConsentRetentionDays = Math.max(30L, revokedConsentRetentionDays);
         this.inactiveClientRetentionDays = Math.max(30L, inactiveClientRetentionDays);
+        this.logisticaPodRetentionDays = Math.max(1L, logisticaPodRetentionDays);
     }
 
     @Scheduled(cron = "${apex.lgpd.retention.cron:0 0 3 * * *}")
@@ -76,11 +125,16 @@ public class LgpdRetentionJob {
         int purgedTokens = purgeExpiredRefreshTokens(now.minusDays(refreshTokenRetentionDays));
         int purgedConsents = purgeOldRevokedConsents(now.minusDays(revokedConsentRetentionDays));
         int anonymizedClients = anonymizeEligibleInactiveClients(now, now.minusDays(inactiveClientRetentionDays));
+        int anonymizedPods = anonymizeExpiredLogisticsPods(now, now.minusDays(logisticaPodRetentionDays));
+        int purgedEvidences = purgeExpiredLogisticsEvidences(now);
 
-        if (purgedTokens > 0 || purgedConsents > 0 || anonymizedClients > 0) {
+        if (purgedTokens > 0 || purgedConsents > 0 || anonymizedClients > 0
+                || anonymizedPods > 0 || purgedEvidences > 0) {
             String summary = "tokensPurgados=" + purgedTokens
                     + ";consentimentosRevogadosPurgados=" + purgedConsents
-                    + ";clientesAnonimizados=" + anonymizedClients;
+                    + ";clientesAnonimizados=" + anonymizedClients
+                    + ";podsAnonimizados=" + anonymizedPods
+                    + ";evidenciasLogisticasExpurgadas=" + purgedEvidences;
             auditTrailService.registrarSistema(
                     "LGPD_RETENTION_EXECUTED",
                     "LgpdRetentionJob",
@@ -91,7 +145,7 @@ public class LgpdRetentionJob {
                     null);
             log.info("lgpd_retention_executed {}", summary);
         }
-        return new RetentionSummary(purgedTokens, purgedConsents, anonymizedClients);
+        return new RetentionSummary(purgedTokens, purgedConsents, anonymizedClients, anonymizedPods, purgedEvidences);
     }
 
     private int purgeExpiredRefreshTokens(LocalDateTime cutoff) {
@@ -183,11 +237,90 @@ public class LgpdRetentionJob {
         return anonymized;
     }
 
+    private int anonymizeExpiredLogisticsPods(LocalDateTime now, LocalDateTime cutoff) {
+        if (comprovanteRepository == null) {
+            return 0;
+        }
+        List<LogisticaComprovanteEntrega> expiredPods = comprovanteRepository
+                .findByAnonimizadoEmIsNullAndEntregueEmBefore(cutoff);
+        if (expiredPods.isEmpty()) {
+            return 0;
+        }
+        int anonymized = 0;
+        for (LogisticaComprovanteEntrega pod : expiredPods) {
+            pod.setRecebedorNome("Recebedor anonimizado #" + pod.getIdLogisticaComprovanteEntrega());
+            pod.setRecebedorDocumento(null);
+            pod.setLatitude(null);
+            pod.setLongitude(null);
+            pod.setPrecisaoM(null);
+            pod.setAnonimizadoEm(now);
+            comprovanteRepository.save(pod);
+            auditTrailService.registrarSistema(
+                    "LGPD_POD_ANONIMIZADO_AUTO",
+                    "LogisticaComprovanteEntrega",
+                    pod.getIdLogisticaComprovanteEntrega(),
+                    null,
+                    "ordemEntregaId=" + pod.getOrdemEntregaId(),
+                    pod.getEmpresaId(),
+                    pod.getFilialId());
+            anonymized++;
+        }
+        return anonymized;
+    }
+
+    private int purgeExpiredLogisticsEvidences(LocalDateTime now) {
+        if (evidenciaRepository == null) {
+            return 0;
+        }
+        List<LogisticaEvidenciaArquivo> expired = evidenciaRepository
+                .findByExpurgadoEmIsNullAndRetencaoAteBefore(now);
+        if (expired.isEmpty()) {
+            return 0;
+        }
+        int purged = 0;
+        for (LogisticaEvidenciaArquivo ev : expired) {
+            boolean deletedFile = false;
+            if (binaryStoragePort != null && ev.getStorageKey() != null && !ev.getStorageKey().isBlank()) {
+                try {
+                    deletedFile = binaryStoragePort.delete(ev.getEmpresaId(), ev.getFilialId(), ev.getStorageKey());
+                } catch (RuntimeException ex) {
+                    log.warn("lgpd_evidencia_expurgo_storage_falha id={} erro={}",
+                            ev.getIdLogisticaEvidenciaArquivo(), ex.getMessage());
+                }
+            }
+            ev.setExpurgadoEm(now);
+            if (ev.getAnonimizadoEm() == null) {
+                ev.setAnonimizadoEm(now);
+            }
+            ev.setNomeOriginal("expurgado-" + ev.getIdLogisticaEvidenciaArquivo());
+            evidenciaRepository.save(ev);
+            auditTrailService.registrarSistema(
+                    "LGPD_EVIDENCIA_LOGISTICA_EXPURGADA",
+                    "LogisticaEvidenciaArquivo",
+                    ev.getIdLogisticaEvidenciaArquivo(),
+                    null,
+                    "tipo=" + ev.getTipoEvidencia() + ",arquivoRemovido=" + deletedFile,
+                    ev.getEmpresaId(),
+                    ev.getFilialId());
+            purged++;
+        }
+        return purged;
+    }
+
     private boolean isOlderThanCutoff(Cliente cliente, LocalDateTime cutoff) {
         LocalDateTime reference = cliente.getDeletedAt() != null ? cliente.getDeletedAt() : cliente.getDataCadastro();
         return reference != null && reference.isBefore(cutoff);
     }
 
-    public record RetentionSummary(int purgedRefreshTokens, int purgedRevokedConsents, int anonymizedClients) {
+    public record RetentionSummary(
+            int purgedRefreshTokens,
+            int purgedRevokedConsents,
+            int anonymizedClients,
+            int anonymizedPods,
+            int purgedLogisticaEvidences) {
+
+        public RetentionSummary(int purgedRefreshTokens, int purgedRevokedConsents, int anonymizedClients) {
+            this(purgedRefreshTokens, purgedRevokedConsents, anonymizedClients, 0, 0);
+        }
     }
 }

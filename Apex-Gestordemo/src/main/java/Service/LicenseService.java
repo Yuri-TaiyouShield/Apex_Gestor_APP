@@ -37,7 +37,7 @@ public class LicenseService {
     private static final List<String> ALL_APPS = List.of("desktop", "mobile-staff", "mobile-client", "web-client");
     private static final List<String> ESSENTIAL_DEFAULT_FEATURES = List.of("BASIC_PRICING", "FINANCIAL_CORE");
     private static final List<String> GROWTH_DEFAULT_FEATURES = List.of(
-            "BASIC_PRICING", "FINANCIAL_CORE", "ADVANCED_FINANCE", "COMMISSION_OMNICHANNEL");
+            "BASIC_PRICING", "FINANCIAL_CORE", "ADVANCED_FINANCE", "COMMISSION_OMNICHANNEL", "LOGISTICS_DELIVERY");
     private static final List<String> PREMIUM_DEFAULT_FEATURES = Arrays.stream(ApexFeature.values())
             .map(Enum::name)
             .toList();

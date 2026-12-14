@@ -1,6 +1,7 @@
 package Model;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.util.Objects;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -39,6 +40,18 @@ public class Endereco {
     private Long empresaId;
     @Column(name = "filial_id")
     private Long filialId;
+    @Column(length = 160)
+    private String referencia;
+    @Column(name = "instrucoes_acesso", length = 255)
+    private String instrucoesAcesso;
+    @Column(name = "regiao_entrega_id")
+    private Long regiaoEntregaId;
+    @Column(name = "padrao_entrega", nullable = false)
+    private boolean padraoEntrega = false;
+    @Column(precision = 10, scale = 7)
+    private BigDecimal latitude;
+    @Column(precision = 10, scale = 7)
+    private BigDecimal longitude;
 
     @Override
     public boolean equals(Object o) {

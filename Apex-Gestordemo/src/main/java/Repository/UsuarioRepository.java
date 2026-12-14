@@ -15,5 +15,8 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
     Optional<Usuario> findByIdUsuarioAndEmpresaIdAndFilialId(Long idUsuario, Long empresaId, Long filialId);
 
+    List<Usuario> findByIdUsuarioInAndEmpresaIdAndFilialId(
+            java.util.Collection<Long> ids, Long empresaId, Long filialId);
+
     List<Usuario> findByEmpresaIdAndStatus(Long empresaId, int status);
 }

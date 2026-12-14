@@ -148,6 +148,23 @@ public class ProdutoService {
         if (produto.getCusto() == null) {
             produto.setCusto(BigDecimal.ZERO);
         }
+        if (produto.getPesoBrutoKg() == null) produto.setPesoBrutoKg(BigDecimal.ZERO);
+        if (produto.getPesoLiquidoKg() == null) produto.setPesoLiquidoKg(BigDecimal.ZERO);
+        if (produto.getAlturaCm() == null) produto.setAlturaCm(BigDecimal.ZERO);
+        if (produto.getLarguraCm() == null) produto.setLarguraCm(BigDecimal.ZERO);
+        if (produto.getComprimentoCm() == null) produto.setComprimentoCm(BigDecimal.ZERO);
+        if (produto.getVolumeM3() == null) {
+            produto.setVolumeM3(BigDecimal.ZERO);
+        }
+        if (produto.getVolumeM3().signum() == 0
+                && produto.getAlturaCm().signum() > 0
+                && produto.getLarguraCm().signum() > 0
+                && produto.getComprimentoCm().signum() > 0) {
+            produto.setVolumeM3(produto.getAlturaCm()
+                    .multiply(produto.getLarguraCm())
+                    .multiply(produto.getComprimentoCm())
+                    .divide(new BigDecimal("1000000"), 6, RoundingMode.HALF_UP));
+        }
         if (produto.getIdProduto() == null && produto.getStatus() == 0) {
             produto.setStatus(1);
         }

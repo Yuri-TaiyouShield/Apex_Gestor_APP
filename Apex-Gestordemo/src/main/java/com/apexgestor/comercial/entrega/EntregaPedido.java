@@ -105,6 +105,15 @@ public class EntregaPedido {
     @Column(name = "idempotency_key", length = 128)
     private String idempotencyKey;
 
+    @Column(name = "despacho_idempotency_key", length = 128)
+    private String despachoIdempotencyKey;
+
+    @Column(name = "confirmacao_idempotency_key", length = 128)
+    private String confirmacaoIdempotencyKey;
+
+    @Column(name = "cancelamento_idempotency_key", length = 128)
+    private String cancelamentoIdempotencyKey;
+
     @Column(name = "despachado_em")
     private LocalDateTime despachadoEm;
 
@@ -335,6 +344,30 @@ public class EntregaPedido {
 
     public void setIdempotencyKey(String idempotencyKey) {
         this.idempotencyKey = idempotencyKey;
+    }
+
+    public String getDespachoIdempotencyKey() {
+        return despachoIdempotencyKey;
+    }
+
+    public void setDespachoIdempotencyKey(String despachoIdempotencyKey) {
+        this.despachoIdempotencyKey = despachoIdempotencyKey;
+    }
+
+    public String getConfirmacaoIdempotencyKey() {
+        return confirmacaoIdempotencyKey;
+    }
+
+    public void setConfirmacaoIdempotencyKey(String confirmacaoIdempotencyKey) {
+        this.confirmacaoIdempotencyKey = confirmacaoIdempotencyKey;
+    }
+
+    public String getCancelamentoIdempotencyKey() {
+        return cancelamentoIdempotencyKey;
+    }
+
+    public void setCancelamentoIdempotencyKey(String cancelamentoIdempotencyKey) {
+        this.cancelamentoIdempotencyKey = cancelamentoIdempotencyKey;
     }
 
     public LocalDateTime getDespachadoEm() {

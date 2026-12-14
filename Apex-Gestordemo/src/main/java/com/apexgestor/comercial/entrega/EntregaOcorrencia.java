@@ -55,6 +55,9 @@ public class EntregaOcorrencia {
     @Column(name = "registrado_por", length = 80)
     private String registradoPor;
 
+    @Column(name = "idempotency_key", length = 128)
+    private String idempotencyKey;
+
     @Column(name = "ocorrido_em", nullable = false)
     private LocalDateTime ocorridoEm;
 
@@ -143,6 +146,14 @@ public class EntregaOcorrencia {
 
     public void setRegistradoPor(String registradoPor) {
         this.registradoPor = registradoPor;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    public void setIdempotencyKey(String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
     }
 
     public LocalDateTime getOcorridoEm() {

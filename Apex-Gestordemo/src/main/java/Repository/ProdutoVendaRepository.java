@@ -12,4 +12,8 @@ public interface ProdutoVendaRepository extends JpaRepository<ProdutoVenda, Prod
     List<ProdutoVenda> findByVendaEmpresaIdAndVendaFilialId(Long empresaId, Long filialId);
     Optional<ProdutoVenda> findByIdAndVendaEmpresaIdAndVendaFilialId(
             ProdutoVendaId id, Long empresaId, Long filialId);
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "produto")
+    List<ProdutoVenda> findByVendaIdVendaInAndVendaEmpresaIdAndVendaFilialId(
+            java.util.Collection<Long> vendaIds, Long empresaId, Long filialId);
 }

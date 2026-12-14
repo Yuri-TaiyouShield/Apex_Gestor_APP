@@ -81,7 +81,28 @@ public class AuthorizationService {
                 ApexPermission.ROLE_MANAGE,
                 ApexPermission.USER_VIEW,
                 ApexPermission.PERSONAL_DATA_VIEW,
-                ApexPermission.AUDIT_LOG_VIEW));
+                ApexPermission.AUDIT_LOG_VIEW,
+                ApexPermission.DELIVERY_DISPATCH,
+                ApexPermission.DELIVERY_VIEW,
+                ApexPermission.DELIVERY_SCHEDULE,
+                ApexPermission.DELIVERY_SCHEDULE_MANAGE,
+                ApexPermission.DELIVERY_SCHEDULE_CANCEL,
+                ApexPermission.PICKING_VIEW,
+                ApexPermission.PICKING_EXECUTE,
+                ApexPermission.PICKING_DIVERGENCE,
+                ApexPermission.CONFERENCE_EXECUTE,
+                ApexPermission.CONFERENCE_APPROVE_DIVERGENCE,
+                ApexPermission.DELIVERY_ORDER_ISSUE,
+                ApexPermission.MANIFEST_MANAGE,
+                ApexPermission.LOAD_PLAN,
+                ApexPermission.FLEET_MANAGE,
+                ApexPermission.LOADING_CONFIRM,
+                ApexPermission.DISPATCH_AUTHORIZE,
+                ApexPermission.POD_REGISTER,
+                ApexPermission.OCCURRENCE_MANAGE,
+                ApexPermission.LOGISTICS_CANCEL_AUTHORIZE,
+                ApexPermission.LOGISTICS_REPORTS_VIEW,
+                ApexPermission.LOGISTICS_CONFIG_MANAGE));
         // ADMIN_MASTER: administrador tecnico sem acesso irrestrito a dados pessoais ou operacao financeira livre
         ROLE_PERMISSIONS.put(Role.ADMIN_MASTER, EnumSet.of(
                 ApexPermission.PRODUCT_VIEW,
@@ -116,7 +137,9 @@ public class AuthorizationService {
                 ApexPermission.CASHIER_SUPPLY,
                 ApexPermission.CASHIER_WITHDRAW,
                 ApexPermission.PAYMENT_CONDITION_VIEW,
-                ApexPermission.SETTINGS_PERSONAL_MANAGE));
+                ApexPermission.SETTINGS_PERSONAL_MANAGE,
+                ApexPermission.DELIVERY_VIEW,
+                ApexPermission.DELIVERY_SCHEDULE));
         ROLE_PERMISSIONS.put(Role.VENDEDOR, EnumSet.of(
                 ApexPermission.PRODUCT_VIEW,
                 ApexPermission.CUSTOMER_VIEW,
@@ -126,7 +149,9 @@ public class AuthorizationService {
                 ApexPermission.SALE_HISTORY_VIEW,
                 ApexPermission.SALE_DISCOUNT_APPLY,
                 ApexPermission.PAYMENT_CONDITION_VIEW,
-                ApexPermission.SETTINGS_PERSONAL_MANAGE));
+                ApexPermission.SETTINGS_PERSONAL_MANAGE,
+                ApexPermission.DELIVERY_VIEW,
+                ApexPermission.DELIVERY_SCHEDULE));
         ROLE_PERMISSIONS.put(Role.FINANCEIRO, EnumSet.of(
                 ApexPermission.PRODUCT_VIEW,
                 ApexPermission.SUPPLIER_VIEW,
@@ -230,18 +255,79 @@ public class AuthorizationService {
                 ApexPermission.DISCOUNT_APPROVE,
                 ApexPermission.CASHIER_VIEW,
                 ApexPermission.PAYMENT_CONDITION_VIEW,
-                ApexPermission.SETTINGS_PERSONAL_MANAGE));
+                ApexPermission.SETTINGS_PERSONAL_MANAGE,
+                ApexPermission.DELIVERY_DISPATCH,
+                ApexPermission.DELIVERY_VIEW,
+                ApexPermission.DELIVERY_SCHEDULE,
+                ApexPermission.DELIVERY_SCHEDULE_MANAGE,
+                ApexPermission.DELIVERY_SCHEDULE_CANCEL,
+                ApexPermission.PICKING_VIEW,
+                ApexPermission.PICKING_EXECUTE,
+                ApexPermission.PICKING_DIVERGENCE,
+                ApexPermission.CONFERENCE_EXECUTE,
+                ApexPermission.CONFERENCE_APPROVE_DIVERGENCE,
+                ApexPermission.DELIVERY_ORDER_ISSUE,
+                ApexPermission.MANIFEST_MANAGE,
+                ApexPermission.LOAD_PLAN,
+                ApexPermission.FLEET_MANAGE,
+                ApexPermission.LOADING_CONFIRM,
+                ApexPermission.DISPATCH_AUTHORIZE,
+                ApexPermission.POD_REGISTER,
+                ApexPermission.OCCURRENCE_MANAGE,
+                ApexPermission.LOGISTICS_CANCEL_AUTHORIZE,
+                ApexPermission.LOGISTICS_REPORTS_VIEW));
         ROLE_PERMISSIONS.put(Role.DESPACHANTE, EnumSet.of(
                 ApexPermission.STOCK_VIEW,
                 ApexPermission.STOCK_CHANGE,
                 ApexPermission.PRODUCT_VIEW,
-                ApexPermission.SUPPLIER_VIEW));
+                ApexPermission.SUPPLIER_VIEW,
+                ApexPermission.DELIVERY_DISPATCH,
+                ApexPermission.DELIVERY_VIEW,
+                ApexPermission.DELIVERY_SCHEDULE,
+                ApexPermission.DELIVERY_SCHEDULE_MANAGE,
+                ApexPermission.PICKING_VIEW,
+                ApexPermission.DELIVERY_ORDER_ISSUE,
+                ApexPermission.MANIFEST_MANAGE,
+                ApexPermission.LOAD_PLAN,
+                ApexPermission.FLEET_MANAGE,
+                ApexPermission.LOADING_CONFIRM,
+                ApexPermission.DISPATCH_AUTHORIZE,
+                ApexPermission.OCCURRENCE_MANAGE,
+                ApexPermission.LOGISTICS_REPORTS_VIEW));
         ROLE_PERMISSIONS.put(Role.ESTOQUISTA, EnumSet.of(
                 ApexPermission.PRODUCT_VIEW,
                 ApexPermission.STOCK_VIEW,
                 ApexPermission.STOCK_ADJUST,
                 ApexPermission.STOCK_CHANGE,
-                ApexPermission.STOCK_TRANSFER));
+                ApexPermission.STOCK_TRANSFER,
+                ApexPermission.DELIVERY_VIEW,
+                ApexPermission.PICKING_VIEW,
+                ApexPermission.PICKING_EXECUTE,
+                ApexPermission.PICKING_DIVERGENCE,
+                ApexPermission.CONFERENCE_EXECUTE,
+                ApexPermission.LOADING_CONFIRM));
+        ROLE_PERMISSIONS.put(Role.MOTORISTA, EnumSet.of(
+                ApexPermission.PRODUCT_VIEW,
+                ApexPermission.DELIVERY_VIEW,
+                ApexPermission.POD_REGISTER,
+                ApexPermission.OCCURRENCE_MANAGE,
+                ApexPermission.SETTINGS_PERSONAL_MANAGE));
+        ROLE_PERMISSIONS.put(Role.SEPARADOR, EnumSet.of(
+                ApexPermission.PRODUCT_VIEW,
+                ApexPermission.STOCK_VIEW,
+                ApexPermission.DELIVERY_VIEW,
+                ApexPermission.PICKING_VIEW,
+                ApexPermission.PICKING_EXECUTE,
+                ApexPermission.PICKING_DIVERGENCE,
+                ApexPermission.SETTINGS_PERSONAL_MANAGE));
+        ROLE_PERMISSIONS.put(Role.CONFERENTE, EnumSet.of(
+                ApexPermission.PRODUCT_VIEW,
+                ApexPermission.STOCK_VIEW,
+                ApexPermission.DELIVERY_VIEW,
+                ApexPermission.PICKING_VIEW,
+                ApexPermission.CONFERENCE_EXECUTE,
+                ApexPermission.LOADING_CONFIRM,
+                ApexPermission.SETTINGS_PERSONAL_MANAGE));
         ROLE_PERMISSIONS.put(Role.CLIENTE, EnumSet.of(ApexPermission.SETTINGS_PERSONAL_MANAGE));
         ROLE_PERMISSIONS.put(Role.PUBLICO, EnumSet.noneOf(ApexPermission.class));
     }
@@ -466,6 +552,9 @@ public class AuthorizationService {
             case "ROLE_ADVOGADO" -> Role.ADVOGADO;
             case "ROLE_DESPACHANTE" -> Role.DESPACHANTE;
             case "ROLE_ESTOQUISTA" -> Role.ESTOQUISTA;
+            case "ROLE_MOTORISTA" -> Role.MOTORISTA;
+            case "ROLE_SEPARADOR" -> Role.SEPARADOR;
+            case "ROLE_CONFERENTE" -> Role.CONFERENTE;
             case "ROLE_CLIENTE_B2C", "ROLE_CLIENTE" -> Role.CLIENTE;
             default -> Role.PUBLICO;
         };
@@ -485,6 +574,9 @@ public class AuthorizationService {
         ADVOGADO,
         DESPACHANTE,
         ESTOQUISTA,
+        MOTORISTA,
+        SEPARADOR,
+        CONFERENTE,
         CLIENTE,
         PUBLICO
     }

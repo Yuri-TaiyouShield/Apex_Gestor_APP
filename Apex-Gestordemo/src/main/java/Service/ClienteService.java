@@ -4,6 +4,7 @@ import Model.Cliente;
 import Model.Endereco;
 import Repository.ClienteRepository;
 import Repository.EnderecoRepository;
+import com.apexgestor.logistica.cadastro.LogisticaRegiaoEntregaRepository;
 import com.apexgestor.shared.web.TenantContextMissingException;
 import jakarta.persistence.EntityNotFoundException;
 import java.time.LocalDateTime;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -22,13 +24,22 @@ public class ClienteService {
 
     private final ClienteRepository clienteRepository;
     private final EnderecoRepository enderecoRepository;
+    private final LogisticaRegiaoEntregaRepository regiaoEntregaRepository;
+
+    public ClienteService(
+            ClienteRepository clienteRepository,
+            EnderecoRepository enderecoRepository) {
+        this(clienteRepository, enderecoRepository, null);
+    }
 
     @Autowired
     public ClienteService(
             ClienteRepository clienteRepository,
-            EnderecoRepository enderecoRepository) {
+            EnderecoRepository enderecoRepository,
+            ObjectProvider<LogisticaRegiaoEntregaRepository> regiaoEntregaProvider) {
         this.clienteRepository = clienteRepository;
         this.enderecoRepository = enderecoRepository;
+        this.regiaoEntregaRepository = regiaoEntregaProvider == null ? null : regiaoEntregaProvider.getIfAvailable();
     }
 
     public List<Cliente> listarTodos(Long empresaId, Long filialId) {
@@ -102,6 +113,12 @@ public class ClienteService {
                 if (!pertenceAoTenant || !enderecosPermitidos.contains(endereco.getIdEndereco())) {
                     throw new AccessDeniedException("Endereco informado nao pertence ao cliente ou ao escopo da empresa/filial.");
                 }
+            }
+            if (endereco.getRegiaoEntregaId() != null && regiaoEntregaRepository != null) {
+                regiaoEntregaRepository.findByIdLogisticaRegiaoEntregaAndEmpresaIdAndFilialId(
+                                endereco.getRegiaoEntregaId(), empresaAtual, filialAtual)
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Regiao de entrega nao encontrada no escopo da empresa/filial."));
             }
             endereco.setEmpresaId(empresaAtual);
             endereco.setFilialId(filialAtual);

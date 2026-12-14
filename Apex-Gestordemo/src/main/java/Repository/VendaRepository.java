@@ -29,6 +29,11 @@ public interface VendaRepository extends JpaRepository<Venda, Long>, JpaSpecific
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Venda> findByIdVendaAndEmpresaIdAndFilialId(Long idVenda, Long empresaId, Long filialId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Venda> findLockedByIdVendaAndEmpresaIdAndFilialId(Long idVenda, Long empresaId, Long filialId);
+
+    Optional<Venda> findFirstByIdVendaAndEmpresaIdAndFilialId(Long idVenda, Long empresaId, Long filialId);
+
     Optional<Venda> findByIdempotencyKeyAndEmpresaIdAndFilialId(String idempotencyKey, Long empresaId, Long filialId);
 
     Optional<Venda> findByRecebimentoIdempotencyKeyAndEmpresaIdAndFilialId(
@@ -51,4 +56,9 @@ public interface VendaRepository extends JpaRepository<Venda, Long>, JpaSpecific
     List<Venda> findByEmpresaIdAndFilialIdAndPlanoContaIdIsNull(Long empresaId, Long filialId);
 
     long countByClienteIdClienteAndEmpresaIdAndFilialId(Long idCliente, Long empresaId, Long filialId);
+
+    List<Venda> findByUsuarioIdUsuarioAndEmpresaIdAndFilialId(Long usuarioId, Long empresaId, Long filialId);
+
+    List<Venda> findByIdVendaInAndEmpresaIdAndFilialId(
+            java.util.Collection<Long> ids, Long empresaId, Long filialId);
 }

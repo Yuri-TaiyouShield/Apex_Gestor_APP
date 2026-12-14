@@ -44,4 +44,7 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long> {
 
     Optional<Cliente> findByTipoDocumentoAndCpfCnpjAndEmpresaIdAndFilialId(
             int tipoDocumento, String cpfCnpj, Long empresaId, Long filialId);
+
+    List<Cliente> findByIdClienteInAndEmpresaIdAndFilialId(
+            java.util.Collection<Long> ids, Long empresaId, Long filialId);
 }

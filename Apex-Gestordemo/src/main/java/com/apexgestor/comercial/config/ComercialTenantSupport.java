@@ -89,6 +89,20 @@ public class ComercialTenantSupport {
         }
     }
 
+    public boolean can(HttpServletRequest request, ApexPermission permission) {
+        return request != null && authorizationService.can(request, permission);
+    }
+
+    public Long sellerScopeUserIdIfRestricted(HttpServletRequest request) {
+        if (request == null) {
+            return null;
+        }
+        boolean vendedor = privacyGuardService.currentRoles(request).contains("ROLE_VENDEDOR")
+                && !authorizationService.can(request, ApexPermission.DELIVERY_SCHEDULE_MANAGE)
+                && !authorizationService.can(request, ApexPermission.SALE_CANCEL);
+        return vendedor ? privacyGuardService.currentUserId(request) : null;
+    }
+
     public void audit(
             String acao,
             String entidade,

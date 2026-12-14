@@ -243,6 +243,12 @@ public class PrivacyGuardService {
                 null,
                 endereco.getUf(),
                 null,
+                null,
+                null,
+                null,
+                endereco.getRegiaoEntregaId(),
+                endereco.isPadraoEntrega(),
+                null,
                 null);
     }
 

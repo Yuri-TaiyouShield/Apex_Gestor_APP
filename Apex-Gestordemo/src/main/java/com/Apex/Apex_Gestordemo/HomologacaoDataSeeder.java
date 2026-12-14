@@ -116,7 +116,7 @@ public class HomologacaoDataSeeder implements ApplicationRunner {
         plano.setTenantCode("hml-" + empresa.getIdEmpresa());
         plano.setTenantName(empresa.getNomeFantasia() != null ? empresa.getNomeFantasia() : empresa.getRazaoSocial());
         plano.setSubscriptionTier("PREMIUM");
-        plano.setFeaturesHabilitadas("BASIC_PRICING,FINANCIAL_CORE,ADVANCED_FINANCE,HIERARCHICAL_REPORTS");
+        plano.setFeaturesHabilitadas("BASIC_PRICING,FINANCIAL_CORE,ADVANCED_FINANCE,HIERARCHICAL_REPORTS,LOGISTICS_DELIVERY");
         plano.setStatus("ATIVO");
         plano.setValidoAte(now.plusYears(1));
         plano.setUltimaValidacaoEm(now);

@@ -92,6 +92,7 @@ public class SecurityConfig {
     };
     private static final String[] STAFF_READ_ROLES = {
             "VENDEDOR", "CAIXA", "FINANCEIRO", "FINANCAS", "ESTOQUISTA", "DESPACHANTE",
+            "MOTORISTA", "SEPARADOR", "CONFERENTE",
             "AUDITOR", "CONTADOR", "ADVOGADO", "SUPERVISOR", "GESTOR", "GERENTE", "ADMIN", "ADMINISTRACAO",
             "ADMIN_MASTER", "DONO", "DONO_GERENTE", "SYSADMIN"
     };
@@ -220,6 +221,8 @@ public class SecurityConfig {
                         .hasAnyRole(SALES_ROLES)
                         .requestMatchers(HttpMethod.PATCH, api("/vendas/**"))
                         .hasAnyRole(SALES_ROLES)
+                        .requestMatchers(api("/logistica/**"))
+                        .hasAnyRole(STAFF_READ_ROLES)
                         .anyRequest().authenticated());
 
         return http.build();

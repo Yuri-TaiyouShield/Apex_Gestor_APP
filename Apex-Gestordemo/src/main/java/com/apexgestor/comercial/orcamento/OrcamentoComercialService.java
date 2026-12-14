@@ -781,6 +781,7 @@ public class OrcamentoComercialService {
         venda.setObservacaoFinanceira(request != null && trimOrNull(request.observacaoFinanceira()) != null
                 ? trimOrNull(request.observacaoFinanceira())
                 : trimOrNull(orc.getCondicaoPagamentoDescricao()));
+        venda.setValorFrete(nvl(orc.getValorFrete()).setScale(2, RoundingMode.HALF_UP));
 
         BigDecimal totalDescontoItens = BigDecimal.ZERO;
         Map<Long, ProdutoVenda> agrupados = new LinkedHashMap<>();
@@ -861,11 +862,14 @@ public class OrcamentoComercialService {
             }
         }
 
+        BigDecimal freteEsperado = nvl(orc.getValorFrete()).setScale(2, RoundingMode.HALF_UP);
         BigDecimal liquidoEsperado = nvl(orc.getValorLiquido()).max(BigDecimal.ZERO);
         if (vendaCriada.getValorTotal() == null || vendaCriada.getValorTotal().compareTo(liquidoEsperado) != 0
-                || vendaCriada.getDesconto() == null || vendaCriada.getDesconto().compareTo(nvl(orc.getValorDesconto())) != 0) {
+                || vendaCriada.getDesconto() == null || vendaCriada.getDesconto().compareTo(nvl(orc.getValorDesconto())) != 0
+                || vendaCriada.getValorFrete() == null || vendaCriada.getValorFrete().compareTo(freteEsperado) != 0) {
             vendaCriada.setValorBruto(nvl(orc.getValorBruto()));
             vendaCriada.setDesconto(nvl(orc.getValorDesconto()));
+            vendaCriada.setValorFrete(freteEsperado);
             vendaCriada.setValorTotal(liquidoEsperado);
             alterado = true;
         }

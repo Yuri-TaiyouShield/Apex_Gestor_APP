@@ -227,6 +227,10 @@ public class VendaController {
         venda.setObservacao(request.observacao());
         venda.setObservacaoEntrega(request.observacaoEntrega());
         venda.setObservacaoFinanceira(request.observacaoFinanceira());
+        venda.setValorFrete(request.valorFrete() != null ? request.valorFrete() : BigDecimal.ZERO);
+        venda.setTipoEntrega(request.tipoEntrega());
+        venda.setEnderecoEntregaId(request.enderecoEntregaId());
+        venda.setReservarEstoque(Boolean.TRUE.equals(request.reservarEstoque()));
         venda.setCaixaSessaoId(request.caixaSessaoId());
         venda.setCondicaoPagamentoId(request.condicaoPagamentoId());
         List<ProdutoVenda> itens = new ArrayList<>();
@@ -240,6 +244,10 @@ public class VendaController {
             produtoVenda.setDescontoTipo(item.descontoTipo());
             produtoVenda.setDescontoValor(item.descontoValor());
             produtoVenda.setDescontoPercentual(item.descontoPercentual());
+            produtoVenda.setModalidadeEntrega(item.modalidadeEntrega());
+            produtoVenda.setQtdRetiradaImediata(item.qtdRetiradaImediata() != null ? item.qtdRetiradaImediata() : BigDecimal.ZERO);
+            produtoVenda.setQtdRetiradaExpedicao(item.qtdRetiradaExpedicao() != null ? item.qtdRetiradaExpedicao() : BigDecimal.ZERO);
+            produtoVenda.setQtdEntregaDomicilio(item.qtdEntregaDomicilio() != null ? item.qtdEntregaDomicilio() : BigDecimal.ZERO);
             itens.add(produtoVenda);
         }
         venda.setItens(itens);

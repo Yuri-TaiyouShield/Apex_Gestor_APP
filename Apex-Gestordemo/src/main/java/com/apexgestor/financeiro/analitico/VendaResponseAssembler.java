@@ -92,7 +92,11 @@ public class VendaResponseAssembler {
                                 item.getDescontoValor(),
                                 item.getUnidadeVenda(),
                                 item.getFatorConversaoVenda(),
-                                item.getQuantidadeEstoqueBaixada()))
+                                item.getQuantidadeEstoqueBaixada(),
+                                item.getModalidadeEntrega(),
+                                item.getQtdRetiradaImediata(),
+                                item.getQtdRetiradaExpedicao(),
+                                item.getQtdEntregaDomicilio()))
                         .toList();
 
         List<VendaResponseDTO.PagamentoDTO> pagamentos = venda.getPagamentos() == null
@@ -148,7 +152,10 @@ public class VendaResponseAssembler {
                 venda.getObservacaoEntrega(),
                 venda.getObservacaoFinanceira(),
                 venda.getValorPagoParcial(),
-                venda.getValorSaldoPendente());
+                venda.getValorSaldoPendente(),
+                venda.getValorFrete(),
+                venda.getTipoEntrega(),
+                venda.getEnderecoEntregaId());
     }
 
     private String status(Venda venda) {
