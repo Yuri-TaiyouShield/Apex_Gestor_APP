@@ -278,6 +278,74 @@ class AuthAndRbacSecurityTests {
     }
 
     @Test
+    void sessaoRevogadaTokenExpiradoEReautenticacaoSobConcorrenciaMantemSeguranca() throws Exception {
+        TenantFixture fixture = criarTenantComDuasFiliais();
+        Usuario gerente = criarUsuario("gerente_conc_" + SEQ.incrementAndGet(), "Apex@2026Seguro", "GERENTE",
+                fixture.empresaId, fixture.filial1Id);
+
+        // Token expirado e sempre rejeitado (401)
+        String expiredToken = jwtTokenService.issueAccessToken(
+                gerente.getIdUsuario(), gerente.getNome(), gerente.getLogin(), List.of("ROLE_GERENTE"),
+                fixture.empresaId, fixture.filial1Id, Duration.ofSeconds(-5));
+        mvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + expiredToken))
+                .andExpect(status().isUnauthorized());
+
+        // Multiplas sessoes sequenciais/paralelas (respeitando login-account-capacity=3 do teste):
+        // logout das sessoes anteriores revoga seus tokens sem invalidar a nova sessao ativa
+        java.util.List<String> revokedTokens = new java.util.ArrayList<>();
+        String lastActiveToken = null;
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            String body = mvc.perform(post("/api/auth/login")
+                            .with(req -> {
+                                req.setRemoteAddr("10.20.30." + (idx + 1));
+                                return req;
+                            })
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(Map.of(
+                                    "login", gerente.getLogin(),
+                                    "senha", "Apex@2026Seguro",
+                                    "acceptedPrivacyTerms", true))))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            JsonNode loginNode = json.readTree(body);
+            String token = loginNode.get("accessToken").asText();
+            String refresh = loginNode.get("refreshToken").asText();
+
+            mvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk());
+
+            if (i < 2) {
+                mvc.perform(post("/api/auth/logout")
+                                .header("Authorization", "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(Map.of("refreshToken", refresh))))
+                        .andExpect(status().isNoContent());
+                revokedTokens.add(token);
+
+                // Refresh revogado nao pode ser reutilizado
+                mvc.perform(post("/api/auth/refresh")
+                                .with(req -> {
+                                    req.setRemoteAddr("10.20.40." + (idx + 1));
+                                    return req;
+                                })
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(Map.of("refreshToken", refresh))))
+                        .andExpect(status().isUnauthorized());
+            } else {
+                lastActiveToken = token;
+            }
+        }
+
+        for (String revoked : revokedTokens) {
+            mvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + revoked))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + lastActiveToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void actuatorInfoMetricsPrometheusNegamNaoAdminsEMantemProbesDeSaude() throws Exception {
         String vendedorToken = jwtTokenService.issueAccessToken(
                 8001L, "Vend", "vend_act", List.of("ROLE_VENDEDOR"), 401L, 1L, Duration.ofMinutes(10));

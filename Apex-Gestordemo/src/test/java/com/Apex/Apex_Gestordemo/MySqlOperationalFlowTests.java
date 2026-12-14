@@ -222,13 +222,20 @@ class MySqlOperationalFlowTests {
         String clients = mvc.perform(get("/api/clientes").header("Authorization", bearer(seller)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(clients).doesNotContain("99999999999");
-        String users = mvc.perform(get("/api/usuarios").header("Authorization", bearer(manager)))
+
+        // Confirmar que o token revogado pelo logout e rejeitado com HTTP 401
+        mvc.perform(get("/api/usuarios").header("Authorization", bearer(manager)))
+                .andExpect(status().isUnauthorized());
+
+        // Realizar novo login para o gerente e confirmar acesso normal com o novo token ativo
+        String managerActive = login("v5_gerente");
+        assertThat(managerActive).isNotEqualTo(manager);
+        String users = mvc.perform(get("/api/usuarios").header("Authorization", bearer(managerActive)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(users).doesNotContain("senha", "hash", "refreshToken", "accessToken");
 
         // Sublote 5.1 (V18): Smoke HTTP completo em MySQL 8.4 real (criacao, submissao, aprovacao SoD, comparativo, exportacao)
         String owner = login("v5_dono");
-        String managerActive = login("v5_gerente");
         jdbc.update("""
                 UPDATE empresa_plano_licenca
                    SET features_habilitadas = CONCAT(features_habilitadas, ',ADVANCED_FINANCE')
