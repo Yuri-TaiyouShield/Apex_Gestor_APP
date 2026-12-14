@@ -4,6 +4,7 @@ import {
   AbstractControl,
   FormArray,
   FormBuilder,
+  FormControl,
   FormGroup,
   ReactiveFormsModule,
   Validators
@@ -17,7 +18,6 @@ import { ApexApiService } from '../../core/apex-api.service';
 import { AuthService } from '../../core/auth.service';
 import { buildClientePayload } from '../../core/entity-payload';
 import {
-  AddressFormGroup,
   cepValidator,
   cpfCnpjValidator,
   nonBlankValidator,
@@ -25,7 +25,23 @@ import {
   phoneBrValidator,
   secondaryAddressGroupValidator
 } from '../../core/form-validators';
-import { Cliente, Endereco } from '../../core/models';
+import { Cliente, Endereco, RegiaoEntrega } from '../../core/models';
+
+type ClientAddressFormGroup = FormGroup<{
+  idEndereco: FormControl<number | null>;
+  cep: FormControl<string>;
+  uf: FormControl<string>;
+  estado: FormControl<string>;
+  cidade: FormControl<string>;
+  bairro: FormControl<string>;
+  logradouro: FormControl<string>;
+  numero: FormControl<string>;
+  complemento: FormControl<string>;
+  referencia: FormControl<string>;
+  instrucoesAcesso: FormControl<string>;
+  regiaoEntregaId: FormControl<number | null>;
+  padraoEntrega: FormControl<boolean>;
+}>;
 import { SessionService } from '../../core/session.service';
 import { DialogService } from '../../core/ui/dialog.service';
 import { ToastService } from '../../core/ui/toast.service';
@@ -407,6 +423,52 @@ import {
                           placeholder="Distrito Federal"
                         />
                       </div>
+
+                      <div class="field-group span-2">
+                        <label class="field-label" [for]="'referencia-' + $index">Ponto de referência</label>
+                        <input
+                          [id]="'referencia-' + $index"
+                          type="text"
+                          maxlength="160"
+                          class="field-control"
+                          formControlName="referencia"
+                          placeholder="Ex.: Próximo ao mercado, portão azul..."
+                        />
+                      </div>
+
+                      <div class="field-group span-2">
+                        <label class="field-label" [for]="'instrucoes-' + $index">Instruções de acesso / descarga</label>
+                        <input
+                          [id]="'instrucoes-' + $index"
+                          type="text"
+                          maxlength="200"
+                          class="field-control"
+                          formControlName="instrucoesAcesso"
+                          placeholder="Ex.: Caminhão até 3/4, horário comercial, avisar porteiro"
+                        />
+                      </div>
+
+                      <div class="field-group">
+                        <label class="field-label" [for]="'regiao-' + $index">Região de entrega</label>
+                        <select
+                          [id]="'regiao-' + $index"
+                          class="field-control"
+                          formControlName="regiaoEntregaId"
+                        >
+                          <option [ngValue]="null">Identificar pelo CEP</option>
+                          @for (reg of regioes(); track reg.id ?? reg.codigo) {
+                            <option [ngValue]="reg.id">{{ reg.nome }}</option>
+                          }
+                        </select>
+                      </div>
+
+                      <div class="field-group">
+                        <span class="field-label">Preferência logística</span>
+                        <label class="log-check-inline">
+                          <input type="checkbox" formControlName="padraoEntrega" />
+                          <span>Endereço padrão de entrega</span>
+                        </label>
+                      </div>
                     </div>
                   </div>
                 }
@@ -596,6 +658,15 @@ import {
       display: flex;
       justify-content: flex-start;
     }
+    .log-check-inline {
+      align-items: center;
+      color: var(--apex-text-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      font-size: var(--apex-font-size-xs);
+      gap: 6px;
+      min-height: var(--apex-control-height);
+    }
 
     @media (max-width: 960px) {
       .address-grid {
@@ -647,6 +718,7 @@ export class ClientFormPage {
   readonly errorDetails = signal<string[]>([]);
   readonly errorTraceId = signal<string | undefined>(undefined);
   readonly docType = signal<number>(1);
+  readonly regioes = signal<RegiaoEntrega[]>([]);
 
   readonly canDisable = computed(() =>
     this.session ? this.session.hasAnyRole(CLIENT_DISABLE_ROLES) : true
@@ -670,7 +742,7 @@ export class ClientFormPage {
     telefone: this.fb.nonNullable.control('', [nonBlankValidator(), phoneBrValidator(true)]),
     celular: this.fb.nonNullable.control('', [phoneBrValidator(false)]),
     email: this.fb.nonNullable.control('', [optionalEmailValidator()]),
-    enderecos: this.fb.array<AddressFormGroup>([this.createAddressGroup({}, true)])
+    enderecos: this.fb.array<ClientAddressFormGroup>([this.createAddressGroup({}, true)])
   });
 
   readonly pageTitle = computed(() => (this.isEdit() ? 'Editar cliente' : 'Novo cliente'));
@@ -715,11 +787,15 @@ export class ClientFormPage {
     return this.form.controls.status.value === 0 ? 'neutral' : 'success';
   });
 
-  get enderecosArray(): FormArray<AddressFormGroup> {
+  get enderecosArray(): FormArray<ClientAddressFormGroup> {
     return this.form.controls.enderecos;
   }
 
   constructor() {
+    this.api.list?.<RegiaoEntrega>('/api/logistica/regioes')?.subscribe({
+      next: (rows) => this.regioes.set(rows.filter((r) => r.ativo)),
+      error: () => undefined
+    });
     this.form.controls.tipoDocumento.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((value) => {
@@ -1026,7 +1102,7 @@ export class ClientFormPage {
     clearControl(this.form);
   }
 
-  private createAddressGroup(addr: Partial<Endereco>, isPrimary: boolean): AddressFormGroup {
+  private createAddressGroup(addr: Partial<Endereco>, isPrimary: boolean): ClientAddressFormGroup {
     return this.fb.group(
       {
         idEndereco: this.fb.control<number | null>(addr.idEndereco ?? null),
@@ -1037,7 +1113,11 @@ export class ClientFormPage {
         bairro: this.fb.nonNullable.control(addr.bairro ?? ''),
         logradouro: this.fb.nonNullable.control(addr.logradouro ?? ''),
         numero: this.fb.nonNullable.control(addr.numero ?? ''),
-        complemento: this.fb.nonNullable.control(addr.complemento ?? '')
+        complemento: this.fb.nonNullable.control(addr.complemento ?? ''),
+        referencia: this.fb.nonNullable.control(addr.referencia ?? ''),
+        instrucoesAcesso: this.fb.nonNullable.control(addr.instrucoesAcesso ?? ''),
+        regiaoEntregaId: this.fb.control<number | null>(addr.regiaoEntregaId ?? null),
+        padraoEntrega: this.fb.nonNullable.control(Boolean(addr.padraoEntrega ?? isPrimary))
       },
       isPrimary ? undefined : { validators: secondaryAddressGroupValidator() }
     );

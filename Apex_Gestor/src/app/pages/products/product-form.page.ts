@@ -200,7 +200,7 @@ const PRODUCT_UNIT_OPTIONS: ReadonlyArray<{ code: UnidadeMedida; label: string }
                   }
                 </datalist>
                 <label class="apex-field-hint" style="display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; cursor: pointer;">
-                  <input id="permiteFracionado" type="checkbox" formControlName="permiteFracionado" />
+                  <input id="permiteVendaFracionada" type="checkbox" formControlName="permiteVendaFracionada" />
                   <span>Permite venda/estoque fracionado (até 4 casas decimais)</span>
                 </label>
               </div>
@@ -270,6 +270,53 @@ const PRODUCT_UNIT_OPTIONS: ReadonlyArray<{ code: UnidadeMedida; label: string }
               <div class="apex-field-group">
                 <label class="apex-field-label" for="dataAquisicao">Data de aquisição</label>
                 <input id="dataAquisicao" type="date" class="apex-field-control" formControlName="dataAquisicao" />
+              </div>
+
+              <div class="apex-field-group">
+                <label class="apex-field-label" for="pesoBrutoKg">Peso bruto (kg)</label>
+                <input id="pesoBrutoKg" type="number" step="0.001" min="0" class="apex-field-control" formControlName="pesoBrutoKg" />
+              </div>
+
+              <div class="apex-field-group">
+                <label class="apex-field-label" for="pesoLiquidoKg">Peso líquido (kg)</label>
+                <input id="pesoLiquidoKg" type="number" step="0.001" min="0" class="apex-field-control" formControlName="pesoLiquidoKg" />
+              </div>
+
+              <div class="apex-field-group">
+                <label class="apex-field-label" for="volumeM3">Volume / Cubagem (m³)</label>
+                <input id="volumeM3" type="number" step="0.0001" min="0" class="apex-field-control" formControlName="volumeM3" />
+              </div>
+
+              <div class="apex-field-group">
+                <label class="apex-field-label" for="alturaCm">Altura (cm)</label>
+                <input id="alturaCm" type="number" step="0.1" min="0" class="apex-field-control" formControlName="alturaCm" />
+              </div>
+
+              <div class="apex-field-group">
+                <label class="apex-field-label" for="larguraCm">Largura (cm)</label>
+                <input id="larguraCm" type="number" step="0.1" min="0" class="apex-field-control" formControlName="larguraCm" />
+              </div>
+
+              <div class="apex-field-group">
+                <label class="apex-field-label" for="comprimentoCm">Comprimento (cm)</label>
+                <input id="comprimentoCm" type="number" step="0.1" min="0" class="apex-field-control" formControlName="comprimentoCm" />
+              </div>
+
+              <div class="apex-field-group" style="grid-column: 1 / -1;">
+                <span class="apex-field-label">Regras logísticas e controle de estoque</span>
+                <div class="prod-flags-grid">
+                  <label class="prod-flag-item"><input type="checkbox" formControlName="fragil" /><span>Material frágil</span></label>
+                  <label class="prod-flag-item"><input type="checkbox" formControlName="exigeExpedicao" /><span>Exige retirada na expedição</span></label>
+                  <label class="prod-flag-item"><input type="checkbox" formControlName="disponivelAreaVenda" /><span>Disponível em área de venda (balcão)</span></label>
+                  <label class="prod-flag-item"><input type="checkbox" formControlName="controlaLote" /><span>Controla lote</span></label>
+                  <label class="prod-flag-item"><input type="checkbox" formControlName="controlaSerie" /><span>Controla número de série</span></label>
+                  <label class="prod-flag-item"><input type="checkbox" formControlName="exigeValidade" /><span>Exige controle de validade</span></label>
+                </div>
+              </div>
+
+              <div class="apex-field-group" style="grid-column: 1 / -1;">
+                <label class="apex-field-label" for="cuidadosEspeciais">Cuidados especiais no manuseio/transporte</label>
+                <input id="cuidadosEspeciais" type="text" maxlength="250" class="apex-field-control" formControlName="cuidadosEspeciais" placeholder="Ex.: Manter na vertical, não empilhar acima de 3 caixas" />
               </div>
             </apex-form-section>
 
@@ -366,7 +413,11 @@ const PRODUCT_UNIT_OPTIONS: ReadonlyArray<{ code: UnidadeMedida; label: string }
       </main>
     </ion-content>
   `,
-  styles: [`.product-form-page { display: grid; gap: 16px; }`]
+  styles: [`
+    .product-form-page { display: grid; gap: 16px; }
+    .prod-flags-grid { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+    .prod-flag-item { align-items: center; color: var(--apex-text-secondary); cursor: pointer; display: inline-flex; font-size: var(--apex-font-size-xs); gap: 6px; }
+  `]
 })
 export class ProductFormPage {
   private readonly fb = inject(FormBuilder);
@@ -422,7 +473,7 @@ export class ProductFormPage {
     grupo: this.fb.nonNullable.control(''),
     subgrupo: this.fb.nonNullable.control(''),
     unidadeMedida: this.fb.nonNullable.control(''),
-    permiteFracionado: this.fb.nonNullable.control(false),
+    permiteVendaFracionada: this.fb.nonNullable.control(false),
     embalagem: this.fb.nonNullable.control(''),
     categoriaId: this.fb.control<number | null>(null, [Validators.required]),
     fornecedorId: this.fb.control<number | null>(null, [Validators.required]),
@@ -430,6 +481,19 @@ export class ProductFormPage {
     estoqueMinimo: this.fb.control<number | null>(0, [Validators.required, minNumberValidator(0, 'Informe 0 ou mais')]),
     localizacao: this.fb.nonNullable.control(''),
     dataAquisicao: this.fb.nonNullable.control(''),
+    pesoBrutoKg: this.fb.control<number | null>(null, [minNumberValidator(0, 'Informe valor >= 0')]),
+    pesoLiquidoKg: this.fb.control<number | null>(null, [minNumberValidator(0, 'Informe valor >= 0')]),
+    volumeM3: this.fb.control<number | null>(null, [minNumberValidator(0, 'Informe valor >= 0')]),
+    alturaCm: this.fb.control<number | null>(null, [minNumberValidator(0, 'Informe valor >= 0')]),
+    larguraCm: this.fb.control<number | null>(null, [minNumberValidator(0, 'Informe valor >= 0')]),
+    comprimentoCm: this.fb.control<number | null>(null, [minNumberValidator(0, 'Informe valor >= 0')]),
+    fragil: this.fb.nonNullable.control(false),
+    exigeExpedicao: this.fb.nonNullable.control(false),
+    disponivelAreaVenda: this.fb.nonNullable.control(true),
+    controlaLote: this.fb.nonNullable.control(false),
+    controlaSerie: this.fb.nonNullable.control(false),
+    exigeValidade: this.fb.nonNullable.control(false),
+    cuidadosEspeciais: this.fb.nonNullable.control(''),
     custo: this.fb.control<number | null>(0, [Validators.required, minNumberValidator(0, 'Informe valor >= 0')]),
     valorVenda: this.fb.control<number | null>(null, [Validators.required, minNumberValidator(0.01, 'Valor mínimo é 0,01')]),
     margem: this.fb.control<number | null>(null, [minNumberValidator(0, 'Informe valor >= 0')]),
@@ -464,12 +528,12 @@ export class ProductFormPage {
       .subscribe((unit) => {
         const normalized = String(unit ?? '').trim().toUpperCase();
         this.unitCode.set(normalized);
-        if (FRACTIONAL_UNITS.has(normalized) && !this.form.controls.permiteFracionado.dirty) {
-          this.form.controls.permiteFracionado.setValue(true, { emitEvent: false });
+        if (FRACTIONAL_UNITS.has(normalized) && !this.form.controls.permiteVendaFracionada.dirty) {
+          this.form.controls.permiteVendaFracionada.setValue(true, { emitEvent: false });
           this.fractionalChecked.set(true);
         }
       });
-    this.form.controls.permiteFracionado.valueChanges
+    this.form.controls.permiteVendaFracionada.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((checked) => this.fractionalChecked.set(Boolean(checked)));
     this.form.controls.quantidadeEstoque.valueChanges
@@ -512,14 +576,16 @@ export class ProductFormPage {
     }
 
     const raw = this.form.getRawValue();
-    const permiteFracionado = Boolean(
-      raw.permiteFracionado || FRACTIONAL_UNITS.has(raw.unidadeMedida.trim().toUpperCase())
+    const permiteVendaFracionada = Boolean(
+      raw.permiteVendaFracionada || FRACTIONAL_UNITS.has(raw.unidadeMedida.trim().toUpperCase())
     );
     const payload: Partial<Produto> = {
       ...buildProdutoPayload(
         {
           ...raw,
           idProduto: this.productId() ?? undefined,
+          permiteVendaFracionada,
+          casasDecimaisQuantidade: permiteVendaFracionada ? 4 : 0,
           custo: raw.custo ?? 0,
           valorVenda: raw.valorVenda ?? 0,
           quantidadeEstoque: raw.quantidadeEstoque ?? 0,
@@ -531,9 +597,7 @@ export class ProductFormPage {
           cofins: raw.cofins ?? undefined
         },
         { isEdit: this.isEdit() }
-      ),
-      permiteFracionado,
-      casasDecimaisQuantidade: permiteFracionado ? 4 : 0
+      )
     };
 
     this.saving.set(true);
@@ -651,8 +715,10 @@ export class ProductFormPage {
               ? product.dataAquisicao.slice(0, 10)
               : '';
 
-          const permiteFracionado = Boolean(
-            product.permiteFracionado ?? FRACTIONAL_UNITS.has(String(product.unidadeMedida ?? '').trim().toUpperCase())
+          const permiteVendaFracionada = Boolean(
+            product.permiteVendaFracionada ??
+              product.permiteFracionado ??
+              FRACTIONAL_UNITS.has(String(product.unidadeMedida ?? '').trim().toUpperCase())
           );
 
           this.form.patchValue({
@@ -664,7 +730,7 @@ export class ProductFormPage {
             grupo: product.grupo ?? '',
             subgrupo: product.subgrupo ?? '',
             unidadeMedida: product.unidadeMedida ?? '',
-            permiteFracionado,
+            permiteVendaFracionada,
             embalagem: product.embalagem ?? '',
             categoriaId: product.categoria?.idCategoria ?? null,
             fornecedorId: product.fornecedor?.idFornecedor ?? null,
@@ -672,6 +738,19 @@ export class ProductFormPage {
             estoqueMinimo: product.estoqueMinimo ?? 0,
             localizacao: product.localizacao ?? '',
             dataAquisicao,
+            pesoBrutoKg: product.pesoBrutoKg ?? null,
+            pesoLiquidoKg: product.pesoLiquidoKg ?? null,
+            volumeM3: product.volumeM3 ?? null,
+            alturaCm: product.alturaCm ?? null,
+            larguraCm: product.larguraCm ?? null,
+            comprimentoCm: product.comprimentoCm ?? null,
+            fragil: Boolean(product.fragil),
+            exigeExpedicao: Boolean(product.exigeExpedicao),
+            disponivelAreaVenda: product.disponivelAreaVenda ?? true,
+            controlaLote: Boolean(product.controlaLote),
+            controlaSerie: Boolean(product.controlaSerie),
+            exigeValidade: Boolean(product.exigeValidade),
+            cuidadosEspeciais: product.cuidadosEspeciais ?? '',
             custo: product.custo ?? 0,
             valorVenda: product.valorVenda ?? null,
             margem: product.margem ?? null,
@@ -686,7 +765,7 @@ export class ProductFormPage {
             status: product.status ?? 1
           });
           this.unitCode.set(String(product.unidadeMedida ?? '').trim().toUpperCase());
-          this.fractionalChecked.set(permiteFracionado);
+          this.fractionalChecked.set(permiteVendaFracionada);
           this.currentStockValue.set(product.quantidadeEstoque ?? 0);
 
           if (!this.canUpdatePrice()) {
@@ -714,7 +793,7 @@ export class ProductFormPage {
       quantidadeEstoque: 0,
       estoqueMinimo: 0,
       custo: 0,
-      permiteFracionado: false,
+      permiteVendaFracionada: false,
       status: 1
     });
     this.unitCode.set('');

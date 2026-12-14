@@ -4,6 +4,7 @@ import { Observable, switchMap, tap } from 'rxjs';
 
 import { B2cCartMergeRequest, B2cCartMergeResponse } from '../models/auth.models';
 import { Identifiable } from '../models/common.models';
+import type { ModalidadeEntrega } from '../models/logistics.models';
 import {
   CheckoutPayment,
   CondicaoPagamento,
@@ -28,11 +29,17 @@ export interface CheckoutVendaPayload {
     descontoTipo?: DescontoTipo;
     descontoValor?: number;
     descontoPercentual?: number;
+    modalidadeEntrega?: ModalidadeEntrega;
   }>;
   pagamentos?: CheckoutPayment[];
   observacao?: string;
   observacaoEntrega?: string;
   observacaoFinanceira?: string;
+  tipoEntrega?: ModalidadeEntrega;
+  enderecoEntregaId?: number | null;
+  valorFrete?: number;
+  dataEntregaPrevista?: string;
+  janelaEntregaId?: number | null;
   caixaSessaoId?: number;
   condicaoPagamentoId?: number;
   idempotencyKey?: string;
@@ -91,6 +98,11 @@ export class SalesApiService {
       observacao: payload.observacao,
       observacaoEntrega: payload.observacaoEntrega,
       observacaoFinanceira: payload.observacaoFinanceira,
+      ...(payload.tipoEntrega ? { tipoEntrega: payload.tipoEntrega } : {}),
+      ...(payload.enderecoEntregaId != null ? { enderecoEntregaId: payload.enderecoEntregaId } : {}),
+      ...(payload.valorFrete !== undefined && payload.valorFrete > 0 ? { valorFrete: payload.valorFrete } : {}),
+      ...(payload.dataEntregaPrevista ? { dataEntregaPrevista: payload.dataEntregaPrevista } : {}),
+      ...(payload.janelaEntregaId != null ? { janelaEntregaId: payload.janelaEntregaId } : {}),
       caixaSessaoId: payload.caixaSessaoId,
       condicaoPagamentoId: payload.condicaoPagamentoId,
       itens: payload.itens.map((item) => ({
@@ -98,7 +110,8 @@ export class SalesApiService {
         quantidade: item.quantidade,
         descontoTipo: item.descontoTipo,
         descontoValor: item.descontoValor,
-        descontoPercentual: item.descontoPercentual
+        descontoPercentual: item.descontoPercentual,
+        ...(item.modalidadeEntrega ? { modalidadeEntrega: item.modalidadeEntrega } : {})
       })),
       pagamentos: (payload.pagamentos ?? []).map((payment) => ({
         formaPagamentoId: payment.formaPagamentoId,

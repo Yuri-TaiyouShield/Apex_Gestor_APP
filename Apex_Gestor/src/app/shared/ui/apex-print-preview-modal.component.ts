@@ -139,9 +139,11 @@ import { ToastService } from '../../core/ui/toast.service';
                   <tr>
                     <th>Item</th>
                     <th class="num">Qtd/UN</th>
-                    <th class="num">Unit.</th>
-                    <th class="num">Desc.</th>
-                    <th class="num">Subtotal</th>
+                    @if (!doc.hideFinancialValues) {
+                      <th class="num">Unit.</th>
+                      <th class="num">Desc.</th>
+                      <th class="num">Subtotal</th>
+                    }
                   </tr>
                 </thead>
                 <tbody>
@@ -152,24 +154,34 @@ import { ToastService } from '../../core/ui/toast.service';
                         @if (item.code) { <small>{{ item.code }}</small> }
                       </td>
                       <td class="num">{{ printService.formatItemQty(item.quantity, item.unit) }}</td>
-                      <td class="num">{{ printService.formatMoney(item.unitPrice) }}</td>
-                      <td class="num">{{ (item.discountValue ?? 0) > 0 ? '-' + printService.formatMoney(item.discountValue!) : '-' }}</td>
-                      <td class="num"><strong>{{ printService.formatMoney(item.subtotal) }}</strong></td>
+                      @if (!doc.hideFinancialValues) {
+                        <td class="num">{{ printService.formatMoney(item.unitPrice) }}</td>
+                        <td class="num">{{ (item.discountValue ?? 0) > 0 ? '-' + printService.formatMoney(item.discountValue!) : '-' }}</td>
+                        <td class="num"><strong>{{ printService.formatMoney(item.subtotal) }}</strong></td>
+                      }
                     </tr>
                   }
                 </tbody>
               </table>
 
-              <section class="sheet-totals">
-                <div><span>Subtotal</span><strong>{{ printService.formatMoney(doc.subtotal) }}</strong></div>
-                @if (doc.discount > 0) {
-                  <div><span>Descontos</span><strong>-{{ printService.formatMoney(doc.discount) }}</strong></div>
+              @if (doc.hideFinancialValues) {
+                @if (doc.operationalSummary) {
+                  <section class="sheet-totals">
+                    <div><span>Resumo Operacional</span><strong>{{ doc.operationalSummary }}</strong></div>
+                  </section>
                 }
-                @if ((doc.freight ?? 0) > 0) {
-                  <div><span>Frete</span><strong>{{ printService.formatMoney(doc.freight!) }}</strong></div>
-                }
-                <div class="grand-total"><span>Total Líquido</span><strong>{{ printService.formatMoney(doc.total) }}</strong></div>
-              </section>
+              } @else {
+                <section class="sheet-totals">
+                  <div><span>Subtotal</span><strong>{{ printService.formatMoney(doc.subtotal) }}</strong></div>
+                  @if (doc.discount > 0) {
+                    <div><span>Descontos</span><strong>-{{ printService.formatMoney(doc.discount) }}</strong></div>
+                  }
+                  @if ((doc.freight ?? 0) > 0) {
+                    <div><span>Frete</span><strong>{{ printService.formatMoney(doc.freight!) }}</strong></div>
+                  }
+                  <div class="grand-total"><span>Total Líquido</span><strong>{{ printService.formatMoney(doc.total) }}</strong></div>
+                </section>
+              }
 
               @if (doc.payments.length > 0 || doc.paymentCondition) {
                 <section class="sheet-payments">

@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, Injector, inject, signal } from '@angular/core';
 
+import type { ModalidadeEntrega } from './models/logistics.models';
 import type { DescontoTipo } from './models/sales-pdv.models';
 import type { PdvDraftRuntime } from './offline/pdv-draft-persistence';
 
@@ -9,6 +10,7 @@ export interface PdvCartDraftItem {
   descontoTipo: DescontoTipo;
   descontoPercentual: number;
   descontoValor: number;
+  modalidadeEntrega?: ModalidadeEntrega;
 }
 
 export interface PdvDraftSplitPaymentLine {
@@ -32,6 +34,11 @@ export interface PdvDraftState {
   descontoPercentual: number;
   descontoValor: number;
   motivoDesconto: string;
+  tipoEntrega?: ModalidadeEntrega;
+  enderecoEntregaId?: number | null;
+  valorFrete?: number;
+  dataEntregaPrevista?: string;
+  janelaEntregaId?: number | null;
   items: PdvCartDraftItem[];
   splitPayments: PdvDraftSplitPaymentLine[];
   updatedAt: number;

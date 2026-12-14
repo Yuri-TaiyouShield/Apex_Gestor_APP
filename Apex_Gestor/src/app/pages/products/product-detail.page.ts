@@ -124,7 +124,14 @@ import {
                     <div><dt>Custo médio</dt><dd class="apex-mono">{{ formatMoney(item.custo) }}</dd></div>
                     <div><dt>Margem (%)</dt><dd>{{ item.margem ?? '-' }}</dd></div>
                     <div><dt>Saldo atual / mínimo</dt><dd class="apex-mono">{{ item.quantidadeEstoque }} / mín. {{ item.estoqueMinimo ?? 0 }}</dd></div>
+                    <div><dt>Disponível vs Reservado</dt><dd class="apex-mono">{{ availableStock(item) }} disp. / {{ item.quantidadeReservada ?? 0 }} res.</dd></div>
                     <div><dt>Localização</dt><dd>{{ item.localizacao || '-' }}</dd></div>
+                    <div><dt>Peso bruto / líquido</dt><dd class="apex-mono">{{ item.pesoBrutoKg ?? '-' }} kg / {{ item.pesoLiquidoKg ?? '-' }} kg</dd></div>
+                    <div><dt>Volume / Dimensões</dt><dd class="apex-mono">{{ item.volumeM3 ?? '-' }} m³ ({{ item.alturaCm ?? '-' }}×{{ item.larguraCm ?? '-' }}×{{ item.comprimentoCm ?? '-' }} cm)</dd></div>
+                    <div><dt>Regras logísticas</dt><dd>{{ logisticsFlagsSummary(item) }}</dd></div>
+                    @if (item.cuidadosEspeciais) {
+                      <div class="span-2"><dt>Cuidados especiais</dt><dd>{{ item.cuidadosEspeciais }}</dd></div>
+                    }
                     <div><dt>Aquisição</dt><dd>{{ formatDate(item.dataAquisicao) }}</dd></div>
                     <div><dt>Situação fiscal</dt><dd>{{ item.situacaoFiscal || '-' }}</dd></div>
                     <div><dt>NCM / CFOP</dt><dd class="apex-mono">{{ item.ncm || '-' }} / {{ item.cfop || '-' }}</dd></div>
@@ -194,6 +201,21 @@ export class ProductDetailPage {
 
   formatDate(value?: string): string {
     return date(value);
+  }
+
+  availableStock(item: Produto): number {
+    return Math.max(0, Number(item.quantidadeEstoque || 0) - Number(item.quantidadeReservada || 0));
+  }
+
+  logisticsFlagsSummary(item: Produto): string {
+    const flags: string[] = [];
+    if (item.fragil) flags.push('Frágil');
+    if (item.exigeExpedicao) flags.push('Exige expedição');
+    if (item.disponivelAreaVenda !== false) flags.push('Área de venda');
+    if (item.controlaLote) flags.push('Lote');
+    if (item.controlaSerie) flags.push('Série');
+    if (item.exigeValidade) flags.push('Validade');
+    return flags.length > 0 ? flags.join(' · ') : 'Padrão';
   }
 
   goBack(): void {

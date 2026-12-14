@@ -1,4 +1,5 @@
 import { Cliente, Produto } from './catalog.models';
+import type { ModalidadeEntrega } from './logistics.models';
 import { PageQueryParams } from './pagination.models';
 import { CondicaoPagamento, FormaPagamento } from './sales-pdv.models';
 
@@ -53,6 +54,8 @@ export interface OrcamentoComercial {
   valorDesconto: number;
   valorFrete: number;
   valorLiquido: number;
+  modalidadeEntrega?: ModalidadeEntrega | null;
+  prazoEntregaDias?: number | null;
   status: StatusOrcamentoComercial;
   vendaConvertidaId?: number | null;
   whatsappMensagemId?: string | null;
@@ -91,6 +94,8 @@ export interface CriarOrcamentoComercialRequest {
   descontoGeralPct?: number;
   valorFrete?: number;
   condicaoPagamentoDescricao?: string | null;
+  modalidadeEntrega?: ModalidadeEntrega | null;
+  prazoEntregaDias?: number | null;
   observacoes?: string | null;
   itens: OrcamentoComercialItemRequest[];
   idempotencyKey?: string;
@@ -116,6 +121,8 @@ export interface OrcamentoConversaoVendaPayload {
   valorDesconto: number;
   valorFrete: number;
   valorLiquido: number;
+  modalidadeEntrega?: ModalidadeEntrega | null;
+  prazoEntregaDias?: number | null;
   status: StatusOrcamentoComercial;
   jaConvertidoIdempotente: boolean;
   itens: OrcamentoComercialItem[];

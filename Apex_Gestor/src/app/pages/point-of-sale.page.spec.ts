@@ -345,4 +345,85 @@ describe('PointOfSalePage', () => {
     await cmp.confirmAndCheckout();
     expect(apiSpy.checkoutVenda).toHaveBeenCalled();
   });
+
+  it('aplica acoes 1-clique, ajuste por item, inclui frete no modal de confirmacao e classifica 3 fluxos logisticos no PDV', async () => {
+    const dialogSpy = jasmine.createSpy('confirm').and.resolveTo(true);
+    TestBed.overrideProvider(DialogService, {
+      useValue: { confirm: dialogSpy, prompt: () => Promise.resolve('2.5'), active: signal(null) }
+    });
+    Object.assign(apiSpy, {
+      classificarModalidade: jasmine.createSpy('classificarModalidade').and.returnValue(
+        of({
+          modalidadeDominante: 'RETIRADA_EXPEDICAO',
+          pedidoHibrido: false,
+          pesoTotalKg: 45,
+          volumeTotalM3: 0.4,
+          itens: [
+            {
+              produtoId: 10,
+              descricao: 'Mouse Gamer RGB',
+              quantidade: 2,
+              modalidadeSugerida: 'RETIRADA_EXPEDICAO',
+              modalidadesPermitidas: ['RETIRADA_EXPEDICAO', 'ENTREGA_DOMICILIO'],
+              motivo: 'Excede limite balcao',
+              pesoTotalKg: 45,
+              volumeTotalM3: 0.4,
+              saldoVendavel: 15,
+              exigeExpedicao: true,
+              disponivelAreaVenda: false
+            }
+          ]
+        })
+      ),
+      consultarDisponibilidadeLogistica: jasmine.createSpy('consultarDisponibilidadeLogistica').and.returnValue(
+        of([
+          {
+            dataEntrega: '2026-12-10',
+            janelaId: 1,
+            janelaCodigo: 'MANHA',
+            janelaNome: 'Manha',
+            horaInicio: '08:00',
+            horaFim: '12:00',
+            modalidade: 'ENTREGA_DOMICILIO',
+            regiaoId: 1,
+            capacidadePedidos: 10,
+            pedidosAlocados: 2,
+            vagasRestantes: 8,
+            capacidadePesoKg: 2000,
+            pesoAlocadoKg: 500,
+            capacidadeVolumeM3: 10,
+            volumeAlocadoM3: 2,
+            bloqueado: false,
+            motivoBloqueio: null
+          }
+        ])
+      )
+    });
+
+    const fixture = TestBed.createComponent(PointOfSalePage);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    cmp.addToCart(sampleProducts[0], 2);
+    expect(cmp.classificacaoGlobal()?.modalidadeDominante).toBe('RETIRADA_EXPEDICAO');
+
+    cmp.applyGlobalModalidade('ENTREGA_DOMICILIO');
+    expect(cmp.requiresDeliveryDetails()).toBeTrue();
+    expect(cmp.availableWindows().length).toBe(1);
+    expect(cmp.availableWindows()[0].vagasRestantes).toBe(8);
+
+    cmp.valorFrete = 30;
+    await cmp.confirmAndCheckout();
+    expect(dialogSpy).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        message: jasmine.stringMatching(/230,00.*frete.*30,00/)
+      })
+    );
+
+    cmp.addToCart(sampleProducts[0], 1);
+    cmp.onItemModalidadeChange(cmp.cart[0], 'RETIRADA_EXPEDICAO');
+    expect(cmp.tipoEntrega).toBe('RETIRADA_EXPEDICAO');
+    expect(cmp.modalidadeLabel('ENTREGA_DOMICILIO')).toBe('Entrega Domicílio');
+    expect(cmp.roundMoneyValue(10.125)).toBe(10.13);
+  });
 });

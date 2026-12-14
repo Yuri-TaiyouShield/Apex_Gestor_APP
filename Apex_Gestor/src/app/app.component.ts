@@ -139,9 +139,10 @@ export class AppComponent implements OnInit {
       principal: 'Principal',
       operacao: 'Operação',
       gestao: 'Gestão',
+      logistica: 'Logística e Entregas',
       admin: 'Administração'
     };
-    return (['principal', 'operacao', 'gestao', 'admin'] as const)
+    return (['principal', 'operacao', 'gestao', 'logistica', 'admin'] as const)
       .map((group) => ({
         group,
         label: labels[group],

@@ -325,5 +325,10 @@ describe('CashierPage', () => {
     cmp.handleShortcut(new KeyboardEvent('keydown', { key: 'F9' }));
     cmp.handleShortcut(new KeyboardEvent('keydown', { key: 'F10' }));
     window.dispatchEvent(new Event('apex-filial-changed'));
+
+    expect(cmp.deliveryBadgeLabel('ENTREGA_DOMICILIO')).toBe('Entrega Domicílio');
+    expect(cmp.deliveryBadgeLabel('RETIRADA_EXPEDICAO')).toBe('Retira Expedição');
+    expect(cmp.deliveryBadgeLabel(undefined)).toBe('No Ato');
+    cmp.goToScheduleOrder(88);
   });
 });

@@ -16,6 +16,7 @@ import {
   USER_VIEW_ROLES
 } from './pages/tier-b-role-policies';
 import { ApexFeatureKey } from './core/feature-menu.config';
+import { LOGISTICS_ROUTES } from './pages/logistics/logistics.routes';
 
 const MANAGER_ROLES = ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_GERENTE'];
 const ADMIN_MANAGEMENT_ROLES = [...MANAGER_ROLES, 'ROLE_ADMIN_MASTER', 'ROLE_ADMINISTRACAO'];
@@ -35,6 +36,9 @@ const STAFF_DASHBOARD_ROLES = [
   'ROLE_CAIXA',
   'ROLE_DESPACHANTE',
   'ROLE_ESTOQUISTA',
+  'ROLE_MOTORISTA',
+  'ROLE_SEPARADOR',
+  'ROLE_CONFERENTE',
   'ROLE_ADVOGADO',
   'ROLE_SUPERVISOR'
 ];
@@ -191,6 +195,14 @@ export const routes: Routes = [
     path: 'quotes',
     loadChildren: () => import('./pages/quotes/quotes.routes').then((m) => m.QUOTES_ROUTES)
   },
+  {
+    path: 'logistics',
+    pathMatch: 'full',
+    redirectTo: 'logistics/schedules'
+  },
+  ...LOGISTICS_ROUTES
+    .filter((r) => Boolean(r.path))
+    .map((r) => ({ ...r, path: `logistics/${r.path}` })),
   {
     path: 'invoice-entry',
     title: 'Entrada de NF',

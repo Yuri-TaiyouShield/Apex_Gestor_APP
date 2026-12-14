@@ -138,6 +138,7 @@ import {
                   <div><dt>Telefone</dt><dd>{{ formatPhone(q.clienteTelefone) }}</dd></div>
                   <div><dt>Validade</dt><dd>{{ formatDate(q.validade) }}</dd></div>
                   <div><dt>Condição comercial</dt><dd>{{ q.condicaoPagamentoDescricao || 'A combinar' }}</dd></div>
+                  <div><dt>Modalidade / Prazo</dt><dd>{{ q.modalidadeEntrega || 'RETIRADA_IMEDIATA' }}{{ q.prazoEntregaDias !== undefined && q.prazoEntregaDias !== null ? ' · ' + q.prazoEntregaDias + ' dia(s)' : '' }}</dd></div>
                   <div><dt>Vendedor</dt><dd>{{ q.vendedorNome || (q.vendedorUsuarioId ? '#' + q.vendedorUsuarioId : '-') }}</dd></div>
                   @if (q.observacoes) {
                     <div class="span-full"><dt>Observações</dt><dd>{{ q.observacoes }}</dd></div>
@@ -467,8 +468,16 @@ export class QuoteDetailPage {
       return;
     }
     this.converting.set(true);
-    this.quotesApi
-      .convertToSale(q.id)
+    const convertBody = {
+      ...(q.modalidadeEntrega ? { modalidadeEntrega: q.modalidadeEntrega } : {}),
+      ...(q.prazoEntregaDias !== undefined && q.prazoEntregaDias !== null
+        ? { prazoEntregaDias: q.prazoEntregaDias }
+        : {})
+    };
+    const convert$ = Object.keys(convertBody).length > 0
+      ? this.quotesApi.convertToSale(q.id, convertBody)
+      : this.quotesApi.convertToSale(q.id);
+    convert$
       .pipe(
         catchError((err) => {
           this.toast.danger(parseApiError(err, 'Não foi possível converter o orçamento em venda.').message);

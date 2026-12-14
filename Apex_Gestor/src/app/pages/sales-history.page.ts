@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import {
   IonButton,
   IonCard,
@@ -22,13 +23,14 @@ import { catchError, finalize, of } from 'rxjs';
 
 import { parseApiError } from '../core/api-error';
 import { ApexApiService } from '../core/apex-api.service';
-import { Venda, VendaDevolucaoRequest, VendaStatus } from '../core/models';
+import { AgendamentoEntrega, ModalidadeEntrega, Venda, VendaDevolucaoRequest, VendaStatus } from '../core/models';
 import { CommercialDocumentPrintService } from '../core/printing/commercial-document-print.service';
 import { SessionService } from '../core/session.service';
 import { DialogService } from '../core/ui/dialog.service';
 import { ToastService } from '../core/ui/toast.service';
 import { currency, date } from '../core/view-utils';
 import { ApexPrintPreviewModalComponent } from '../shared/ui/apex-print-preview-modal.component';
+import { agendamentoStatusLabel } from './logistics/logistics.constants';
 
 @Component({
   standalone: true,
@@ -65,9 +67,9 @@ import { ApexPrintPreviewModalComponent } from '../shared/ui/apex-print-preview-
           }
         </div>
       }
-      <ion-card class="data-card"><ion-card-content><div class="table-wrap"><table><thead><tr><th>ID</th><th>Status</th><th>Cliente / vendedor</th><th>Itens</th><th>Total</th><th>Data</th><th>Ações</th></tr></thead><tbody>
-        @for (sale of sales(); track sale.idVenda) { <tr><td><strong>#{{ sale.idVenda }}</strong><small>{{ sale.numeroVenda }}</small></td><td><span class="status-pill" [class.active]="sale.status === 'FINALIZADA' || sale.status === 'PAGA'">{{ sale.status }}</span>@if (sale.motivoRecusa) { <small>Motivo: {{ sale.motivoRecusa }}</small> }</td><td>{{ sale.clienteNome }}<small>{{ sale.usuarioNome }}</small></td><td>{{ sale.itens.length }}<small>@for (item of sale.itens; track item.produtoId) { {{ item.quantidade }}× {{ item.descricao }} · }</small></td><td>{{ money(sale.valorTotal) }}@if ((sale.valorSaldoPendente ?? 0) > 0) { <small>Saldo: {{ money(sale.valorSaldoPendente!) }}</small> }</td><td>{{ asDate(sale.dataVenda) }}</td><td><ion-button size="small" fill="outline" (click)="select(sale)">Detalhes</ion-button></td></tr> }
-        @empty { <tr><td colspan="7"><div class="empty-state">Nenhuma venda encontrada para os filtros.</div></td></tr> }
+      <ion-card class="data-card"><ion-card-content><div class="table-wrap"><table><thead><tr><th>ID</th><th>Status</th><th>Logística</th><th>Cliente / vendedor</th><th>Itens</th><th>Total</th><th>Data</th><th>Ações</th></tr></thead><tbody>
+        @for (sale of sales(); track sale.idVenda) { <tr><td><strong>#{{ sale.idVenda }}</strong><small>{{ sale.numeroVenda }}</small></td><td><span class="status-pill" [class.active]="sale.status === 'FINALIZADA' || sale.status === 'PAGA'">{{ sale.status }}</span>@if (sale.motivoRecusa) { <small>Motivo: {{ sale.motivoRecusa }}</small> }</td><td><span class="status-pill">{{ deliveryBadgeLabel(sale.tipoEntrega) }}</span>@if ((sale.valorFrete ?? 0) > 0) { <small>Frete {{ money(sale.valorFrete!) }}</small> }</td><td>{{ sale.clienteNome }}<small>{{ sale.usuarioNome }}</small></td><td>{{ sale.itens.length }}<small>@for (item of sale.itens; track item.produtoId) { {{ item.quantidade }}× {{ item.descricao }} · }</small></td><td>{{ money(sale.valorTotal) }}@if ((sale.valorSaldoPendente ?? 0) > 0) { <small>Saldo: {{ money(sale.valorSaldoPendente!) }}</small> }</td><td>{{ asDate(sale.dataVenda) }}</td><td><ion-button size="small" fill="outline" (click)="select(sale)">Detalhes</ion-button></td></tr> }
+        @empty { <tr><td colspan="8"><div class="empty-state">Nenhuma venda encontrada para os filtros.</div></td></tr> }
       </tbody></table></div></ion-card-content></ion-card>
 
       @if (selected(); as sale) {
@@ -138,6 +140,30 @@ import { ApexPrintPreviewModalComponent } from '../shared/ui/apex-print-preview-
             </section>
 
             <section class="subblock">
+              <div class="logistics-detail-head">
+                <strong>Entregas e Agendamentos ({{ saleSchedules().length }})</strong>
+                <ion-button size="small" fill="outline" (click)="goToScheduleOrder(sale.idVenda)">
+                  Agendar / Dividir Entrega
+                </ion-button>
+              </div>
+              @if (saleSchedules().length > 0) {
+                <div class="payments-list">
+                  @for (ag of saleSchedules(); track ag.id) {
+                    <div class="payment-row">
+                      <span>
+                        <strong>{{ ag.codigoAgendamento || ('#' + ag.id) }} · {{ deliveryBadgeLabel(ag.modalidade) }}</strong>
+                        <small>{{ ag.dataAgendada ? asDate(ag.dataAgendada) : '-' }} {{ ag.janelaNome ? '· ' + ag.janelaNome : '' }} · {{ scheduleStatusLabel(ag.status) }}</small>
+                      </span>
+                      <strong>{{ ag.itens.length }} item(ns)</strong>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <p class="muted-note">Modalidade da venda: {{ deliveryBadgeLabel(sale.tipoEntrega) }}. Nenhum agendamento logístico vinculado ainda.</p>
+              }
+            </section>
+
+            <section class="subblock">
               <strong>Observações individuais da venda</strong>
               <small class="muted-note">Alterar estas observações atualiza apenas esta venda, sem afetar o cadastro do cliente ou outras compras.</small>
               <ion-item>
@@ -170,17 +196,18 @@ import { ApexPrintPreviewModalComponent } from '../shared/ui/apex-print-preview-
     </main></ion-content>
   `,
   styles: [`
-    .filter-bar{align-items:center;background:var(--apex-bg-surface);border:1px solid var(--apex-border);border-radius:8px;display:grid;gap:8px;grid-template-columns:minmax(260px,1fr) 220px auto;margin-bottom:12px;padding:8px}.filter-bar ion-searchbar{padding:0}td small{color:var(--apex-muted);display:block;font-size:.74rem;margin-top:3px}.detail-card{margin-top:12px}.stack{display:grid;gap:12px}.detail-grid{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}.detail-grid span{background:var(--apex-card-muted);border:1px solid var(--apex-border);border-radius:8px;padding:10px}.detail-grid small,.detail-grid strong{display:block}.detail-grid small{color:var(--apex-muted)}.subblock{border:1px solid var(--apex-border);border-radius:10px;display:grid;gap:8px;padding:12px}.payments-list{display:grid;gap:6px}.payment-row{align-items:center;border-bottom:1px solid var(--apex-border);display:flex;justify-content:space-between;padding:6px 0}.payment-row small{color:var(--apex-muted);display:block}.muted-note{color:var(--apex-muted);font-size:.82rem;margin:0}.return-actions,.print-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.receipt-preview{background:var(--apex-bg-input);border:1px solid var(--apex-border);border-radius:8px;font-size:.76rem;margin:0;max-height:220px;overflow:auto;padding:10px}@media(max-width:800px){.filter-bar,.detail-grid{grid-template-columns:1fr}}
+    .filter-bar{align-items:center;background:var(--apex-bg-surface);border:1px solid var(--apex-border);border-radius:8px;display:grid;gap:8px;grid-template-columns:minmax(260px,1fr) 220px auto;margin-bottom:12px;padding:8px}.filter-bar ion-searchbar{padding:0}td small{color:var(--apex-muted);display:block;font-size:.74rem;margin-top:3px}.detail-card{margin-top:12px}.stack{display:grid;gap:12px}.detail-grid{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}.detail-grid span{background:var(--apex-card-muted);border:1px solid var(--apex-border);border-radius:8px;padding:10px}.detail-grid small,.detail-grid strong{display:block}.detail-grid small{color:var(--apex-muted)}.subblock{border:1px solid var(--apex-border);border-radius:10px;display:grid;gap:8px;padding:12px}.logistics-detail-head{align-items:center;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between}.payments-list{display:grid;gap:6px}.payment-row{align-items:center;border-bottom:1px solid var(--apex-border);display:flex;justify-content:space-between;padding:6px 0}.payment-row small{color:var(--apex-muted);display:block}.muted-note{color:var(--apex-muted);font-size:.82rem;margin:0}.return-actions,.print-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.receipt-preview{background:var(--apex-bg-input);border:1px solid var(--apex-border);border-radius:8px;font-size:.76rem;margin:0;max-height:220px;overflow:auto;padding:10px}@media(max-width:800px){.filter-bar,.detail-grid{grid-template-columns:1fr}}
   `]
 })
 export class SalesHistoryPage {
   private readonly api = inject(ApexApiService);
+  private readonly router = inject(Router);
   private readonly session = inject(SessionService);
   private readonly dialog = inject(DialogService);
   private readonly toast = inject(ToastService);
   private readonly printService = inject(CommercialDocumentPrintService);
-  readonly sales = signal<Venda[]>([]); readonly selected = signal<Venda | null>(null); readonly loading = signal(false); readonly savingNotes = signal(false); readonly message = signal(''); readonly error = signal(false); readonly receiptPreview = signal('');
-  readonly money = currency; readonly asDate = date; query = ''; status = '';
+  readonly sales = signal<Venda[]>([]); readonly selected = signal<Venda | null>(null); readonly saleSchedules = signal<AgendamentoEntrega[]>([]); readonly loading = signal(false); readonly savingNotes = signal(false); readonly message = signal(''); readonly error = signal(false); readonly receiptPreview = signal('');
+  readonly money = currency; readonly asDate = date; readonly scheduleStatusLabel = agendamentoStatusLabel; query = ''; status = '';
   editObservacao = '';
   editObservacaoEntrega = '';
   editObservacaoFinanceira = '';
@@ -198,6 +225,20 @@ export class SalesHistoryPage {
     this.editObservacao = sale.observacao ?? '';
     this.editObservacaoEntrega = sale.observacaoEntrega ?? '';
     this.editObservacaoFinanceira = sale.observacaoFinanceira ?? '';
+    this.saleSchedules.set([]);
+    this.api.listarAgendamentosPorVenda?.(sale.idVenda)
+      ?.pipe(catchError(() => of([] as AgendamentoEntrega[])))
+      .subscribe((rows) => this.saleSchedules.set(rows));
+  }
+
+  deliveryBadgeLabel(tipo?: ModalidadeEntrega): string {
+    if (tipo === 'ENTREGA_DOMICILIO') return 'Entrega Domicílio';
+    if (tipo === 'RETIRADA_EXPEDICAO') return 'Retira Expedição';
+    return 'No Ato';
+  }
+
+  goToScheduleOrder(vendaId: number): void {
+    void this.router.navigate(['/logistics/pending-orders'], { queryParams: { vendaId } });
   }
 
   openSalePrintPreview(sale: Venda): void {

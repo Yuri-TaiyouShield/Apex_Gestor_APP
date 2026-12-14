@@ -46,8 +46,26 @@ describe('SalesHistoryPage', () => {
       pagamentos: [{ formaPagamentoId: 1, nome: 'Dinheiro', valorPago: 95, numeroParcelas: 1 }]
     };
 
-    const apiSpy = jasmine.createSpyObj<ApexApiService>('ApexApiService', ['salesHistory']);
+    const apiSpy = jasmine.createSpyObj<ApexApiService>('ApexApiService', [
+      'salesHistory',
+      'listarAgendamentosPorVenda'
+    ]);
     apiSpy.salesHistory.and.returnValue(of([sale]));
+    apiSpy.listarAgendamentosPorVenda.and.returnValue(
+      of([
+        {
+          id: 901,
+          codigoAgendamento: 'AG-901',
+          vendaId: 301,
+          clienteId: 1,
+          modalidade: 'RETIRADA_EXPEDICAO',
+          status: 'PRONTO_RETIRADA',
+          dataAgendada: '2026-12-05',
+          janelaNome: 'Manha',
+          itens: [{ produtoId: 1, descricaoProduto: 'Cafe Especial', quantidadeSolicitada: 1 }]
+        }
+      ])
+    );
 
     TestBed.configureTestingModule({
       imports: [SalesHistoryPage],
@@ -67,6 +85,9 @@ describe('SalesHistoryPage', () => {
     const cmp = fixture.componentInstance;
 
     cmp.select(sale);
+    fixture.detectChanges();
+    expect(cmp.saleSchedules().length).toBe(1);
+    expect(cmp.scheduleStatusLabel('PRONTO_RETIRADA')).toBe('Pronto p/ Retirada');
     await cmp.reprintSaleReceipt(sale);
 
     expect(cmp.receiptPreview()).toContain('REIMPRESSAO V-1-00000301');
@@ -185,5 +206,8 @@ describe('SalesHistoryPage', () => {
     cmp.ionViewWillEnter();
     expect(cmp.error()).toBeTrue();
     expect(cmp.message()).toBe('Falha de rede');
+
+    expect(cmp.deliveryBadgeLabel('ENTREGA_DOMICILIO')).toBe('Entrega Domicílio');
+    cmp.goToScheduleOrder(302);
   });
 });

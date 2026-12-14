@@ -37,3 +37,12 @@ export { ApexFormSectionComponent } from './form-section/apex-form-section.compo
 export { ApexFormActionsComponent } from './form-actions/apex-form-actions.component';
 export { ApexErrorSummaryComponent } from './error-summary/apex-error-summary.component';
 export { ApexLogoComponent } from './apex-logo/apex-logo.component';
+export {
+  ApexSignaturePadComponent,
+  type ApexSignatureResult
+} from './signature-pad/apex-signature-pad.component';
+export {
+  ApexPhotoCaptureComponent,
+  type ApexPhotoCaptureResult
+} from './photo-capture/apex-photo-capture.component';
+export { ApexDeliveryTimelineComponent } from './delivery-timeline/apex-delivery-timeline.component';

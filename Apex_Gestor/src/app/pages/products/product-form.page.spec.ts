@@ -193,7 +193,9 @@ describe('ProductFormPage', () => {
 
     component.save(false);
     const payload = apiSpy.create.calls.mostRecent().args[1] as Partial<Produto>;
-    expect(payload.permiteFracionado).toBeTrue();
+    expect(payload.permiteVendaFracionada).toBeTrue();
+    expect(payload.quantidadeEstoque).toBe(12.375);
+    expect(payload.estoqueMinimo).toBe(2.5);
     expect(payload.casasDecimaisQuantidade).toBe(4);
   });
 });

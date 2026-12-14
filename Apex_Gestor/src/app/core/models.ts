@@ -7,3 +7,4 @@ export * from './models/finance-core.models';
 export * from './models/finance-planning.models';
 export * from './models/fiscal.models';
 export * from './models/commercial.models';
+export * from './models/logistics.models';

@@ -19,7 +19,10 @@ export type ApexRole =
   | 'ROLE_CONTADOR'
   | 'ROLE_ADVOGADO'
   | 'ROLE_SUPERVISOR'
-  | 'ROLE_ESTOQUISTA';
+  | 'ROLE_ESTOQUISTA'
+  | 'ROLE_MOTORISTA'
+  | 'ROLE_SEPARADOR'
+  | 'ROLE_CONFERENTE';
 
 export interface Identifiable {
   [key: string]: unknown;
@@ -35,6 +38,12 @@ export interface Endereco {
   uf?: string;
   numero?: string;
   complemento?: string;
+  referencia?: string;
+  instrucoesAcesso?: string;
+  regiaoEntregaId?: number | null;
+  padraoEntrega?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface Usuario {

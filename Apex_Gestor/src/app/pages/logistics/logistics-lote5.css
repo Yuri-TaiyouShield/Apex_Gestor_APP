@@ -1,0 +1,242 @@
+/* Estilos especificos do Lote 5 (Dashboard 15 Contadores + SVG, Ocorrencias & Retornos, Indicadores OTIF e 20 Relatorios) */
+
+.l5-counter-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+}
+
+.l5-counter-card {
+  align-items: start;
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-text-primary);
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  text-align: left;
+  transition: border-color var(--apex-duration-fast) var(--apex-ease),
+    box-shadow var(--apex-duration-fast) var(--apex-ease);
+}
+
+.l5-counter-card.is-clickable {
+  cursor: pointer;
+  font-family: inherit;
+  width: 100%;
+}
+
+.l5-counter-card.is-clickable:hover {
+  border-color: var(--apex-brand-primary);
+  box-shadow: var(--apex-shadow-sm);
+}
+
+.l5-counter-card.tone-danger {
+  border-left: 4px solid var(--apex-status-danger);
+}
+
+.l5-counter-card.tone-warning {
+  border-left: 4px solid var(--apex-status-warning);
+}
+
+.l5-counter-card.tone-success {
+  border-left: 4px solid var(--apex-status-success);
+}
+
+.l5-counter-card.tone-info {
+  border-left: 4px solid var(--apex-brand-primary);
+}
+
+.l5-counter-card.tone-neutral {
+  border-left: 4px solid var(--apex-border-strong);
+}
+
+.l5-counter-head {
+  align-items: center;
+  color: var(--apex-text-muted);
+  display: flex;
+  font-size: var(--apex-font-size-xs);
+  font-weight: 700;
+  gap: 6px;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.l5-counter-value {
+  color: var(--apex-text-primary);
+  font-size: 1.55rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.l5-charts-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.l5-chart-card {
+  display: grid;
+  gap: 10px;
+}
+
+.l5-chart-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.l5-chart-head h2,
+.l5-section-title {
+  color: var(--apex-text-primary);
+  font-size: var(--apex-font-size-md);
+  font-weight: 750;
+  margin: 0;
+}
+
+.l5-mode-switch {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.l5-mode-btn {
+  background: var(--apex-bg-surface-muted);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-sm);
+  color: var(--apex-text-secondary);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--apex-font-size-2xs);
+  font-weight: 700;
+  padding: 4px 8px;
+}
+
+.l5-mode-btn.is-active {
+  background: var(--apex-primary-soft);
+  border-color: var(--apex-brand-primary);
+  color: var(--apex-text-primary);
+}
+
+.l5-resumo-strip {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.l5-resumo-pill {
+  background: var(--apex-bg-surface-muted);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+}
+
+.l5-resumo-pill span {
+  color: var(--apex-text-muted);
+  font-size: var(--apex-font-size-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.l5-resumo-pill strong {
+  color: var(--apex-text-primary);
+  font-size: var(--apex-font-size-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.l5-catalog-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+
+.l5-catalog-btn {
+  align-items: start;
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-text-primary);
+  cursor: pointer;
+  display: grid;
+  font-family: inherit;
+  gap: 4px;
+  padding: 10px 12px;
+  text-align: left;
+  transition: border-color var(--apex-duration-fast) var(--apex-ease),
+    background var(--apex-duration-fast) var(--apex-ease);
+}
+
+.l5-catalog-btn:hover {
+  border-color: var(--apex-border-strong);
+}
+
+.l5-catalog-btn.is-active {
+  background: var(--apex-primary-soft);
+  border-color: var(--apex-brand-primary);
+}
+
+.l5-catalog-btn strong {
+  font-size: var(--apex-font-size-xs);
+  font-weight: 750;
+}
+
+.l5-catalog-btn span {
+  color: var(--apex-text-muted);
+  font-size: var(--apex-font-size-2xs);
+  line-height: 1.35;
+}
+
+.l5-triage-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.l5-banner-info {
+  align-items: center;
+  background: var(--apex-primary-soft);
+  border: 1px solid var(--apex-brand-primary);
+  border-left: 4px solid var(--apex-brand-primary);
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-text-primary);
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.l5-upload-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.l5-evidence-card {
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.l5-evidence-img {
+  background: var(--apex-bg-surface-muted);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-sm);
+  max-height: 220px;
+  object-fit: contain;
+  width: 100%;
+}
+
+@media (max-width: 960px) {
+  .l5-charts-grid,
+  .l5-triage-grid {
+    grid-template-columns: 1fr;
+  }
+}

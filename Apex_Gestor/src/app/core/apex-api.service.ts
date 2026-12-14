@@ -7,6 +7,7 @@ import type { CashierApiService } from './api/cashier-api.service';
 import type { CatalogApiService } from './api/catalog-api.service';
 import type { FinanceApiService } from './api/finance-api.service';
 import type { FiscalApiService } from './api/fiscal-api.service';
+import type { LogisticsApiService } from './api/logistics-api.service';
 import type { CheckoutVendaPayload, SalesApiService } from './api/sales-api.service';
 import type { B2cCartMergeRequest, B2cCartMergeResponse } from './models/auth.models';
 import type { Cliente, EstoqueMovimentacao, Fornecedor, Produto } from './models/catalog.models';
@@ -110,6 +111,86 @@ import type {
 } from './models/fiscal.models';
 import type { PageQueryParams, PageResponse } from './models/pagination.models';
 import type {
+  AbrirRetornoRequest,
+  AdicionarOrdensCargaRequest,
+  AgendamentoEntrega,
+  AgendamentoListQuery,
+  AprovarDivergenciaRequest,
+  AtualizarCargaRequest,
+  AutorizarSaidaRequest,
+  BiparSeparacaoRequest,
+  CalendarioAgendamentoDiaResponse,
+  CalendarioAgendamentoQuery,
+  CancelarAgendamentoRequest,
+  CancelarCargaRequest,
+  CancelarOrdemEntregaRequest,
+  CancelarSeparacaoRequest,
+  CargaListQuery,
+  CargaResponse,
+  CatalogoRelatorioItemDto,
+  ChecklistSaidaResponse,
+  ChegadaResponse,
+  ClassificarModalidadeRequest,
+  ClassificarModalidadeResponse,
+  ComprovanteEntregaResponse,
+  ConferenciaResponse,
+  ConferirRetornoRequest,
+  CriarAgendamentoRequest,
+  CriarCargaRequest,
+  CriarOcorrenciaRequest,
+  CriarOrdemEntregaRequest,
+  CriarSeparacaoRequest,
+  CriarVolumeRequest,
+  DashboardLogisticaQuery,
+  DashboardLogisticaResponse,
+  DisponibilidadeQuery,
+  DisponibilidadeSlotResponse,
+  DivergenciaSeparacaoResponse,
+  EncerrarCargaRequest,
+  EncerrarCargaResponse,
+  EntregarBalcaoRequest,
+  EvidenciaArquivoResponse,
+  FiltroRelatorioLogistico,
+  FinalizarCarregamentoRequest,
+  FinalizarSeparacaoRequest,
+  FormatoExportacaoRelatorio,
+  GerarVolumesRequest,
+  IndicadoresLogisticaResponse,
+  IniciarConferenciaRequest,
+  LogisticsParametrosFilial,
+  MotoristaCargaResponse,
+  NotificacaoOutboxListQuery,
+  NotificacaoOutboxResponse,
+  OcorrenciaListQuery,
+  OcorrenciaResponse,
+  OrdemEntregaListQuery,
+  OrdemEntregaResponse,
+  PedidoPendenteLogistica,
+  QuestionarioQualidadeResponse,
+  ReagendarAgendamentoRequest,
+  ReagendarDestinoOrdemRequest,
+  RegistrarCarregamentoRequest,
+  RegistrarChegadaRequest,
+  RegistrarConferenciaRequest,
+  RegistrarPodRequest,
+  RegistrarQuestionarioRequest,
+  RelatorioLogisticoResponse,
+  ReordenarParadasRequest,
+  RetornoListQuery,
+  RetornoMercadoriaResponse,
+  RomaneioConsolidadoClientesResponse,
+  SeparacaoFilaResumoResponse,
+  SeparacaoListQuery,
+  SeparacaoLoteResponse,
+  SepararItemRequest,
+  TimelineOrdemResponse,
+  TipoRelatorioLogistico,
+  TratarOcorrenciaRequest,
+  UploadEvidenciaBase64Request,
+  UploadEvidenciaMultipartParams,
+  VincularDocumentoRequest
+} from './models/logistics.models';
+import type {
   CaixaFecharOperacaoPayload,
   CaixaFecharSessaoPayload,
   CaixaOperacaoConferencia,
@@ -137,6 +218,8 @@ const loadFiscal = (): Promise<Type<FiscalApiService>> =>
   import('./api/fiscal-api.service').then((m) => m.FiscalApiService);
 const loadFinance = (): Promise<Type<FinanceApiService>> =>
   import('./api/finance-api.service').then((m) => m.FinanceApiService);
+const loadLogistics = (): Promise<Type<LogisticsApiService>> =>
+  import('./api/logistics-api.service').then((m) => m.LogisticsApiService);
 
 /**
  * Facade compatível com os consumidores existentes.
@@ -910,5 +993,413 @@ export class ApexApiService {
 
   listarDeParaFornecedor(refresh = false): Observable<ProdutoFornecedor[]> {
     return this.lazy(loadFiscal, (s) => s.listarDeParaFornecedor(refresh));
+  }
+
+  // --- Logística e Entregas ---
+
+  getLogisticsParametros(): Observable<LogisticsParametrosFilial> {
+    return this.lazy(loadLogistics, (s) => s.getParametros());
+  }
+
+  saveLogisticsParametros(payload: LogisticsParametrosFilial): Observable<LogisticsParametrosFilial> {
+    return this.lazy(loadLogistics, (s) => s.saveParametros(payload));
+  }
+
+  classificarModalidade(payload: ClassificarModalidadeRequest): Observable<ClassificarModalidadeResponse> {
+    return this.lazy(loadLogistics, (s) => s.classificarModalidade(payload));
+  }
+
+  consultarDisponibilidadeLogistica(query: DisponibilidadeQuery = {}): Observable<DisponibilidadeSlotResponse[]> {
+    return this.lazy(loadLogistics, (s) => s.consultarDisponibilidade(query));
+  }
+
+  listarPedidosPendentesLogistica(
+    query: { q?: string; vendaId?: number; clienteId?: number } = {}
+  ): Observable<PedidoPendenteLogistica[]> {
+    return this.lazy(loadLogistics, (s) => s.listarPedidosPendentes(query));
+  }
+
+  listarAgendamentosLogistica(query: AgendamentoListQuery = {}): Observable<AgendamentoEntrega[]> {
+    return this.lazy(loadLogistics, (s) => s.listarAgendamentos(query));
+  }
+
+  listarAgendamentosPorVenda(vendaId: number): Observable<AgendamentoEntrega[]> {
+    return this.lazy(loadLogistics, (s) => s.listarAgendamentosPorVenda(vendaId));
+  }
+
+  listarAgendamentosPorCliente(clienteId: number): Observable<AgendamentoEntrega[]> {
+    return this.lazy(loadLogistics, (s) => s.listarAgendamentosPorCliente(clienteId));
+  }
+
+  calendarioAgendamentosLogistica(query: CalendarioAgendamentoQuery = {}): Observable<CalendarioAgendamentoDiaResponse[]> {
+    return this.lazy(loadLogistics, (s) => s.calendarioAgendamentos(query));
+  }
+
+  criarAgendamentoLogistica(
+    payload: CriarAgendamentoRequest,
+    idempotencyKey?: string
+  ): Observable<AgendamentoEntrega> {
+    return this.lazy(loadLogistics, (s) => s.criarAgendamento(payload, idempotencyKey));
+  }
+
+  reagendarAgendamentoLogistica(id: number, payload: ReagendarAgendamentoRequest): Observable<AgendamentoEntrega> {
+    return this.lazy(loadLogistics, (s) => s.reagendarAgendamento(id, payload));
+  }
+
+  cancelarAgendamentoLogistica(id: number, payload: CancelarAgendamentoRequest = {}): Observable<AgendamentoEntrega> {
+    return this.lazy(loadLogistics, (s) => s.cancelarAgendamento(id, payload));
+  }
+
+  listarFilasSeparacao(): Observable<SeparacaoFilaResumoResponse[]> {
+    return this.lazy(loadLogistics, (s) => s.listarFilasSeparacao());
+  }
+
+  listarSeparacoes(query: SeparacaoListQuery = {}): Observable<PageResponse<SeparacaoLoteResponse>> {
+    return this.lazy(loadLogistics, (s) => s.listarSeparacoes(query));
+  }
+
+  obterSeparacao(id: number): Observable<SeparacaoLoteResponse> {
+    return this.lazy(loadLogistics, (s) => s.obterSeparacao(id));
+  }
+
+  criarSeparacao(payload: CriarSeparacaoRequest, idempotencyKey?: string): Observable<SeparacaoLoteResponse> {
+    return this.lazy(loadLogistics, (s) => s.criarSeparacao(payload, idempotencyKey));
+  }
+
+  liberarSeparacao(id: number): Observable<SeparacaoLoteResponse> {
+    return this.lazy(loadLogistics, (s) => s.liberarSeparacao(id));
+  }
+
+  iniciarSeparacao(id: number, separadorUsuarioId?: number | null): Observable<SeparacaoLoteResponse> {
+    return this.lazy(loadLogistics, (s) => s.iniciarSeparacao(id, separadorUsuarioId));
+  }
+
+  separarItem(loteId: number, itemId: number, payload: SepararItemRequest): Observable<SeparacaoLoteResponse> {
+    return this.lazy(loadLogistics, (s) => s.separarItem(loteId, itemId, payload));
+  }
+
+  biparSeparacao(loteId: number, payload: BiparSeparacaoRequest): Observable<SeparacaoLoteResponse> {
+    return this.lazy(loadLogistics, (s) => s.biparSeparacao(loteId, payload));
+  }
+
+  finalizarSeparacao(loteId: number, payload: FinalizarSeparacaoRequest = {}): Observable<SeparacaoLoteResponse> {
+    return this.lazy(loadLogistics, (s) => s.finalizarSeparacao(loteId, payload));
+  }
+
+  cancelarSeparacao(loteId: number, payload: CancelarSeparacaoRequest): Observable<SeparacaoLoteResponse> {
+    return this.lazy(loadLogistics, (s) => s.cancelarSeparacao(loteId, payload));
+  }
+
+  entregarBalcaoSeparacao(
+    loteId: number,
+    payload: EntregarBalcaoRequest,
+    idempotencyKey?: string
+  ): Observable<SeparacaoLoteResponse> {
+    return this.lazy(loadLogistics, (s) => s.entregarBalcaoSeparacao(loteId, payload, idempotencyKey));
+  }
+
+  baixarPdfSeparacao(loteId: number): Observable<Blob> {
+    return this.lazy(loadLogistics, (s) => s.baixarPdfSeparacao(loteId));
+  }
+
+  iniciarConferencia(
+    loteId: number,
+    payload: IniciarConferenciaRequest = {},
+    idempotencyKey?: string
+  ): Observable<ConferenciaResponse> {
+    return this.lazy(loadLogistics, (s) => s.iniciarConferencia(loteId, payload, idempotencyKey));
+  }
+
+  obterConferenciaDoLote(loteId: number): Observable<ConferenciaResponse> {
+    return this.lazy(loadLogistics, (s) => s.obterConferenciaDoLote(loteId));
+  }
+
+  obterConferencia(conferenciaId: number): Observable<ConferenciaResponse> {
+    return this.lazy(loadLogistics, (s) => s.obterConferencia(conferenciaId));
+  }
+
+  registrarConferencia(
+    conferenciaId: number,
+    payload: RegistrarConferenciaRequest
+  ): Observable<ConferenciaResponse> {
+    return this.lazy(loadLogistics, (s) => s.registrarConferencia(conferenciaId, payload));
+  }
+
+  aprovarDivergenciaSeparacao(
+    divergenciaId: number,
+    payload: AprovarDivergenciaRequest
+  ): Observable<DivergenciaSeparacaoResponse> {
+    return this.lazy(loadLogistics, (s) => s.aprovarDivergenciaSeparacao(divergenciaId, payload));
+  }
+
+  // --- Logística Lote 3: Ordens de Entrega, Cargas/Romaneios e Expedição ---
+
+  listarOrdensEntrega(query: OrdemEntregaListQuery = {}): Observable<PageResponse<OrdemEntregaResponse>> {
+    return this.lazy(loadLogistics, (s) => s.listarOrdensEntrega(query));
+  }
+
+  obterOrdemEntrega(id: number): Observable<OrdemEntregaResponse> {
+    return this.lazy(loadLogistics, (s) => s.obterOrdemEntrega(id));
+  }
+
+  obterOrdemEntregaPorQr(token: string): Observable<OrdemEntregaResponse> {
+    return this.lazy(loadLogistics, (s) => s.obterOrdemEntregaPorQr(token));
+  }
+
+  gerarOrdemEntrega(
+    payload: CriarOrdemEntregaRequest,
+    idempotencyKey?: string
+  ): Observable<OrdemEntregaResponse> {
+    return this.lazy(loadLogistics, (s) => s.gerarOrdemEntrega(payload, idempotencyKey));
+  }
+
+  gerarVolumesOrdem(ordemId: number, payload: GerarVolumesRequest): Observable<OrdemEntregaResponse> {
+    return this.lazy(loadLogistics, (s) => s.gerarVolumesOrdem(ordemId, payload));
+  }
+
+  adicionarVolumeOrdem(ordemId: number, payload: CriarVolumeRequest): Observable<OrdemEntregaResponse> {
+    return this.lazy(loadLogistics, (s) => s.adicionarVolumeOrdem(ordemId, payload));
+  }
+
+  removerVolumeOrdem(ordemId: number, volumeId: number): Observable<OrdemEntregaResponse> {
+    return this.lazy(loadLogistics, (s) => s.removerVolumeOrdem(ordemId, volumeId));
+  }
+
+  vincularDocumentoOrdem(ordemId: number, payload: VincularDocumentoRequest): Observable<OrdemEntregaResponse> {
+    return this.lazy(loadLogistics, (s) => s.vincularDocumentoOrdem(ordemId, payload));
+  }
+
+  removerDocumentoOrdem(ordemId: number, docId: number): Observable<OrdemEntregaResponse> {
+    return this.lazy(loadLogistics, (s) => s.removerDocumentoOrdem(ordemId, docId));
+  }
+
+  reagendarDestinoOrdem(
+    ordemId: number,
+    payload: ReagendarDestinoOrdemRequest
+  ): Observable<OrdemEntregaResponse> {
+    return this.lazy(loadLogistics, (s) => s.reagendarDestinoOrdem(ordemId, payload));
+  }
+
+  cancelarOrdemEntrega(
+    ordemId: number,
+    payload: CancelarOrdemEntregaRequest
+  ): Observable<OrdemEntregaResponse> {
+    return this.lazy(loadLogistics, (s) => s.cancelarOrdemEntrega(ordemId, payload));
+  }
+
+  baixarPdfOrdemEntrega(ordemId: number): Observable<Blob> {
+    return this.lazy(loadLogistics, (s) => s.baixarPdfOrdemEntrega(ordemId));
+  }
+
+  listarCargas(query: CargaListQuery = {}): Observable<PageResponse<CargaResponse>> {
+    return this.lazy(loadLogistics, (s) => s.listarCargas(query));
+  }
+
+  obterCarga(id: number): Observable<CargaResponse> {
+    return this.lazy(loadLogistics, (s) => s.obterCarga(id));
+  }
+
+  criarCarga(payload: CriarCargaRequest, idempotencyKey?: string): Observable<CargaResponse> {
+    return this.lazy(loadLogistics, (s) => s.criarCarga(payload, idempotencyKey));
+  }
+
+  atualizarCarga(id: number, payload: AtualizarCargaRequest): Observable<CargaResponse> {
+    return this.lazy(loadLogistics, (s) => s.atualizarCarga(id, payload));
+  }
+
+  adicionarOrdensCarga(id: number, payload: AdicionarOrdensCargaRequest): Observable<CargaResponse> {
+    return this.lazy(loadLogistics, (s) => s.adicionarOrdensCarga(id, payload));
+  }
+
+  removerOrdemCarga(id: number, ordemId: number): Observable<CargaResponse> {
+    return this.lazy(loadLogistics, (s) => s.removerOrdemCarga(id, ordemId));
+  }
+
+  reordenarParadasCarga(id: number, payload: ReordenarParadasRequest): Observable<CargaResponse> {
+    return this.lazy(loadLogistics, (s) => s.reordenarParadasCarga(id, payload));
+  }
+
+  cancelarCarga(id: number, payload: CancelarCargaRequest): Observable<CargaResponse> {
+    return this.lazy(loadLogistics, (s) => s.cancelarCarga(id, payload));
+  }
+
+  obterRomaneioPorCliente(id: number): Observable<RomaneioConsolidadoClientesResponse> {
+    return this.lazy(loadLogistics, (s) => s.obterRomaneioPorCliente(id));
+  }
+
+  baixarPdfRomaneio(id: number, agruparPorCliente = false): Observable<Blob> {
+    return this.lazy(loadLogistics, (s) => s.baixarPdfRomaneio(id, agruparPorCliente));
+  }
+
+  baixarPdfCarregamentoLifo(id: number): Observable<Blob> {
+    return this.lazy(loadLogistics, (s) => s.baixarPdfCarregamentoLifo(id));
+  }
+
+  avaliarChecklistSaida(id: number): Observable<ChecklistSaidaResponse> {
+    return this.lazy(loadLogistics, (s) => s.avaliarChecklistSaida(id));
+  }
+
+  iniciarCarregamentoCarga(id: number): Observable<CargaResponse> {
+    return this.lazy(loadLogistics, (s) => s.iniciarCarregamentoCarga(id));
+  }
+
+  registrarCarregamentoCarga(
+    id: number,
+    payload: RegistrarCarregamentoRequest,
+    idempotencyKey?: string
+  ): Observable<CargaResponse> {
+    return this.lazy(loadLogistics, (s) => s.registrarCarregamentoCarga(id, payload, idempotencyKey));
+  }
+
+  finalizarCarregamentoCarga(
+    id: number,
+    payload: FinalizarCarregamentoRequest = {}
+  ): Observable<CargaResponse> {
+    return this.lazy(loadLogistics, (s) => s.finalizarCarregamentoCarga(id, payload));
+  }
+
+  autorizarSaidaCarga(
+    id: number,
+    payload: AutorizarSaidaRequest = {},
+    idempotencyKey?: string
+  ): Observable<CargaResponse> {
+    return this.lazy(loadLogistics, (s) => s.autorizarSaidaCarga(id, payload, idempotencyKey));
+  }
+
+  // --- Logística Lote 4: Transporte, Acompanhamento Cronológico, POD, Evidências LGPD e Outbox ---
+
+  obterTimelineOrdem(ordemId: number): Observable<TimelineOrdemResponse> {
+    return this.lazy(loadLogistics, (s) => s.obterTimelineOrdem(ordemId));
+  }
+
+  listarMinhasCargasMotorista(): Observable<MotoristaCargaResponse[]> {
+    return this.lazy(loadLogistics, (s) => s.listarMinhasCargasMotorista());
+  }
+
+  registrarChegadaOrdem(
+    ordemId: number,
+    payload: RegistrarChegadaRequest = {},
+    idempotencyKey?: string
+  ): Observable<ChegadaResponse> {
+    return this.lazy(loadLogistics, (s) => s.registrarChegadaOrdem(ordemId, payload, idempotencyKey));
+  }
+
+  uploadEvidenciaMultipart(
+    arquivo: Blob | File,
+    params: UploadEvidenciaMultipartParams,
+    fileName?: string
+  ): Observable<EvidenciaArquivoResponse> {
+    return this.lazy(loadLogistics, (s) => s.uploadEvidenciaMultipart(arquivo, params, fileName));
+  }
+
+  uploadEvidenciaBase64(payload: UploadEvidenciaBase64Request): Observable<EvidenciaArquivoResponse> {
+    return this.lazy(loadLogistics, (s) => s.uploadEvidenciaBase64(payload));
+  }
+
+  baixarEvidenciaConteudo(evidenciaId: number): Observable<Blob> {
+    return this.lazy(loadLogistics, (s) => s.baixarEvidenciaConteudo(evidenciaId));
+  }
+
+  registrarPodOrdem(
+    ordemId: number,
+    payload: RegistrarPodRequest,
+    idempotencyKey?: string
+  ): Observable<ComprovanteEntregaResponse> {
+    return this.lazy(loadLogistics, (s) => s.registrarPodOrdem(ordemId, payload, idempotencyKey));
+  }
+
+  registrarQualidadeOrdem(
+    ordemId: number,
+    payload: RegistrarQuestionarioRequest
+  ): Observable<QuestionarioQualidadeResponse> {
+    return this.lazy(loadLogistics, (s) => s.registrarQualidadeOrdem(ordemId, payload));
+  }
+
+  encerrarCargaTransporte(
+    cargaId: number,
+    payload: EncerrarCargaRequest = {}
+  ): Observable<EncerrarCargaResponse> {
+    return this.lazy(loadLogistics, (s) => s.encerrarCargaTransporte(cargaId, payload));
+  }
+
+  listarNotificacoesLogistica(
+    query: NotificacaoOutboxListQuery = {}
+  ): Observable<PageResponse<NotificacaoOutboxResponse>> {
+    return this.lazy(loadLogistics, (s) => s.listarNotificacoesLogistica(query));
+  }
+
+  // --- Lote 5: Ocorrências, Retornos, Dashboard, Indicadores e 20 Relatórios ---
+
+  listarOcorrenciasLogistica(query: OcorrenciaListQuery = {}): Observable<PageResponse<OcorrenciaResponse>> {
+    return this.lazy(loadLogistics, (s) => s.listarOcorrencias(query));
+  }
+
+  obterOcorrenciaLogistica(id: number): Observable<OcorrenciaResponse> {
+    return this.lazy(loadLogistics, (s) => s.obterOcorrencia(id));
+  }
+
+  criarOcorrenciaLogistica(
+    payload: CriarOcorrenciaRequest,
+    idempotencyKey?: string
+  ): Observable<OcorrenciaResponse> {
+    return this.lazy(loadLogistics, (s) => s.criarOcorrencia(payload, idempotencyKey));
+  }
+
+  tratarOcorrenciaLogistica(id: number, payload: TratarOcorrenciaRequest): Observable<OcorrenciaResponse> {
+    return this.lazy(loadLogistics, (s) => s.tratarOcorrencia(id, payload));
+  }
+
+  listarRetornosLogistica(query: RetornoListQuery = {}): Observable<PageResponse<RetornoMercadoriaResponse>> {
+    return this.lazy(loadLogistics, (s) => s.listarRetornos(query));
+  }
+
+  obterRetornoLogistica(id: number): Observable<RetornoMercadoriaResponse> {
+    return this.lazy(loadLogistics, (s) => s.obterRetorno(id));
+  }
+
+  abrirRetornoLogistica(
+    payload: AbrirRetornoRequest,
+    idempotencyKey?: string
+  ): Observable<RetornoMercadoriaResponse> {
+    return this.lazy(loadLogistics, (s) => s.abrirRetorno(payload, idempotencyKey));
+  }
+
+  conferirRetornoLogistica(
+    id: number,
+    payload: ConferirRetornoRequest,
+    idempotencyKey?: string
+  ): Observable<RetornoMercadoriaResponse> {
+    return this.lazy(loadLogistics, (s) => s.conferirRetorno(id, payload, idempotencyKey));
+  }
+
+  encerrarCargaRetornoLogistica(cargaId: number): Observable<RetornoMercadoriaResponse> {
+    return this.lazy(loadLogistics, (s) => s.encerrarCargaRetorno(cargaId));
+  }
+
+  obterDashboardLogistica(query: DashboardLogisticaQuery = {}): Observable<DashboardLogisticaResponse> {
+    return this.lazy(loadLogistics, (s) => s.obterDashboardLogistica(query));
+  }
+
+  obterIndicadoresLogistica(query: DashboardLogisticaQuery = {}): Observable<IndicadoresLogisticaResponse> {
+    return this.lazy(loadLogistics, (s) => s.obterIndicadoresLogistica(query));
+  }
+
+  listarCatalogoRelatoriosLogistica(): Observable<CatalogoRelatorioItemDto[]> {
+    return this.lazy(loadLogistics, (s) => s.listarCatalogoRelatoriosLogistica());
+  }
+
+  executarRelatorioLogistico(
+    tipo: TipoRelatorioLogistico,
+    filtro: FiltroRelatorioLogistico = {}
+  ): Observable<RelatorioLogisticoResponse> {
+    return this.lazy(loadLogistics, (s) => s.executarRelatorioLogistico(tipo, filtro));
+  }
+
+  exportarRelatorioLogistico(
+    tipo: TipoRelatorioLogistico,
+    formato: FormatoExportacaoRelatorio = 'CSV',
+    filtro: FiltroRelatorioLogistico = {}
+  ): Observable<Blob> {
+    return this.lazy(loadLogistics, (s) => s.exportarRelatorioLogistico(tipo, formato, filtro));
   }
 }

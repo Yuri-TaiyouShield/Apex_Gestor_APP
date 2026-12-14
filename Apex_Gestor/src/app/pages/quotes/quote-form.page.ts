@@ -13,7 +13,7 @@ import { AuthService } from '../../core/auth.service';
 import { roundMoney } from '../../core/discount-math';
 import { formatCurrencyBrl } from '../../core/formatters';
 import { HasUnsavedChanges } from '../../core/guards/unsaved-changes.guard';
-import { Cliente, Produto, UnidadeMedida } from '../../core/models';
+import { Cliente, ModalidadeEntrega, Produto, UnidadeMedida } from '../../core/models';
 import {
   CriarOrcamentoComercialRequest,
   OrcamentoComercial,
@@ -318,6 +318,35 @@ function defaultValidityIsoDate(): string {
                 />
               </div>
 
+              <div class="apex-field-group">
+                <label class="apex-field-label" for="quote-modalidade">Modalidade de entrega</label>
+                <select
+                  id="quote-modalidade"
+                  class="apex-field-control"
+                  [(ngModel)]="modalidadeEntrega"
+                  (ngModelChange)="markDirty()"
+                  [disabled]="!!nonEditableReason()"
+                >
+                  <option value="RETIRADA_IMEDIATA">Retirada no Ato (Balcão)</option>
+                  <option value="RETIRADA_EXPEDICAO">Retira na Expedição</option>
+                  <option value="ENTREGA_DOMICILIO">Entrega em Domicílio</option>
+                </select>
+              </div>
+
+              <div class="apex-field-group">
+                <label class="apex-field-label" for="quote-prazo-dias">Prazo estimado de entrega (dias)</label>
+                <input
+                  id="quote-prazo-dias"
+                  type="number"
+                  min="0"
+                  step="1"
+                  class="apex-field-control"
+                  [(ngModel)]="prazoEntregaDias"
+                  (ngModelChange)="markDirty()"
+                  [disabled]="!!nonEditableReason()"
+                />
+              </div>
+
               <div class="apex-field-group span-full">
                 <label class="apex-field-label" for="quote-obs">Observações</label>
                 <textarea
@@ -405,6 +434,8 @@ export class QuoteFormPage implements HasUnsavedChanges {
   condicaoPagamentoDescricao = '';
   descontoGeralPct = 0;
   valorFrete = 0;
+  modalidadeEntrega: ModalidadeEntrega = 'RETIRADA_IMEDIATA';
+  prazoEntregaDias: number | null = null;
   observacoes = '';
   rows: QuoteDraftRow[] = [];
 
@@ -466,6 +497,8 @@ export class QuoteFormPage implements HasUnsavedChanges {
           this.condicaoPagamentoDescricao = quote.condicaoPagamentoDescricao ?? '';
           this.descontoGeralPct = Number(quote.descontoAplicadoPct ?? 0);
           this.valorFrete = Number(quote.valorFrete ?? 0);
+          this.modalidadeEntrega = quote.modalidadeEntrega ?? 'RETIRADA_IMEDIATA';
+          this.prazoEntregaDias = quote.prazoEntregaDias ?? null;
           this.observacoes = quote.observacoes ?? '';
           this.rows = quote.itens.map((item) => ({
             localId: this.nextLocalId++,
@@ -600,6 +633,8 @@ export class QuoteFormPage implements HasUnsavedChanges {
       validade: this.validade,
       descontoGeralPct: Number(this.descontoGeralPct || 0),
       valorFrete: Number(this.valorFrete || 0),
+      modalidadeEntrega: this.modalidadeEntrega,
+      prazoEntregaDias: this.prazoEntregaDias,
       condicaoPagamentoDescricao: this.condicaoPagamentoDescricao.trim() || undefined,
       observacoes: this.observacoes.trim() || undefined,
       itens

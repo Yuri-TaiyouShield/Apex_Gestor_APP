@@ -7,7 +7,7 @@ import { finalize } from 'rxjs';
 import { parseApiError } from '../../core/api-error';
 import { ApexApiService } from '../../core/apex-api.service';
 import { AuthService } from '../../core/auth.service';
-import { Cliente } from '../../core/models';
+import { AgendamentoEntrega, Cliente } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { DialogService } from '../../core/ui/dialog.service';
 import { ToastService } from '../../core/ui/toast.service';
@@ -225,11 +225,39 @@ import {
                           @if (end.uf || end.estado) { / {{ end.uf || end.estado }} }
                           · CEP {{ end.cep || '-' }}
                         </small>
+                        @if (end.referencia || end.instrucoesAcesso || end.padraoEntrega) {
+                          <small>
+                            @if (end.padraoEntrega) { <strong>Padrão de entrega</strong> · }
+                            @if (end.referencia) { Ref.: {{ end.referencia }} · }
+                            @if (end.instrucoesAcesso) { Acesso: {{ end.instrucoesAcesso }} }
+                          </small>
+                        }
                       </article>
                     }
                   </div>
                 } @else {
                   <p class="muted-text">Nenhum endereço cadastrado.</p>
+                }
+              </ion-card-content>
+            </ion-card>
+
+            <ion-card class="data-card">
+              <ion-card-content class="card-stack">
+                <div class="section-head">
+                  <h2>Histórico de entregas ({{ deliveries().length }})</h2>
+                </div>
+                @if (deliveries().length > 0) {
+                  <div class="address-cards">
+                    @for (ag of deliveries(); track ag.id) {
+                      <article class="address-card">
+                        <strong>{{ ag.codigoAgendamento || ('Entrega #' + ag.id) }} · {{ ag.status }}</strong>
+                        <p>{{ ag.dataAgendada ? formatDate(ag.dataAgendada) : '-' }} · {{ ag.modalidade }}</p>
+                        <small>{{ ag.enderecoResumo || 'Retirada / Filial' }}{{ ag.janelaNome ? ' · ' + ag.janelaNome : '' }}</small>
+                      </article>
+                    }
+                  </div>
+                } @else {
+                  <p class="muted-text">Nenhuma entrega ou agendamento logístico registrado para este cliente.</p>
                 }
               </ion-card-content>
             </ion-card>
@@ -377,6 +405,7 @@ export class ClientDetailPage {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly client = signal<Cliente | null>(null);
+  readonly deliveries = signal<AgendamentoEntrega[]>([]);
   readonly loading = signal(false);
   readonly mutating = signal(false);
   readonly errorMessage = signal('');
@@ -399,6 +428,10 @@ export class ClientDetailPage {
       return;
     }
     this.loadClient(Math.trunc(id));
+    this.api.listarAgendamentosPorCliente?.(Math.trunc(id))?.subscribe({
+      next: (rows) => this.deliveries.set(rows),
+      error: () => undefined
+    });
   }
 
   isClientActive(client: Cliente): boolean {

@@ -799,4 +799,123 @@ describe('ApexApiService', () => {
       'http://api.test/api/financeiro/indicadores/investimentos/simular'
     ]);
   });
+
+  it('delega chamadas logisticas para LogisticsApiService via lazy import', async () => {
+    http.get.and.returnValue(of([]));
+    http.post.and.returnValue(of({ id: 1 }));
+    http.put.and.returnValue(of({ id: 1 }));
+
+    await service.getLogisticsParametros().toPromise();
+    await service.saveLogisticsParametros({
+      politicaEstoque: 'BAIXA_CAIXA_COM_CUSTODIA',
+      reservarPreCaixa: true,
+      exigirConferenciaCega: false,
+      bloquearSobrecargaVeiculo: true,
+      toleranciaSobrecargaPct: 0,
+      permitirAgendamentoParcial: true,
+      prazoMinimoHorasAgendamento: 2,
+      prazoValidadeRetiradaDias: 7,
+      slaSeparacaoMinutos: 120,
+      slaExpedicaoMinutos: 60,
+      pesoLimiteRetiradaImediataKg: 30,
+      volumeLimiteRetiradaImediataM3: 0.15
+    }).toPromise();
+    await service.classificarModalidade({ clienteSolicitaEntrega: false, itens: [{ produtoId: 1, quantidade: 2 }] }).toPromise();
+    await service.consultarDisponibilidadeLogistica({ dataInicio: '2026-12-10', dataFim: '2026-12-10' }).toPromise();
+    await service.listarPedidosPendentesLogistica().toPromise();
+    await service.listarAgendamentosLogistica().toPromise();
+    await service.listarAgendamentosPorVenda(10).toPromise();
+    await service.listarAgendamentosPorCliente(2).toPromise();
+    await service.calendarioAgendamentosLogistica().toPromise();
+    await service.criarAgendamentoLogistica({
+      vendaId: 10,
+      modalidade: 'ENTREGA_DOMICILIO',
+      dataAgendada: '2026-12-10',
+      itens: [{ produtoId: 1, quantidade: 2 }]
+    }, 'idem-facade-1').toPromise();
+    await service.reagendarAgendamentoLogistica(1, { novaDataAgendada: '2026-12-11', motivo: 'Ajuste' }).toPromise();
+    await service.cancelarAgendamentoLogistica(1, { motivo: 'Cancelado' }).toPromise();
+    await service.listarFilasSeparacao().toPromise();
+    await service.listarSeparacoes({ status: 'EM_SEPARACAO' }).toPromise();
+    await service.obterSeparacao(10).toPromise();
+    await service.criarSeparacao({ agendamentoIds: [1] }, 'idem-sep-facade').toPromise();
+    await service.liberarSeparacao(10).toPromise();
+    await service.iniciarSeparacao(10).toPromise();
+    await service.separarItem(10, 1, { quantidadeSeparada: 2 }).toPromise();
+    await service.biparSeparacao(10, { codigoBarras: '789' }).toPromise();
+    await service.finalizarSeparacao(10).toPromise();
+    await service.cancelarSeparacao(10, { motivo: 'Cancel' }).toPromise();
+    await service.entregarBalcaoSeparacao(10, { codigoRetirada: 'RET', recebedorNome: 'Ana' }, 'idem-ret').toPromise();
+    await service.baixarPdfSeparacao(10).toPromise();
+    await service.iniciarConferencia(10, {}, 'idem-conf').toPromise();
+    await service.obterConferenciaDoLote(10).toPromise();
+    await service.obterConferencia(5).toPromise();
+    await service.registrarConferencia(5, { itens: [{ separacaoItemId: 1, quantidadeConferida: 2 }] }).toPromise();
+    await service.aprovarDivergenciaSeparacao(3, { justificativa: 'Ok' }).toPromise();
+
+    http.delete.and.returnValue(of({ id: 101 }));
+    await service.listarOrdensEntrega({ status: 'AGUARDANDO_CARREGAMENTO' }).toPromise();
+    await service.obterOrdemEntrega(101).toPromise();
+    await service.obterOrdemEntregaPorQr('QR-1').toPromise();
+    await service.gerarOrdemEntrega({ agendamentoIds: [1] }, 'idem-oe').toPromise();
+    await service.gerarVolumesOrdem(101, { quantidadeVolumes: 2 }).toPromise();
+    await service.adicionarVolumeOrdem(101, { pesoKg: 5 }).toPromise();
+    await service.removerVolumeOrdem(101, 1).toPromise();
+    await service.vincularDocumentoOrdem(101, { tipoDocumento: 'NFE', numeroDocumento: 'NF-1' }).toPromise();
+    await service.removerDocumentoOrdem(101, 2).toPromise();
+    await service.reagendarDestinoOrdem(101, { motivo: 'Ajuste de data' }).toPromise();
+    await service.cancelarOrdemEntrega(101, { motivo: 'Cancelado' }).toPromise();
+    await service.baixarPdfOrdemEntrega(101).toPromise();
+    await service.listarCargas({ status: 'PLANEJADA' }).toPromise();
+    await service.obterCarga(201).toPromise();
+    await service.criarCarga({ dataProgramada: '2026-12-15' }, 'idem-cg').toPromise();
+    await service.atualizarCarga(201, { observacoes: 'Ok' }).toPromise();
+    await service.adicionarOrdensCarga(201, { ordemEntregaIds: [101] }).toPromise();
+    await service.removerOrdemCarga(201, 101).toPromise();
+    await service.reordenarParadasCarga(201, { paradas: [{ ordemEntregaId: 101 }] }).toPromise();
+    await service.cancelarCarga(201, { motivo: 'Cancelado' }).toPromise();
+    await service.obterRomaneioPorCliente(201).toPromise();
+    await service.baixarPdfRomaneio(201, true).toPromise();
+    await service.baixarPdfCarregamentoLifo(201).toPromise();
+    await service.avaliarChecklistSaida(201).toPromise();
+    await service.iniciarCarregamentoCarga(201).toPromise();
+    await service.registrarCarregamentoCarga(201, { codigoBarrasLido: 'VOL-1' }, 'idem-ld').toPromise();
+    await service.finalizarCarregamentoCarga(201, { confirmarPendentes: true }).toPromise();
+    await service.autorizarSaidaCarga(201, { observacao: 'Saida ok' }, 'idem-out').toPromise();
+    await service.listarOcorrenciasLogistica({ status: 'ABERTA' }).toPromise();
+    await service.obterOcorrenciaLogistica(51).toPromise();
+    await service.criarOcorrenciaLogistica(
+      { ordemEntregaId: 101, descricao: 'Avaria', encaminhamento: 'ANALISE_GESTOR' },
+      'idem-occ'
+    ).toPromise();
+    await service.tratarOcorrenciaLogistica(51, { novoStatus: 'RESOLVIDA', resolucaoObservacao: 'Ok' }).toPromise();
+    await service.listarRetornosLogistica({ cargaId: 201 }).toPromise();
+    await service.obterRetornoLogistica(71).toPromise();
+    await service.abrirRetornoLogistica({ cargaId: 201, ordemEntregaId: 101 }, 'idem-ret').toPromise();
+    await service.conferirRetornoLogistica(
+      71,
+      { itens: [{ retornoItemId: 1, condicaoFisica: 'AVARIADO', acaoDestino: 'REGISTRAR_AVARIA' }] },
+      'idem-conf-ret'
+    ).toPromise();
+    await service.encerrarCargaRetornoLogistica(201).toPromise();
+    await service.obterDashboardLogistica({ dataInicio: '2026-12-01' }).toPromise();
+    await service.obterIndicadoresLogistica({ dataInicio: '2026-12-01' }).toPromise();
+    await service.listarCatalogoRelatoriosLogistica().toPromise();
+    await service.executarRelatorioLogistico('ENTREGAS_PERIODO', { dataInicio: '2026-12-01' }).toPromise();
+    await service.exportarRelatorioLogistico('ENTREGAS_PERIODO', 'CSV', { dataInicio: '2026-12-01' }).toPromise();
+
+    expect(http.get.calls.all().some((c) => c.args[0] === 'http://api.test/api/logistica/parametros')).toBeTrue();
+    expect(http.get.calls.all().some((c) => c.args[0] === 'http://api.test/api/logistica/separacoes/filas')).toBeTrue();
+    expect(http.get.calls.all().some((c) => c.args[0] === 'http://api.test/api/logistica/ordens-entrega/qr/QR-1')).toBeTrue();
+    expect(http.get.calls.all().some((c) => c.args[0] === 'http://api.test/api/logistica/cargas/201/checklist-saida')).toBeTrue();
+    expect(http.get.calls.all().some((c) => c.args[0] === 'http://api.test/api/logistica/dashboard')).toBeTrue();
+    expect(http.get.calls.all().some((c) => c.args[0] === 'http://api.test/api/logistica/indicadores')).toBeTrue();
+    expect(http.get.calls.all().some((c) => c.args[0] === 'http://api.test/api/logistica/relatorios/ENTREGAS_PERIODO/export')).toBeTrue();
+    expect(http.post.calls.all().some((c) => c.args[0] === 'http://api.test/api/logistica/agendamentos')).toBeTrue();
+    expect(http.post.calls.all().some((c) => c.args[0] === 'http://api.test/api/logistica/separacoes/10/entregar-balcao')).toBeTrue();
+    expect(http.post.calls.all().some((c) => c.args[0] === 'http://api.test/api/logistica/divergencias/3/aprovar')).toBeTrue();
+    expect(http.post.calls.all().some((c) => c.args[0] === 'http://api.test/api/logistica/cargas/201/autorizar-saida')).toBeTrue();
+    expect(http.post.calls.all().some((c) => c.args[0] === 'http://api.test/api/logistica/ocorrencias')).toBeTrue();
+    expect(http.post.calls.all().some((c) => c.args[0] === 'http://api.test/api/logistica/retornos/cargas/201/encerrar')).toBeTrue();
+  });
 });

@@ -135,4 +135,17 @@ describe('ProductDetailPage', () => {
     expect(errView.component.errorMessage()).toBe('Produto não encontrado.');
     expect(errView.el.querySelector('apex-empty-state')).not.toBeNull();
   });
+
+  it('calcula saldo disponivel descontando reservado e resume flags logisticas', () => {
+    const { component } = setupDetail();
+    expect(component.availableStock({ ...sampleProduct, quantidadeEstoque: 20, quantidadeReservada: 5 })).toBe(15);
+    expect(component.logisticsFlagsSummary({
+      ...sampleProduct,
+      fragil: true,
+      exigeExpedicao: true,
+      controlaLote: true,
+      controlaSerie: true,
+      exigeValidade: true
+    })).toContain('Frágil');
+  });
 });

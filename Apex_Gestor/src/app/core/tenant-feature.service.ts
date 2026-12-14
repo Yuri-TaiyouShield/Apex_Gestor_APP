@@ -130,6 +130,7 @@ function isApexFeature(feature: string): feature is ApexFeatureKey {
     'B2C_WHITE_LABEL',
     'MULTI_STORE_ROUTING',
     'SOFT_STOCK_ALLOCATION',
-    'HIERARCHICAL_REPORTS'
+    'HIERARCHICAL_REPORTS',
+    'LOGISTICS_DELIVERY'
   ].includes(feature);
 }

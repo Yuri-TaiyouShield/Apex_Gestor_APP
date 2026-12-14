@@ -74,6 +74,14 @@ export function normalizeEnderecoPayload(
     uf: normalizeUf(raw['uf'], raw['estado'])
   };
 
+  const referencia = cleanOptionalText(raw['referencia']);
+  if (referencia !== undefined) normalized.referencia = referencia;
+  const instrucoesAcesso = cleanOptionalText(raw['instrucoesAcesso']);
+  if (instrucoesAcesso !== undefined) normalized.instrucoesAcesso = instrucoesAcesso;
+  const regiaoEntregaId = toOptionalPositiveInt(raw['regiaoEntregaId']);
+  if (regiaoEntregaId !== undefined) normalized.regiaoEntregaId = regiaoEntregaId;
+  if (raw['padraoEntrega'] !== undefined) normalized.padraoEntrega = Boolean(raw['padraoEntrega']);
+
   if (options.isEdit) {
     const idEndereco = toOptionalPositiveInt(raw['idEndereco']);
     if (idEndereco !== undefined) {
@@ -284,6 +292,10 @@ export function buildProdutoPayload(
       : `${rawDataAquisicao}T00:00:00`
     : undefined;
 
+  const permiteVendaFracionada = Boolean(model['permiteVendaFracionada'] ?? model['permiteFracionado']);
+  const rawQuantidadeEstoque = toNonNegativeNumber(model['quantidadeEstoque'], 0);
+  const rawEstoqueMinimo = toNonNegativeNumber(model['estoqueMinimo'], 0);
+
   const payload: Partial<Produto> & EntityRow = {
     descricao: String(model['descricao'] ?? '').trim(),
     codigoBarras: cleanOptionalText(model['codigoBarras']),
@@ -303,14 +315,42 @@ export function buildProdutoPayload(
     custo: toNonNegativeNumber(model['custo'], 0),
     valorVenda: toNonNegativeNumber(model['valorVenda'], 0),
     margem: toOptionalNumber(model['margem']),
-    quantidadeEstoque: Math.trunc(toNonNegativeNumber(model['quantidadeEstoque'], 0)),
-    estoqueMinimo: Math.trunc(toNonNegativeNumber(model['estoqueMinimo'], 0)),
+    quantidadeEstoque: permiteVendaFracionada
+      ? Number(rawQuantidadeEstoque.toFixed(4))
+      : Math.trunc(rawQuantidadeEstoque),
+    estoqueMinimo: permiteVendaFracionada
+      ? Number(rawEstoqueMinimo.toFixed(4))
+      : Math.trunc(rawEstoqueMinimo),
     icms: toOptionalNumber(model['icms']),
     ipi: toOptionalNumber(model['ipi']),
     pis: toOptionalNumber(model['pis']),
     cofins: toOptionalNumber(model['cofins']),
     status: resolveStatusValue(model['status'], 1)
   };
+
+  if (model['permiteVendaFracionada'] !== undefined || model['permiteFracionado'] !== undefined) {
+    payload['permiteVendaFracionada'] = permiteVendaFracionada;
+  }
+  const casasDecimaisQuantidade = toOptionalNumber(model['casasDecimaisQuantidade']);
+  if (casasDecimaisQuantidade !== undefined) {
+    payload['casasDecimaisQuantidade'] = Math.max(0, Math.trunc(casasDecimaisQuantidade));
+  }
+
+  for (const numKey of ['pesoBrutoKg', 'pesoLiquidoKg', 'volumeM3', 'alturaCm', 'larguraCm', 'comprimentoCm'] as const) {
+    const val = toOptionalNumber(model[numKey]);
+    if (val !== undefined) {
+      payload[numKey] = val;
+    }
+  }
+  for (const boolKey of ['fragil', 'exigeExpedicao', 'disponivelAreaVenda', 'controlaLote', 'controlaSerie', 'exigeValidade'] as const) {
+    if (model[boolKey] !== undefined) {
+      payload[boolKey] = Boolean(model[boolKey]);
+    }
+  }
+  const cuidadosEspeciais = cleanOptionalText(model['cuidadosEspeciais']);
+  if (cuidadosEspeciais !== undefined) {
+    payload['cuidadosEspeciais'] = cuidadosEspeciais;
+  }
 
   if (catId !== undefined) {
     payload['categoria'] = { idCategoria: catId } as Categoria;

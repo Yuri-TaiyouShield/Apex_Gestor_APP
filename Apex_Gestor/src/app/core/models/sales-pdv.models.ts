@@ -1,4 +1,5 @@
 import { Produto } from './catalog.models';
+import type { ModalidadeEntrega } from './logistics.models';
 
 export interface FormaPagamento {
   idFormaPagamento?: number;
@@ -135,6 +136,10 @@ export interface VendaItem {
   descontoTipo?: DescontoTipo;
   descontoValor?: number;
   descontoPercentual?: number;
+  modalidadeEntrega?: ModalidadeEntrega;
+  qtdRetiradaImediata?: number;
+  qtdRetiradaExpedicao?: number;
+  qtdEntregaDomicilio?: number;
 }
 
 export interface VendaPagamentoDetalhe {
@@ -175,6 +180,9 @@ export interface Venda {
   observacao?: string;
   observacaoEntrega?: string;
   observacaoFinanceira?: string;
+  valorFrete?: number;
+  tipoEntrega?: ModalidadeEntrega;
+  enderecoEntregaId?: number | null;
   valorPagoParcial?: number;
   valorSaldoPendente?: number;
   empresaId: number;

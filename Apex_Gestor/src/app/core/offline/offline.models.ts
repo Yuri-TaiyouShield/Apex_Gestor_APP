@@ -44,6 +44,7 @@ export interface CachedCatalogProduct {
   codigoBarras?: string | null;
   codigoInterno?: string | null;
   unidadeMedida?: UnidadeMedida | string | null;
+  permiteVendaFracionada?: boolean;
   permiteFracionado?: boolean;
   casasDecimaisQuantidade?: number;
   valorVenda: number;

@@ -2,16 +2,21 @@ import { addIcons } from 'ionicons';
 import {
   barChartOutline,
   businessOutline,
+  calendarOutline,
+  carOutline,
   cardOutline,
   cartOutline,
   cashOutline,
   chevronBackOutline,
   chevronForwardOutline,
+  clipboardOutline,
   closeOutline,
+  constructOutline,
   cubeOutline,
   documentTextOutline,
   layersOutline,
   logOutOutline,
+  mapOutline,
   menuOutline,
   moonOutline,
   peopleOutline,
@@ -64,16 +69,21 @@ describe('AppComponent shell', () => {
     addIcons({
       'bar-chart-outline': barChartOutline,
       'business-outline': businessOutline,
+      'calendar-outline': calendarOutline,
+      'car-outline': carOutline,
       'card-outline': cardOutline,
       'cart-outline': cartOutline,
       'cash-outline': cashOutline,
       'chevron-back-outline': chevronBackOutline,
       'chevron-forward-outline': chevronForwardOutline,
+      'clipboard-outline': clipboardOutline,
       'close-outline': closeOutline,
+      'construct-outline': constructOutline,
       'cube-outline': cubeOutline,
       'document-text-outline': documentTextOutline,
       'layers-outline': layersOutline,
       'log-out-outline': logOutOutline,
+      'map-outline': mapOutline,
       'menu-outline': menuOutline,
       'moon-outline': moonOutline,
       'people-outline': peopleOutline,
@@ -218,7 +228,7 @@ describe('AppComponent shell', () => {
 
     const groups = fixture.componentInstance.visibleNavGroups();
 
-    expect(groups.map((section) => section.label)).toEqual(['Principal', 'Operação', 'Gestão', 'Administração']);
+    expect(groups.map((section) => section.label)).toEqual(['Principal', 'Operação', 'Gestão', 'Logística e Entregas', 'Administração']);
     expect(groups[0]?.items.map((item) => item.path)).toEqual(jasmine.arrayContaining(['/', '/pos', '/cashier']));
   });
 

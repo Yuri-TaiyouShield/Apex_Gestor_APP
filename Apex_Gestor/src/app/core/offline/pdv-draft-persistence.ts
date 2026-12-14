@@ -47,6 +47,11 @@ function createEmptyFullDraft(): PdvDraftState {
     descontoPercentual: 0,
     descontoValor: 0,
     motivoDesconto: '',
+    tipoEntrega: 'RETIRADA_IMEDIATA',
+    enderecoEntregaId: null,
+    valorFrete: 0,
+    dataEntregaPrevista: '',
+    janelaEntregaId: null,
     items: [],
     splitPayments: [],
     updatedAt: Date.now()
@@ -62,7 +67,8 @@ function isFullDraftDirty(draft: PdvDraftState): boolean {
     draft.observacaoEntrega.trim() ||
     draft.observacaoFinanceira.trim() ||
     draft.descontoValor > 0 ||
-    draft.descontoPercentual > 0
+    draft.descontoPercentual > 0 ||
+    (draft.valorFrete ?? 0) > 0
   );
 }
 

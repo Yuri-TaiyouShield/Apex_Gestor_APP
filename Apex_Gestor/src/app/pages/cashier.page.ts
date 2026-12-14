@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonButton,
   IonCard,
@@ -30,6 +30,7 @@ import {
   CaixaTerminal,
   CreditoCliente,
   FormaPagamento,
+  ModalidadeEntrega,
   RecebimentoPagamento,
   Venda
 } from '../core/models';
@@ -141,7 +142,12 @@ const TOP_OWNER_ROLES = [
         @if (feedback()) {
           <div class="apex-banner" [class.is-warning]="feedbackError()" [class.is-info]="!feedbackError()" role="status">
             <ion-icon [name]="feedbackError() ? 'warning-outline' : 'checkmark-circle-outline'" aria-hidden="true"></ion-icon>
-            <span>{{ feedback() }}</span>
+            <span class="banner-text">{{ feedback() }}</span>
+            @if (!feedbackError() && lastPaidSaleId(); as paidId) {
+              <ion-button size="small" fill="outline" (click)="goToScheduleOrder(paidId)">
+                Agendar / Dividir Entrega
+              </ion-button>
+            }
           </div>
         }
 
@@ -352,7 +358,7 @@ const TOP_OWNER_ROLES = [
                   <div>
                     <strong>{{ sale.numeroVenda || ('#' + sale.idVenda) }} · {{ sale.clienteNome }}</strong>
                     <span>
-                      {{ sale.status }} · Líquido: {{ money(sale.valorTotal) }}
+                      {{ sale.status }} · {{ deliveryBadgeLabel(sale.tipoEntrega) }} · Líquido: {{ money(sale.valorTotal) }}
                       @if (sale.desconto > 0) {
                         (Desc. {{ money(sale.desconto) }})
                       }
@@ -621,6 +627,7 @@ const TOP_OWNER_ROLES = [
 export class CashierPage {
   private readonly api = inject(ApexApiService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly dialog = inject(DialogService);
   private readonly destroyRef = inject(DestroyRef);
@@ -649,6 +656,7 @@ export class CashierPage {
   readonly paymentMethods = signal<FormaPagamento[]>([]);
   readonly selectedSale = signal<Venda | null>(null);
   readonly credits = signal<CreditoCliente[]>([]);
+  readonly lastPaidSaleId = signal<number | null>(null);
 
   opOpeningObs = '';
   opConfDinheiro: number | null = null;
@@ -1104,6 +1112,7 @@ export class CashierPage {
         this.submitting.set(false);
         if (!updated) return;
         void this.printReceiptForSale(updated, isCashOnly);
+        this.lastPaidSaleId.set(updated.idVenda);
         this.selectedSale.set(null);
         this.paymentLines = [];
         this.showSuccess(`Venda ${updated.numeroVenda || ('#' + updated.idVenda)} processada (${updated.status}).`);
@@ -1232,5 +1241,15 @@ export class CashierPage {
   private showError(msg: string): void {
     this.feedbackError.set(true);
     this.feedback.set(msg);
+  }
+
+  deliveryBadgeLabel(tipo?: ModalidadeEntrega): string {
+    if (tipo === 'ENTREGA_DOMICILIO') return 'Entrega Domicílio';
+    if (tipo === 'RETIRADA_EXPEDICAO') return 'Retira Expedição';
+    return 'No Ato';
+  }
+
+  goToScheduleOrder(vendaId: number): void {
+    void this.router.navigate(['/logistics/pending-orders'], { queryParams: { vendaId } });
   }
 }

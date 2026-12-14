@@ -215,4 +215,249 @@ describe('CommercialDocumentPrintService', () => {
     expect(service.formatItemQty(2, 'UN')).toContain('2');
     expect(service.formatItemQty(1.25, 'KG')).toContain('1,250');
   });
+
+  it('builds picking list document from SeparacaoLoteResponse and downloads backend picking PDF', () => {
+    const doc = service.fromSeparacaoLote(
+      {
+        id: 33,
+        codigoLote: 'SEP-0033',
+        tipoLote: 'AGRUPADA',
+        modalidadeCanal: 'RETIRADA_EXPEDICAO',
+        status: 'EM_SEPARACAO',
+        prioridade: 1,
+        separadorNome: 'Marcos',
+        codigoRetirada: 'RET-9988',
+        observacoes: 'Cliente aguardando',
+        totalItens: 1,
+        totalDivergenciasAbertas: 0,
+        itens: [
+          {
+            id: 501,
+            loteId: 33,
+            produtoId: 9,
+            codigoBarras: '7891000',
+            descricaoProduto: 'Porcelanato 60x60',
+            unidadeMedida: 'CX',
+            localizacaoCodigo: 'RUA-A-02',
+            ordemPicking: 1,
+            quantidadeSolicitada: 10,
+            quantidadeSeparada: 10,
+            quantidadeFaltante: 0,
+            fragil: true,
+            cuidadosEspeciais: 'Manuseio vertical',
+            status: 'SEPARADO',
+            rateios: [
+              { id: 1, agendamentoId: 4, agendamentoItemId: 8, numeroVenda: 'V-44', clienteNome: 'Obra Alpha', quantidadeRateada: 6 },
+              { id: 2, agendamentoId: 5, agendamentoItemId: 9, numeroVenda: 'V-45', clienteNome: 'Obra Beta', quantidadeRateada: 4 }
+            ]
+          }
+        ],
+        divergencias: []
+      },
+      { companyName: 'Apex Matriz', companyCnpj: '11.222.333/0001-44' }
+    );
+
+    expect(doc.kind).toBe('LISTA_SEPARACAO');
+    expect(doc.client.name).toContain('2 clientes');
+    expect(doc.qrCodeData).toBe('APEX-SEP|33|SEP-0033');
+    expect(doc.observations).not.toContain('RET-9988');
+    expect(doc.items[0].name).toContain('[RUA-A-02]');
+    expect(doc.items[0].code).toContain('FRÁGIL');
+    expect(doc.items[0].code).toContain('Rateio:');
+
+    service.openPreview(doc);
+    expect(service.selectedFormat()).toBe('A4');
+
+    service.downloadPdf(doc).subscribe((blob) => expect(blob).not.toBeNull());
+    const req = httpMock.expectOne('http://localhost:8080/api/logistica/separacoes/33/pdf');
+    expect(req.request.responseType).toBe('blob');
+    req.flush(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+  });
+
+  it('builds ORDEM_ENTREGA (sem valores financeiros), ROMANEIO (FIFO e consolidado) e RELATORIO_CARREGAMENTO LIFO com download PDF', () => {
+    const ordemDoc = service.fromOrdemEntrega(
+      {
+        id: 501,
+        numeroOrdem: 'OE-000501',
+        qrToken: 'QR-OE-501',
+        vendaIds: [10, 11],
+        clienteNome: 'Construtora Alfa',
+        clienteDocumento: '12345678000199',
+        destinatarioNome: 'Eng. Roberto',
+        destinatarioTelefone: '11999998888',
+        enderecoEntregaResumo: 'Av. Brasil, 500',
+        enderecoReferencia: 'Portao 2',
+        janelaNome: 'Manha',
+        status: 'AGUARDANDO_CARREGAMENTO',
+        pesoTotalKg: 120.5,
+        volumeTotalM3: 1.25,
+        quantidadeVolumes: 4,
+        valorFrete: 999.99,
+        dataProgramada: '2026-12-18',
+        reimpressoesCount: 1,
+        emitidaPor: 'Despachante',
+        itens: [
+          {
+            id: 1,
+            produtoId: 9,
+            numeroVenda: 'V-10',
+            descricaoProduto: 'Cimento CP-II',
+            unidadeMedida: 'SC',
+            quantidadeProgramada: 10,
+            quantidadeCarregada: 0,
+            quantidadeEntregue: 0,
+            quantidadeRetornada: 0,
+            fragil: true
+          }
+        ],
+        volumes: [],
+        documentos: [{ id: 1, tipoDocumento: 'NFE', numeroDocumento: 'NF-888' }]
+      },
+      { companyName: 'Apex Log' }
+    );
+
+    expect(ordemDoc.kind).toBe('ORDEM_ENTREGA');
+    expect(ordemDoc.hideFinancialValues).toBeTrue();
+    expect(ordemDoc.isSegundaVia).toBeTrue();
+    expect(ordemDoc.total).toBe(0);
+    expect(ordemDoc.qrCodeData).toBe('QR-OE-501');
+    expect(ordemDoc.observations).not.toContain('999');
+
+    service.openPreview(ordemDoc);
+    expect(service.selectedFormat()).toBe('A4');
+
+    service.downloadPdf(ordemDoc).subscribe((blob) => expect(blob).not.toBeNull());
+    const ordPdfReq = httpMock.expectOne('http://localhost:8080/api/logistica/ordens-entrega/501/pdf');
+    expect(ordPdfReq.request.responseType).toBe('blob');
+    ordPdfReq.flush(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+
+    const sampleCarga = {
+      id: 701,
+      numeroRomaneio: 'ROM-000701',
+      codigoManifesto: 'MAN-701',
+      status: 'PLANEJADA' as const,
+      veiculoPlaca: 'ABC1D23',
+      veiculoModelo: 'HR Hyundai',
+      motoristaNome: 'Carlos Motorista',
+      motoristaCnh: '12345678900',
+      rotaNome: 'Rota Sul',
+      regiaoNome: 'Zona Sul',
+      dataProgramada: '2026-12-18',
+      capacidade: {
+        pesoTotalKg: 800,
+        capacidadePesoUtilKg: 1500,
+        ocupacaoPesoPct: 53.3,
+        volumeTotalM3: 4.5,
+        capacidadeVolumeM3: 10,
+        ocupacaoVolumePct: 45,
+        volumesTotais: 12,
+        capacidadeVolumesMax: 30,
+        sobrecargaDetectada: false,
+        sobrecargaAutorizada: false
+      },
+      reimpressoesCount: 2,
+      ajudantes: [{ id: 1, ajudanteId: 5, nome: 'Pedro Ajudante' }],
+      paradas: [
+        {
+          id: 1,
+          ordemEntregaId: 501,
+          numeroOrdem: 'OE-000501',
+          statusOrdem: 'AGUARDANDO_CARREGAMENTO' as const,
+          sequenciaEntregaFifo: 1,
+          ordemCarregamentoLifo: 2,
+          clienteNome: 'Cliente A',
+          enderecoResumo: 'Rua 1',
+          prioridade: 1,
+          statusParada: 'PENDENTE' as const,
+          carregada: false,
+          pesoTotalKg: 300,
+          volumeTotalM3: 1.5,
+          quantidadeVolumes: 5,
+          vendaIds: [10]
+        },
+        {
+          id: 2,
+          ordemEntregaId: 502,
+          numeroOrdem: 'OE-000502',
+          statusOrdem: 'AGUARDANDO_CARREGAMENTO' as const,
+          sequenciaEntregaFifo: 2,
+          ordemCarregamentoLifo: 1,
+          clienteNome: 'Cliente B',
+          enderecoResumo: 'Rua 2',
+          prioridade: 2,
+          statusParada: 'PENDENTE' as const,
+          carregada: false,
+          pesoTotalKg: 500,
+          volumeTotalM3: 3,
+          quantidadeVolumes: 7,
+          vendaIds: [11]
+        }
+      ],
+      registrosCarregamento: []
+    };
+
+    const romaneioFifo = service.fromRomaneio(sampleCarga);
+    expect(romaneioFifo.kind).toBe('ROMANEIO');
+    expect(romaneioFifo.hideFinancialValues).toBeTrue();
+    expect(romaneioFifo.items[0].name).toBe('Cliente A');
+
+    const romaneioClientes = service.fromRomaneio(sampleCarga, {
+      agruparPorCliente: true,
+      consolidado: {
+        cargaId: 701,
+        numeroRomaneio: 'ROM-000701',
+        codigoManifesto: 'MAN-701',
+        dataProgramada: '2026-12-18',
+        totalClientes: 1,
+        totalOrdens: 2,
+        totalPedidos: 2,
+        pesoTotalKg: 800,
+        volumeTotalM3: 4.5,
+        volumesTotais: 12,
+        clientes: [
+          {
+            clienteId: 1,
+            clienteNome: 'Cliente Consolidado',
+            primeiraSequenciaFifo: 1,
+            ordemEntregaIds: [501],
+            numerosOrdem: ['OE-000501'],
+            vendaIds: [10],
+            numerosVenda: ['V-10'],
+            documentosFiscais: ['NF-888'],
+            pesoTotalKg: 800,
+            volumeTotalM3: 4.5,
+            volumesTotais: 12,
+            itensConsolidados: [
+              {
+                produtoId: 9,
+                descricaoProduto: 'Cimento',
+                unidadeMedida: 'SC',
+                quantidadeTotal: 20,
+                vendaIds: [10],
+                numerosVenda: ['V-10'],
+                fragil: false
+              }
+            ]
+          }
+        ]
+      }
+    });
+    expect(romaneioClientes.title).toContain('CONSOLIDADO POR CLIENTE');
+    service.downloadPdf(romaneioClientes).subscribe((blob) => expect(blob).not.toBeNull());
+    const romReq = httpMock.expectOne(
+      (r) => r.url === 'http://localhost:8080/api/logistica/cargas/701/romaneio/pdf'
+    );
+    expect(romReq.request.params.get('agruparPorCliente')).toBe('true');
+    romReq.flush(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+
+    const lifoDoc = service.fromRelatorioCarregamento(sampleCarga);
+    expect(lifoDoc.kind).toBe('RELATORIO_CARREGAMENTO');
+    expect(lifoDoc.items[0].code).toContain('CARREGAR #1');
+    expect(lifoDoc.items[0].name).toContain('Cliente B');
+
+    service.downloadPdf(lifoDoc).subscribe((blob) => expect(blob).not.toBeNull());
+    const lifoReq = httpMock.expectOne('http://localhost:8080/api/logistica/cargas/701/carregamento/pdf');
+    expect(lifoReq.request.responseType).toBe('blob');
+    lifoReq.flush(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+  });
 });

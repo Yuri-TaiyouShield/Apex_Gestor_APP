@@ -153,7 +153,13 @@ export class AuthService {
     ].includes(role))) {
       return 'gerente';
     }
-    if (normalized.some((role) => ['ROLE_VENDEDOR', 'ROLE_ESTOQUISTA'].includes(role))) {
+    if (normalized.some((role) => [
+      'ROLE_VENDEDOR',
+      'ROLE_ESTOQUISTA',
+      'ROLE_MOTORISTA',
+      'ROLE_SEPARADOR',
+      'ROLE_CONFERENTE'
+    ].includes(role))) {
       return 'vendedor';
     }
     return 'cliente';

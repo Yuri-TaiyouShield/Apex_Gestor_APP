@@ -35,7 +35,14 @@ import {
 } from '../core/discount-math';
 import { formatQuantity } from '../core/formatters';
 import { HardwareManagerService } from '../core/hardware/hardware-manager.service';
-import { Cliente, CondicaoPagamento, DescontoTipo, Produto } from '../core/models';
+import { Cliente, CondicaoPagamento, DescontoTipo, Endereco, Produto } from '../core/models';
+import {
+  ClassificarModalidadeResponse,
+  DisponibilidadeDia,
+  DisponibilidadeSlotResponse,
+  ModalidadeEntrega,
+  groupDisponibilidadeByDay
+} from '../core/models/logistics.models';
 import { CriarOrcamentoComercialRequest } from '../core/models/commercial.models';
 import { CatalogCacheService } from '../core/offline/catalog-cache.service';
 import { draftRt } from '../core/offline/pdv-draft-persistence';
@@ -59,6 +66,8 @@ interface CartItem {
   descontoTipo: DescontoTipo;
   descontoPercentual: number;
   descontoValor: number;
+  modalidadeEntrega?: ModalidadeEntrega;
+  modalidadeMotivo?: string;
 }
 
 const FRACTIONAL_UNITS = new Set<string>(['KG', 'G', 'L', 'ML', 'M', 'CM', 'M2']);
@@ -277,11 +286,105 @@ const FRACTIONAL_UNITS = new Set<string>(['KG', 'G', 'L', 'ML', 'M', 'CM', 'M2']
                         </label>
                         <strong class="item-net">Líquido: {{ money(calc.net) }}</strong>
                       </div>
+                      <div class="item-logistics-row">
+                        <label>
+                          <span>Fluxo do item</span>
+                          <select
+                            class="logistics-select"
+                            [ngModel]="item.modalidadeEntrega ?? tipoEntrega"
+                            (ngModelChange)="onItemModalidadeChange(item, $event)"
+                          >
+                            <option value="RETIRADA_IMEDIATA">No Ato (Balcão)</option>
+                            <option value="RETIRADA_EXPEDICAO">Retira Expedição</option>
+                            <option value="ENTREGA_DOMICILIO">Entrega Domicílio</option>
+                          </select>
+                        </label>
+                        @if (item.modalidadeMotivo) {
+                          <small class="logistics-hint">{{ item.modalidadeMotivo }}</small>
+                        }
+                      </div>
                     </div>
                   }
                 </div>
               } @else {
                 <ion-note>Nenhum produto adicionado à venda ainda.</ion-note>
+              }
+
+              @if (cart.length > 0) {
+                <section class="logistics-panel">
+                  <div class="panel-head logistics-head">
+                    <div>
+                      <strong>Separação e Entrega (3 Fluxos)</strong>
+                      <small>
+                        @if (classificacaoGlobal(); as cls) {
+                          Sugestão: {{ modalidadeLabel(cls.modalidadeDominante) }}{{ cls.pedidoHibrido ? ' (Híbrido)' : '' }} · {{ cls.pesoTotalKg | number:'1.1-2' }} kg · {{ cls.volumeTotalM3 | number:'1.2-3' }} m³
+                        } @else {
+                          Fluxo rápido: selecione 1-clique ou ajuste por item.
+                        }
+                      </small>
+                    </div>
+                    <div class="logistics-quick-actions">
+                      <ion-button size="small" [fill]="tipoEntrega === 'RETIRADA_IMEDIATA' ? 'solid' : 'outline'" (click)="applyGlobalModalidade('RETIRADA_IMEDIATA')">
+                        Tudo no Ato
+                      </ion-button>
+                      <ion-button size="small" [fill]="tipoEntrega === 'RETIRADA_EXPEDICAO' ? 'solid' : 'outline'" (click)="applyGlobalModalidade('RETIRADA_EXPEDICAO')">
+                        Tudo Expedição
+                      </ion-button>
+                      <ion-button size="small" [fill]="tipoEntrega === 'ENTREGA_DOMICILIO' ? 'solid' : 'outline'" (click)="applyGlobalModalidade('ENTREGA_DOMICILIO')">
+                        Tudo Entrega
+                      </ion-button>
+                    </div>
+                  </div>
+
+                  @if (requiresDeliveryDetails()) {
+                    <div class="logistics-delivery-grid">
+                      <div class="logistics-field">
+                        <label for="pdv-end-entrega">Endereço do cliente</label>
+                        <select id="pdv-end-entrega" class="logistics-select" [(ngModel)]="enderecoEntregaId" (ngModelChange)="syncDraft()">
+                          <option [ngValue]="null">Endereço principal / a confirmar</option>
+                          @for (end of selectedClientAddresses(); track end.idEndereco ?? $index) {
+                            <option [ngValue]="end.idEndereco ?? null">
+                              {{ end.logradouro || 'Endereço' }}{{ end.numero ? ', ' + end.numero : '' }} · {{ end.bairro || end.cidade || '' }}
+                            </option>
+                          }
+                        </select>
+                      </div>
+                      <div class="logistics-field">
+                        <label for="pdv-data-entrega">Data prevista</label>
+                        <input
+                          id="pdv-data-entrega"
+                          type="date"
+                          class="logistics-select"
+                          [(ngModel)]="dataEntregaPrevista"
+                          (ngModelChange)="onDeliveryDateChange()"
+                        />
+                      </div>
+                      <div class="logistics-field">
+                        <label for="pdv-janela-entrega">Janela disponível</label>
+                        <select id="pdv-janela-entrega" class="logistics-select" [(ngModel)]="janelaEntregaId" (ngModelChange)="syncDraft()">
+                          <option [ngValue]="null">Qualquer horário</option>
+                          @for (slot of availableWindows(); track slot.janelaId) {
+                            <option [ngValue]="slot.janelaId" [disabled]="slot.bloqueado || slot.vagasRestantes <= 0">
+                              {{ slot.janelaNome }} ({{ slot.bloqueado ? 'Bloqueada' : slot.vagasRestantes + ' vagas' }})
+                            </option>
+                          }
+                        </select>
+                      </div>
+                      <div class="logistics-field">
+                        <label for="pdv-frete">Valor do frete (R$)</label>
+                        <input
+                          id="pdv-frete"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          class="logistics-select"
+                          [(ngModel)]="valorFrete"
+                          (ngModelChange)="syncDraft()"
+                        />
+                      </div>
+                    </div>
+                  }
+                </section>
               }
 
               <section class="discount-panel">
@@ -396,7 +499,10 @@ const FRACTIONAL_UNITS = new Set<string>(['KG', 'G', 'L', 'ML', 'M', 'CM', 'M2']
                 <div><span>Bruto dos itens</span><strong>{{ money(saleSummary().itemsGross) }}</strong></div>
                 <div><span>Descontos nos itens</span><strong>-{{ money(saleSummary().itemDiscountsTotal) }}</strong></div>
                 <div><span>Desconto da venda ({{ saleSummary().saleDiscountPercent | number:'1.1-2' }}%)</span><strong>-{{ money(saleSummary().saleDiscountValue) }}</strong></div>
-                <div class="summary-total"><span>Total líquido</span><strong>{{ money(saleSummary().finalTotal) }}</strong></div>
+                @if (valorFrete > 0) {
+                  <div><span>Frete</span><strong>{{ money(valorFrete) }}</strong></div>
+                }
+                <div class="summary-total"><span>Total líquido</span><strong>{{ money(roundMoneyValue(saleSummary().finalTotal + (valorFrete || 0))) }}</strong></div>
               </div>
 
               <div class="checkout-actions">
@@ -476,7 +582,16 @@ const FRACTIONAL_UNITS = new Set<string>(['KG', 'G', 'L', 'ML', 'M', 'CM', 'M2']
       width: 100%;
     }
     .item-net { font-size: 0.86rem; white-space: nowrap; }
-    .discount-panel, .notes-panel { border: 1px solid var(--apex-border); border-radius: 12px; display: grid; gap: 8px; padding: 12px; }
+    .discount-panel, .notes-panel, .logistics-panel { border: 1px solid var(--apex-border); border-radius: 12px; display: grid; gap: 8px; padding: 12px; }
+    .item-logistics-row { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+    .item-logistics-row label { align-items: center; color: var(--apex-text-muted); display: inline-flex; font-size: 0.74rem; gap: 6px; }
+    .logistics-select { background: var(--apex-bg-input); border: 1px solid var(--apex-border); border-radius: 8px; color: var(--apex-text-primary); font-size: 0.8rem; padding: 5px 8px; }
+    .logistics-hint { color: var(--apex-text-muted); font-size: 0.74rem; }
+    .logistics-head { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+    .logistics-quick-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .logistics-delivery-grid { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .logistics-field { display: grid; gap: 4px; }
+    .logistics-field label { color: var(--apex-text-muted); font-size: 0.74rem; font-weight: 600; }
     .panel-head small { color: var(--apex-text-muted); display: block; font-size: 0.78rem; }
     .discount-inputs { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .summary-box { border-top: 1px solid var(--apex-border); display: grid; gap: 6px; padding-top: 10px; }
@@ -525,6 +640,8 @@ export class PointOfSalePage {
   readonly catalogError = signal('');
   readonly submitting = signal(false);
   readonly savingQuote = signal(false);
+  readonly classificacaoGlobal = signal<ClassificarModalidadeResponse | null>(null);
+  readonly disponibilidadeDia = signal<DisponibilidadeDia | null>(null);
 
   search = '';
   clientSearch = '';
@@ -533,6 +650,11 @@ export class PointOfSalePage {
   observacaoEntrega = '';
   observacaoFinanceira = '';
   paymentConditionId: number | null = null;
+  tipoEntrega: ModalidadeEntrega = 'RETIRADA_IMEDIATA';
+  enderecoEntregaId: number | null = null;
+  valorFrete = 0;
+  dataEntregaPrevista = '';
+  janelaEntregaId: number | null = null;
   saleDiscountType: DescontoTipo = 'NENHUM';
   saleDiscountPercent = 0;
   saleDiscountValue = 0;
@@ -783,7 +905,7 @@ export class PointOfSalePage {
   }
 
   isFractionalProduct(produto: Produto): boolean {
-    if (produto.permiteFracionado) {
+    if (produto.permiteVendaFracionada ?? produto.permiteFracionado) {
       return true;
     }
     const unit = (produto.unidadeMedida ?? '').trim().toUpperCase();
@@ -848,6 +970,7 @@ export class PointOfSalePage {
     }
     this.recalculateSaleDiscountFromType();
     this.syncDraft();
+    this.classifyCartModalities();
   }
 
   updateQty(item: CartItem, delta: number): void {
@@ -860,6 +983,7 @@ export class PointOfSalePage {
     }
     this.recalculateSaleDiscountFromType();
     this.syncDraft();
+    this.classifyCartModalities();
   }
 
   setItemQuantity(item: CartItem, raw: number): void {
@@ -871,6 +995,7 @@ export class PointOfSalePage {
     this.recalculateItemDiscount(item);
     this.recalculateSaleDiscountFromType();
     this.syncDraft();
+    this.classifyCartModalities();
   }
 
   applyScaleWeightToLastItem(weightKg: number): void {
@@ -967,9 +1092,11 @@ export class PointOfSalePage {
     if (!this.clientId || this.cart.length === 0 || this.submitting()) {
       return;
     }
+    const totalComFrete = roundMoney(this.saleSummary().finalTotal + (this.valorFrete || 0));
+    const freteSuffix = this.valorFrete > 0 ? ` (inclui frete de ${this.money(this.valorFrete)})` : '';
     const ok = await this.dialog.confirm({
       title: 'Confirmar envio da venda?',
-      message: `Total líquido: ${this.money(this.saleSummary().finalTotal)} (${this.cart.length} item(ns)).`,
+      message: `Total líquido: ${this.money(totalComFrete)}${freteSuffix} (${this.cart.length} item(ns)).`,
       confirmLabel: this.outbox.isOnline() ? 'Enviar ao Caixa' : 'Enfileirar Offline',
       cancelLabel: 'Revisar',
       tone: 'primary'
@@ -996,6 +1123,15 @@ export class PointOfSalePage {
       observacaoEntrega: this.observacaoEntrega.trim() || undefined,
       observacaoFinanceira: this.observacaoFinanceira.trim() || undefined,
       condicaoPagamentoId: this.paymentConditionId ?? undefined,
+      ...(this.tipoEntrega !== 'RETIRADA_IMEDIATA' || this.cart.some((i) => i.modalidadeEntrega && i.modalidadeEntrega !== 'RETIRADA_IMEDIATA')
+        ? {
+            tipoEntrega: this.tipoEntrega,
+            enderecoEntregaId: this.enderecoEntregaId ?? undefined,
+            valorFrete: this.valorFrete > 0 ? roundMoney(this.valorFrete) : undefined,
+            dataEntregaPrevista: this.dataEntregaPrevista || undefined,
+            janelaEntregaId: this.janelaEntregaId ?? undefined
+          }
+        : {}),
       itens: this.cart.map((item) => {
         const itemCalc = this.itemSummary(item);
         return {
@@ -1003,7 +1139,8 @@ export class PointOfSalePage {
           quantidade: item.quantidade,
           descontoTipo: item.descontoTipo,
           descontoValor: item.descontoTipo === 'VALOR' ? itemCalc.discountValue : undefined,
-          descontoPercentual: item.descontoTipo === 'PERCENTUAL' ? itemCalc.discountPercent : undefined
+          descontoPercentual: item.descontoTipo === 'PERCENTUAL' ? itemCalc.discountPercent : undefined,
+          ...(item.modalidadeEntrega ? { modalidadeEntrega: item.modalidadeEntrega } : {})
         };
       }),
       idempotencyKey
@@ -1072,7 +1209,8 @@ export class PointOfSalePage {
       vendedorUsuarioId: this.auth.user()?.usuarioId ?? undefined,
       validade: validity,
       descontoGeralPct: summary.saleDiscountPercent,
-      valorFrete: 0,
+      valorFrete: roundMoney(Number(this.valorFrete || 0)),
+      modalidadeEntrega: this.tipoEntrega,
       condicaoPagamentoDescricao: condition?.nome || undefined,
       observacoes: notesParts.length > 0 ? notesParts.join(' | ') : undefined,
       itens: this.cart.map((item) => {
@@ -1187,6 +1325,11 @@ export class PointOfSalePage {
       observacaoEntrega: this.observacaoEntrega,
       observacaoFinanceira: this.observacaoFinanceira,
       condicaoPagamentoId: this.paymentConditionId,
+      tipoEntrega: this.tipoEntrega,
+      enderecoEntregaId: this.enderecoEntregaId,
+      valorFrete: this.valorFrete,
+      dataEntregaPrevista: this.dataEntregaPrevista,
+      janelaEntregaId: this.janelaEntregaId,
       descontoTipo: this.saleDiscountType,
       descontoPercentual: this.saleDiscountPercent,
       descontoValor: this.saleDiscountValue,
@@ -1196,7 +1339,8 @@ export class PointOfSalePage {
         quantidade: item.quantidade,
         descontoTipo: item.descontoTipo,
         descontoPercentual: item.descontoPercentual,
-        descontoValor: item.descontoValor
+        descontoValor: item.descontoValor,
+        modalidadeEntrega: item.modalidadeEntrega
       }))
     });
     this.workspaceTabs?.setTabDirtyByPath('/pos', this.pdvDraft.hasDirtyDraft());
@@ -1324,6 +1468,11 @@ export class PointOfSalePage {
     this.observacaoEntrega = draft.observacaoEntrega;
     this.observacaoFinanceira = draft.observacaoFinanceira;
     this.paymentConditionId = draft.condicaoPagamentoId;
+    this.tipoEntrega = draft.tipoEntrega ?? 'RETIRADA_IMEDIATA';
+    this.enderecoEntregaId = draft.enderecoEntregaId ?? null;
+    this.valorFrete = Number(draft.valorFrete ?? 0);
+    this.dataEntregaPrevista = draft.dataEntregaPrevista ?? '';
+    this.janelaEntregaId = draft.janelaEntregaId ?? null;
     this.saleDiscountType = draft.descontoTipo;
     this.saleDiscountPercent = draft.descontoPercentual;
     this.saleDiscountValue = draft.descontoValor;
@@ -1361,7 +1510,8 @@ export class PointOfSalePage {
           quantidade: restoredQty,
           descontoTipo: item.descontoTipo,
           descontoPercentual: calc.discountPercent,
-          descontoValor: calc.discountValue
+          descontoValor: calc.discountValue,
+          modalidadeEntrega: item.modalidadeEntrega
         });
       }
     }
@@ -1379,6 +1529,118 @@ export class PointOfSalePage {
     this.observacaoEntrega = '';
     this.observacaoFinanceira = '';
     this.paymentConditionId = null;
+    this.tipoEntrega = 'RETIRADA_IMEDIATA';
+    this.enderecoEntregaId = null;
+    this.valorFrete = 0;
+    this.dataEntregaPrevista = '';
+    this.janelaEntregaId = null;
+    this.classificacaoGlobal.set(null);
+    this.disponibilidadeDia.set(null);
     this.workspaceTabs?.setTabDirtyByPath('/pos', false);
+  }
+
+  roundMoneyValue(value: number): number {
+    return roundMoney(value);
+  }
+
+  modalidadeLabel(mod: ModalidadeEntrega): string {
+    if (mod === 'ENTREGA_DOMICILIO') return 'Entrega Domicílio';
+    if (mod === 'RETIRADA_EXPEDICAO') return 'Retira Expedição';
+    return 'No Ato';
+  }
+
+  selectedClientAddresses(): Endereco[] {
+    const client = this.clients().find((c) => c.idCliente === this.clientId);
+    return client?.enderecos ?? [];
+  }
+
+  requiresDeliveryDetails(): boolean {
+    return (
+      this.tipoEntrega === 'ENTREGA_DOMICILIO' ||
+      this.cart.some((i) => i.modalidadeEntrega === 'ENTREGA_DOMICILIO')
+    );
+  }
+
+  availableWindows(): DisponibilidadeSlotResponse[] {
+    return this.disponibilidadeDia()?.slots ?? [];
+  }
+
+  applyGlobalModalidade(mod: ModalidadeEntrega): void {
+    this.tipoEntrega = mod;
+    for (const item of this.cart) {
+      item.modalidadeEntrega = mod;
+    }
+    if (mod === 'ENTREGA_DOMICILIO' && !this.dataEntregaPrevista) {
+      this.dataEntregaPrevista = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+      this.onDeliveryDateChange();
+    }
+    this.syncDraft();
+  }
+
+  onItemModalidadeChange(item: CartItem, mod: ModalidadeEntrega): void {
+    item.modalidadeEntrega = mod;
+    const mods = new Set(this.cart.map((c) => c.modalidadeEntrega ?? this.tipoEntrega));
+    if (mods.has('ENTREGA_DOMICILIO')) {
+      this.tipoEntrega = 'ENTREGA_DOMICILIO';
+    } else if (mods.has('RETIRADA_EXPEDICAO')) {
+      this.tipoEntrega = 'RETIRADA_EXPEDICAO';
+    } else {
+      this.tipoEntrega = 'RETIRADA_IMEDIATA';
+    }
+    this.syncDraft();
+  }
+
+  onDeliveryDateChange(): void {
+    this.syncDraft();
+    if (!this.dataEntregaPrevista || !this.outbox.isOnline() || !this.api.consultarDisponibilidadeLogistica) {
+      return;
+    }
+    const selectedAddr = this.selectedClientAddresses().find((e) => e.idEndereco === this.enderecoEntregaId);
+    this.api
+      .consultarDisponibilidadeLogistica({
+        dataInicio: this.dataEntregaPrevista,
+        dataFim: this.dataEntregaPrevista,
+        regiaoId: selectedAddr?.regiaoEntregaId ?? undefined,
+        modalidade: 'ENTREGA_DOMICILIO'
+      })
+      .pipe(catchError(() => of([] as DisponibilidadeSlotResponse[])))
+      .subscribe((slots) => {
+        const days = groupDisponibilidadeByDay(slots);
+        this.disponibilidadeDia.set(days[0] ?? null);
+      });
+  }
+
+  classifyCartModalities(): void {
+    if (this.cart.length === 0) {
+      this.classificacaoGlobal.set(null);
+      return;
+    }
+    if (!this.outbox.isOnline() || !this.api.classificarModalidade) {
+      return;
+    }
+    this.api
+      .classificarModalidade({
+        clienteSolicitaEntrega: this.requiresDeliveryDetails(),
+        itens: this.cart.map((i) => ({
+          produtoId: i.produto.idProduto ?? 0,
+          quantidade: i.quantidade,
+          ...(i.modalidadeEntrega ? { modalidadeSolicitada: i.modalidadeEntrega } : {})
+        }))
+      })
+      .pipe(catchError(() => of(null)))
+      .subscribe((res) => {
+        if (!res) return;
+        this.classificacaoGlobal.set(res);
+        const byProd = new Map((res.itens ?? []).map((c) => [c.produtoId, c]));
+        for (const item of this.cart) {
+          const hit = byProd.get(item.produto.idProduto ?? 0);
+          if (hit) {
+            item.modalidadeMotivo = hit.motivo;
+            if (!item.modalidadeEntrega) {
+              item.modalidadeEntrega = hit.modalidadeSugerida;
+            }
+          }
+        }
+      });
   }
 }

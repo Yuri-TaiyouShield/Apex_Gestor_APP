@@ -206,6 +206,19 @@ describe('entity-payload', () => {
     expect((prodCreate.fornecedor as unknown as Record<string, unknown>)['idFornecedor']).toBe(5);
     expect(prodCreate.ipi).toBeUndefined();
 
+    const prodFractional = buildProdutoPayload({
+      descricao: 'Cabo Fracionado',
+      permiteVendaFracionada: true,
+      casasDecimaisQuantidade: 4,
+      quantidadeEstoque: 12.375,
+      estoqueMinimo: 2.5,
+      valorVenda: 15.5
+    });
+    expect(prodFractional.permiteVendaFracionada).toBeTrue();
+    expect(prodFractional.quantidadeEstoque).toBe(12.375);
+    expect(prodFractional.estoqueMinimo).toBe(2.5);
+    expect(prodFractional.casasDecimaisQuantidade).toBe(4);
+
     const prodEdit = buildProdutoPayload(
       {
         idProduto: 88,

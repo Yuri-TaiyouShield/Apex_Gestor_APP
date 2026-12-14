@@ -35,8 +35,9 @@ export class CatalogCacheService {
         codigoBarras: p.codigoBarras ?? null,
         codigoInterno: p.codigoInterno ?? null,
         unidadeMedida: p.unidadeMedida ?? 'UN',
-        permiteFracionado: Boolean(p.permiteFracionado),
-        casasDecimaisQuantidade: p.casasDecimaisQuantidade ?? (p.permiteFracionado ? 3 : 0),
+        permiteVendaFracionada: Boolean(p.permiteVendaFracionada ?? p.permiteFracionado),
+        permiteFracionado: Boolean(p.permiteVendaFracionada ?? p.permiteFracionado),
+        casasDecimaisQuantidade: p.casasDecimaisQuantidade ?? ((p.permiteVendaFracionada ?? p.permiteFracionado) ? 3 : 0),
         valorVenda: Number(p.valorVenda || 0),
         quantidadeEstoque: Number(p.quantidadeEstoque || 0),
         status: p.status ?? 1
