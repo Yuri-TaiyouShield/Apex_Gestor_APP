@@ -299,7 +299,7 @@ class CommercialDocumentsPdfTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.codigo == 'KG')]").isNotEmpty());
 
-        String unitCode = "U" + String.valueOf(System.nanoTime()).substring(8, 13);
+        String unitCode = com.apexgestor.testing.TestIdGenerator.shortCode("U", 10);
         mvc.perform(post("/api/v1/unidades-medida")
                         .header("Authorization", "Bearer " + vendedorToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -373,8 +373,8 @@ class CommercialDocumentsPdfTests {
         Categoria cat = categoriaRepository.findVisibleToTenant(1L, 1L).stream().findFirst().orElseThrow();
         Produto p = new Produto();
         p.setDescricao(descricao);
-        p.setCodigoInterno("DOC-" + System.nanoTime());
-        p.setCodigoBarras("789" + String.valueOf(System.nanoTime()).substring(0, 10));
+        p.setCodigoInterno(com.apexgestor.testing.TestIdGenerator.uniqueTag("DOC"));
+        p.setCodigoBarras(com.apexgestor.testing.TestIdGenerator.ean13());
         p.setCusto(preco.multiply(new BigDecimal("0.5")));
         p.setValorVenda(preco);
         p.setQuantidadeEstoque(new BigDecimal("100.0000"));

@@ -363,8 +363,8 @@ class OrcamentoEntregaIntegrationTests {
         Categoria cat = categoriaRepository.findVisibleToTenant(1L, 1L).stream().findFirst().orElseThrow();
         Produto p = new Produto();
         p.setDescricao(descricao);
-        p.setCodigoInterno("INT-" + System.nanoTime());
-        p.setCodigoBarras("789" + String.valueOf(System.nanoTime()).substring(0, 10));
+        p.setCodigoInterno(com.apexgestor.testing.TestIdGenerator.uniqueTag("INT"));
+        p.setCodigoBarras(com.apexgestor.testing.TestIdGenerator.ean13());
         p.setCusto(preco.multiply(new BigDecimal("0.60")));
         p.setValorVenda(preco);
         p.setQuantidadeEstoque(new BigDecimal("100.0000"));

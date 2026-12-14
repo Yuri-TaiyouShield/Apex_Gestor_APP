@@ -296,7 +296,7 @@ class PdvOfflineSyncTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
                                 "nome", "Filial Sync Test",
-                                "codigo", "SYN-" + (System.nanoTime() % 100000),
+                                "codigo", com.apexgestor.testing.TestIdGenerator.shortCode("SYN-", 12),
                                 "cnpj", cnpjF2,
                                 "razaoSocial", "Apex Sync Filial 2",
                                 "nomeFantasia", "Apex Sync F2",

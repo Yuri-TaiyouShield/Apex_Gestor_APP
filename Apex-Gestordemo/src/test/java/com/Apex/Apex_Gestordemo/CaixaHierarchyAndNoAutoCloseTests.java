@@ -79,7 +79,7 @@ class CaixaHierarchyAndNoAutoCloseTests {
         String termJson = mvc.perform(post("/api/caixa/terminais").header("Authorization", bearer(managerToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
-                                "codigo", "T-" + (System.nanoTime() % 100000),
+                                "codigo", com.apexgestor.testing.TestIdGenerator.shortCode("T-", 10),
                                 "nome", "Terminal Teste"))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();

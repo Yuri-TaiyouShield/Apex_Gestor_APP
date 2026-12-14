@@ -1021,7 +1021,7 @@ class IndicadoresAdministrativosLote4IntegrationTests {
         c.setNomeRazao(nome);
         c.setTelefone("11977776666");
         c.setTipoDocumento(1);
-        c.setCpfCnpj(String.format("%011d", System.nanoTime() % 100000000000L));
+        c.setCpfCnpj(com.apexgestor.testing.TestIdGenerator.cpf11());
         c.setDataCadastro(LocalDateTime.now());
         c.setStatus(1);
         return clienteRepository.save(c);

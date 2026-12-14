@@ -39,7 +39,7 @@ class MultiFilialCnpjIsolationTests {
         String vendedorToken = login("v5_vendedor");
 
         String cnpjFilial2 = validCnpj("445566770002");
-        String codigo = "FIL-" + (System.nanoTime() % 100000);
+        String codigo = com.apexgestor.testing.TestIdGenerator.shortCode("FIL-", 12);
         String createdFilialJson = mvc.perform(post("/api/filiais")
                         .header("Authorization", bearer(donoToken))
                         .contentType(MediaType.APPLICATION_JSON)
