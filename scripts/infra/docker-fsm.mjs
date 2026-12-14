@@ -139,11 +139,27 @@ export function createDockerRuntime(deps = {}) {
     }
   }
 
+  function resolveSafeEnvChildPath(baseDir, pathImpl, ...segments) {
+    if (typeof baseDir !== 'string' || !baseDir.trim() || baseDir.includes('\0')) {
+      return null;
+    }
+    const base = pathImpl.resolve(baseDir.trim());
+    const target = pathImpl.resolve(base, ...segments);
+    const prefix = base.endsWith(pathImpl.sep) ? base : `${base}${pathImpl.sep}`;
+    if (!target.startsWith(prefix)) {
+      return null;
+    }
+    return target;
+  }
+
   function readDesktopWslPreference() {
     if (!env.APPDATA || typeof fsApi.readFileSync !== 'function') {
       return null;
     }
-    const settingsPath = path.win32.join(env.APPDATA, 'Docker', 'settings-store.json');
+    const settingsPath = resolveSafeEnvChildPath(env.APPDATA, path.win32, 'Docker', 'settings-store.json');
+    if (!settingsPath) {
+      return null;
+    }
     try {
       if (!fsApi.existsSync(settingsPath)) return null;
       const parsed = JSON.parse(fsApi.readFileSync(settingsPath, 'utf8'));
@@ -157,8 +173,8 @@ export function createDockerRuntime(deps = {}) {
 
   async function detectWindowsDetails(signal) {
     const programFiles = env.ProgramFiles || 'C:\\Program Files';
-    const desktopExe = path.win32.join(programFiles, 'Docker', 'Docker', 'Docker Desktop.exe');
-    const desktopExists = fsApi.existsSync(desktopExe);
+    const desktopExe = resolveSafeEnvChildPath(programFiles, path.win32, 'Docker', 'Docker', 'Docker Desktop.exe');
+    const desktopExists = Boolean(desktopExe && fsApi.existsSync(desktopExe));
     const pipes = {
       linuxEngine: fsApi.existsSync('\\\\.\\pipe\\dockerDesktopLinuxEngine'),
       dockerEngine: fsApi.existsSync('\\\\.\\pipe\\docker_engine')
@@ -211,10 +227,12 @@ export function createDockerRuntime(deps = {}) {
   async function detectLinuxDetails(signal) {
     const standardSocket = '/var/run/docker.sock';
     const xdgDir = env.XDG_RUNTIME_DIR || '';
-    const rootlessSocket = xdgDir ? path.posix.join(xdgDir, 'docker.sock') : null;
+    const rootlessSocket = xdgDir ? resolveSafeEnvChildPath(xdgDir, path.posix, 'docker.sock') : null;
 
     const testSocketAccess = (sock) => {
-      if (!sock || !fsApi.existsSync(sock)) return { exists: false, readableWritable: false };
+      if (!sock || sock.includes('..') || sock.includes('\0') || !fsApi.existsSync(sock)) {
+        return { exists: false, readableWritable: false };
+      }
       try {
         fsApi.accessSync(sock, (fsApi.constants?.R_OK ?? 4) | (fsApi.constants?.W_OK ?? 2));
         return { exists: true, readableWritable: true };
@@ -251,17 +269,17 @@ export function createDockerRuntime(deps = {}) {
   async function detectMacOsDetails() {
     const homeDir = env.HOME || os.homedir();
     const systemApp = '/Applications/Docker.app';
-    const userApp = path.posix.join(homeDir, 'Applications', 'Docker.app');
-    const appPath = fsApi.existsSync(systemApp) ? systemApp : (fsApi.existsSync(userApp) ? userApp : null);
+    const userApp = resolveSafeEnvChildPath(homeDir, path.posix, 'Applications', 'Docker.app');
+    const appPath = fsApi.existsSync(systemApp) ? systemApp : (userApp && fsApi.existsSync(userApp) ? userApp : null);
     const defaultSock = '/var/run/docker.sock';
-    const desktopSock = path.posix.join(homeDir, '.docker', 'run', 'docker.sock');
+    const desktopSock = resolveSafeEnvChildPath(homeDir, path.posix, '.docker', 'run', 'docker.sock');
 
     return {
       aborted: false,
       dockerAppPath: appPath,
       sockets: {
         standard: fsApi.existsSync(defaultSock),
-        userDesktop: fsApi.existsSync(desktopSock)
+        userDesktop: Boolean(desktopSock && fsApi.existsSync(desktopSock))
       }
     };
   }

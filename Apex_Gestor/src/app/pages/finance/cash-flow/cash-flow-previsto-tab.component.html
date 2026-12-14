@@ -219,13 +219,15 @@
       </div>
 
       <div class="cf-inline-filters">
-        <select [ngModel]="filtroNaturezaPrevisto" (ngModelChange)="filtroNaturezaChange.emit($event)">
+        <label class="sr-only" for="cf-previsto-natureza">Filtrar natureza dos títulos previstos</label>
+        <select id="cf-previsto-natureza" [ngModel]="filtroNaturezaPrevisto" (ngModelChange)="filtroNaturezaChange.emit($event)">
           <option value="TODOS">Entradas e Saídas</option>
           <option value="ENTRADA">Apenas Entradas (Recebíveis)</option>
           <option value="SAIDA">Apenas Saídas (Obrigações)</option>
         </select>
 
-        <select [ngModel]="filtroPrazoPrevisto" (ngModelChange)="filtroPrazoChange.emit($event)">
+        <label class="sr-only" for="cf-previsto-prazo">Filtrar prazo dos títulos previstos</label>
+        <select id="cf-previsto-prazo" [ngModel]="filtroPrazoPrevisto" (ngModelChange)="filtroPrazoChange.emit($event)">
           <option value="TODOS">Todos os Prazos</option>
           <option value="A_VENCER">A Vencer / Vence Hoje</option>
           <option value="VENCIDO">Apenas Vencidos (Atraso)</option>

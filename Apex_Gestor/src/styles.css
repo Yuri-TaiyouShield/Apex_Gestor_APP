@@ -14,6 +14,7 @@
 @import "./styles/03-components.css";
 @import "./styles/04-utilities.css";
 
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @page{margin:8mm}
 @media print{
   html,body,ion-app,ion-router-outlet,.ion-page,ion-content{background:#fff!important;color:#000!important;height:auto!important;overflow:visible!important;position:static!important}

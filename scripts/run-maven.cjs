@@ -6,51 +6,40 @@ const repoRoot = path.resolve(__dirname, '..');
 const backendDir = path.join(repoRoot, 'Apex-Gestordemo');
 const rawArgs = process.argv.slice(2);
 
-const unsafeArgPattern = /[&|;><^%!\r\n"`\0]/;
+const SAFE_ARG_RE = /^[A-Za-z0-9._:=+\/@,-]+$/;
+const safeArgs = [];
 for (const arg of rawArgs) {
-  if (unsafeArgPattern.test(arg)) {
-    console.error(`[run-maven] Argumento rejeitado por conter caractere de controle ou shell: ${arg.replace(/\0/g, '\\0')}`);
+  if (typeof arg !== 'string' || !SAFE_ARG_RE.test(arg) || arg.includes('..')) {
+    console.error(`[run-maven] Argumento rejeitado por conter caractere nao permitido: ${String(arg).replace(/[\0\r\n]/g, '')}`);
     process.exit(2);
   }
+  safeArgs.push(arg);
 }
 
-function resolveWindowsMavenLauncher() {
-  const wrapper = path.join(backendDir, 'mvnw.cmd');
-  if (fs.existsSync(wrapper)) {
-    return wrapper;
-  }
-  const mavenHome = process.env.MAVEN_HOME || process.env.M2_HOME;
-  if (mavenHome) {
-    const candidate = path.join(mavenHome, 'bin', 'mvn.cmd');
-    if (fs.existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  console.error('[run-maven] Nem mvnw.cmd nem MAVEN_HOME/bin/mvn.cmd encontrados.');
-  process.exit(1);
-}
-
-let executable;
-let args;
-
+let result;
 if (process.platform === 'win32') {
-  executable = process.env.ComSpec || 'cmd.exe';
-  args = ['/d', '/c', resolveWindowsMavenLauncher(), ...rawArgs];
+  const winWrapper = path.join(backendDir, 'mvnw.cmd');
+  if (!fs.existsSync(winWrapper)) {
+    console.error('[run-maven] mvnw.cmd nao encontrado no backend.');
+    process.exit(1);
+  }
+  result = spawnSync('cmd.exe', ['/d', '/c', 'mvnw.cmd', ...safeArgs], {
+    cwd: backendDir,
+    stdio: 'inherit',
+    shell: false
+  });
 } else {
-  const wrapper = path.join(backendDir, 'mvnw');
-  if (!fs.existsSync(wrapper)) {
+  const posixWrapper = path.join(backendDir, 'mvnw');
+  if (!fs.existsSync(posixWrapper)) {
     console.error('[run-maven] mvnw nao encontrado no backend.');
     process.exit(1);
   }
-  executable = wrapper;
-  args = rawArgs;
+  result = spawnSync('./mvnw', safeArgs, {
+    cwd: backendDir,
+    stdio: 'inherit',
+    shell: false
+  });
 }
-
-const result = spawnSync(executable, args, {
-  cwd: backendDir,
-  stdio: 'inherit',
-  shell: false
-});
 
 if (result.error) {
   console.error(`[run-maven] Falha ao executar Maven: ${result.error.message}`);

@@ -49,12 +49,20 @@ function buildScopeKey(scope: LocalStoreScope): string {
   return `E${emp}:F${fil}:U${user}`;
 }
 
+let localUuidSeq = 0;
+
 function generateUuid(): string {
-  const browserCrypto = globalThis.crypto as Crypto & { randomUUID?: () => string };
+  const browserCrypto = globalThis.crypto as (Crypto & { randomUUID?: () => string }) | undefined;
   if (typeof browserCrypto?.randomUUID === 'function') {
     return browserCrypto.randomUUID();
   }
-  return `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+  if (typeof browserCrypto?.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    browserCrypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  localUuidSeq = (localUuidSeq + 1) >>> 0;
+  return `local-${Date.now().toString(16)}-${localUuidSeq.toString(16).padStart(8, '0')}`;
 }
 
 function extractSearchText(item: Record<string, unknown>, barcode: string | null): string {

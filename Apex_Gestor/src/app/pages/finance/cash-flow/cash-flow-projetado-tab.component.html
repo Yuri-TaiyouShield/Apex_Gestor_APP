@@ -94,7 +94,8 @@
       </div>
 
       <div class="cf-inline-filters">
-        <select [ngModel]="filtroCenarioProjecao" (ngModelChange)="filtroCenarioChange.emit($event)">
+        <label class="sr-only" for="cf-projecao-cenario">Filtrar cenário de projeção</label>
+        <select id="cf-projecao-cenario" [ngModel]="filtroCenarioProjecao" (ngModelChange)="filtroCenarioChange.emit($event)">
           <option value="TODOS">Todos os Cenários</option>
           <option value="REALISTA">Cenário Realista</option>
           <option value="OTIMISTA">Cenário Otimista</option>

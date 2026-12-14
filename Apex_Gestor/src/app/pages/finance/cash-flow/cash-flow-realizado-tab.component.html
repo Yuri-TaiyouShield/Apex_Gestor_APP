@@ -53,28 +53,35 @@
         <form class="cf-inline-form" (ngSubmit)="criarConta.emit()">
           <h4>Nova Conta Financeira</h4>
           <div class="cf-form-row">
+            <label class="sr-only" for="cf-nova-conta-codigo">Código da conta financeira</label>
             <input
+              id="cf-nova-conta-codigo"
               type="text"
               placeholder="Código (ex.: BANCO-ITAU)"
               [(ngModel)]="novaContaForm.codigo"
               name="contaCodigo"
               required
             />
+            <label class="sr-only" for="cf-nova-conta-nome">Nome da conta financeira</label>
             <input
+              id="cf-nova-conta-nome"
               type="text"
               placeholder="Nome da Conta"
               [(ngModel)]="novaContaForm.nome"
               name="contaNome"
               required
             />
-            <select [(ngModel)]="novaContaForm.tipoConta" name="contaTipo">
+            <label class="sr-only" for="cf-nova-conta-tipo">Tipo da conta financeira</label>
+            <select id="cf-nova-conta-tipo" [(ngModel)]="novaContaForm.tipoConta" name="contaTipo">
               <option value="CONTA_CORRENTE">Conta Corrente</option>
               <option value="CAIXA_FISICO">Caixa Físico</option>
               <option value="CONTA_INVESTIMENTO">Conta Investimento</option>
               <option value="CARTEIRA_DIGITAL">Carteira Digital</option>
               <option value="OPERADORA_CARTAO">Operadora / Adquirente Cartão</option>
             </select>
+            <label class="sr-only" for="cf-nova-conta-saldo">Saldo inicial em reais</label>
             <input
+              id="cf-nova-conta-saldo"
               type="number"
               step="0.01"
               placeholder="Saldo Inicial (R$)"

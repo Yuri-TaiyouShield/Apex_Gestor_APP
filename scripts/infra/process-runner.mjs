@@ -1,4 +1,76 @@
 import { spawn } from 'node:child_process';
+import path from 'node:path';
+
+const ALLOWED_STATIC_BINARIES = new Map([
+  ['docker', 'docker'],
+  ['mysql', 'mysql'],
+  ['mysqldump', 'mysqldump'],
+  ['powershell.exe', 'powershell.exe'],
+  ['wsl.exe', 'wsl.exe'],
+  ['id', 'id'],
+  ['systemctl', 'systemctl'],
+  ['node', 'node'],
+  ['java', 'java'],
+  ['bash', 'bash'],
+  ['sh', 'sh'],
+  ['open', 'open'],
+  ['cmd.exe', 'cmd.exe'],
+  ['npm', 'npm'],
+  ['npm.cmd', 'npm.cmd'],
+  ['npx', 'npx'],
+  ['npx.cmd', 'npx.cmd'],
+  ['taskkill.exe', 'taskkill.exe']
+]);
+
+function resolveAllowedExecutable(executable) {
+  if (typeof executable !== 'string' || !executable.trim() || executable.includes('\0')) {
+    return null;
+  }
+  const trimmed = executable.trim();
+  if (ALLOWED_STATIC_BINARIES.has(trimmed)) {
+    return ALLOWED_STATIC_BINARIES.get(trimmed);
+  }
+  if (trimmed === process.execPath) {
+    return process.execPath;
+  }
+  const normalizedWin = path.win32.normalize(trimmed);
+  if (
+    normalizedWin.endsWith('\\Docker\\Docker\\Docker Desktop.exe') &&
+    !normalizedWin.includes('..')
+  ) {
+    return normalizedWin;
+  }
+  if (trimmed === '/Applications/Docker.app' || /^\/Users\/[^/\0]+\/Applications\/Docker\.app$/.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+}
+
+function buildSanitizedChildEnv(overrides) {
+  const cleanEnv = {
+    ...process.env,
+    WSL_UTF8: '1'
+  };
+  if (overrides && typeof overrides === 'object') {
+    for (const [key, val] of Object.entries(overrides)) {
+      if (typeof key === 'string' && /^[A-Z0-9_]+$/i.test(key) && typeof val === 'string' && !val.includes('\0')) {
+        cleanEnv[key] = val;
+      }
+    }
+  }
+  return cleanEnv;
+}
+
+function clampTimeoutMs(rawTimeout) {
+  if (rawTimeout === undefined || rawTimeout === null) {
+    return 30_000;
+  }
+  const numeric = Number(rawTimeout);
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return 0;
+  }
+  return Math.min(Math.trunc(numeric), 1_800_000);
+}
 
 /**
  * Decodes stdout/stderr buffers cleanly, normalizing Windows UTF-16LE (BOM or NUL-interleaved ASCII) to UTF-8 strings.
@@ -47,12 +119,13 @@ function assertSafeArgs(executable, args) {
  * Terminates a process and escalates with SIGKILL / taskkill /T /F when needed.
  */
 export function terminateProcessTree(pid, platform = process.platform) {
-  if (!pid || pid <= 0) {
+  const safePid = Number.isInteger(pid) && pid > 0 ? pid : 0;
+  if (!safePid) {
     return null;
   }
   try {
     if (platform === 'win32') {
-      const killer = spawn('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
+      const killer = spawn('taskkill.exe', ['/PID', String(safePid), '/T', '/F'], {
         shell: false,
         windowsHide: true,
         stdio: 'ignore'
@@ -61,10 +134,10 @@ export function terminateProcessTree(pid, platform = process.platform) {
       killer.unref();
       return null;
     }
-    process.kill(pid, 'SIGTERM');
+    process.kill(safePid, 'SIGTERM');
     const killTimer = setTimeout(() => {
       try {
-        process.kill(pid, 'SIGKILL');
+        process.kill(safePid, 'SIGKILL');
       } catch {
         // Process already terminated.
       }
@@ -80,19 +153,29 @@ export function terminateProcessTree(pid, platform = process.platform) {
  * Executes a subprocess strictly with shell: false, timeouts, AbortSignal support, and UTF-16LE/WSL normalization.
  */
 export function runProcess(executable, args = [], options = {}) {
-  const timeoutMs = options.timeoutMs ?? 30_000;
+  const timeoutMs = clampTimeoutMs(options.timeoutMs);
   const startedAt = Date.now();
-  const env = {
-    ...process.env,
-    WSL_UTF8: '1',
-    ...(options.env || {})
-  };
+  const safeEnv = buildSanitizedChildEnv(options.env);
 
   return new Promise((resolve, reject) => {
     try {
       assertSafeArgs(executable, args);
     } catch (err) {
       reject(err);
+      return;
+    }
+
+    const safeBinary = resolveAllowedExecutable(executable);
+    if (!safeBinary) {
+      resolve({
+        exitCode: 1,
+        stdout: '',
+        stderr: 'Executavel nao permitido ou inexistente.',
+        timedOut: false,
+        aborted: false,
+        durationMs: Date.now() - startedAt,
+        errorCode: 'ENOENT'
+      });
       return;
     }
 
@@ -119,9 +202,9 @@ export function runProcess(executable, args = [], options = {}) {
 
     let child;
     try {
-      child = spawn(executable, args, {
+      child = spawn(safeBinary, args, {
         cwd: options.cwd || process.cwd(),
-        env,
+        env: safeEnv,
         shell: false,
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe']
@@ -203,6 +286,7 @@ export function runProcess(executable, args = [], options = {}) {
  * Launches a user-space background GUI or daemon launcher without shell interpolation or elevation.
  */
 export function spawnDetachedProcess(executable, args = [], options = {}) {
+  const safeEnv = buildSanitizedChildEnv(options.env);
   return new Promise((resolve, reject) => {
     try {
       assertSafeArgs(executable, args);
@@ -211,10 +295,16 @@ export function spawnDetachedProcess(executable, args = [], options = {}) {
       return;
     }
 
+    const safeBinary = resolveAllowedExecutable(executable);
+    if (!safeBinary) {
+      resolve({ launched: false, pid: null, error: 'Executavel nao permitido.', errorCode: 'ENOENT' });
+      return;
+    }
+
     try {
-      const child = spawn(executable, args, {
+      const child = spawn(safeBinary, args, {
         cwd: options.cwd || process.cwd(),
-        env: { ...process.env, WSL_UTF8: '1', ...(options.env || {}) },
+        env: safeEnv,
         shell: false,
         detached: true,
         windowsHide: true,

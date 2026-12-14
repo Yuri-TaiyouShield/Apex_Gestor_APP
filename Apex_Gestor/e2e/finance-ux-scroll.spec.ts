@@ -70,7 +70,7 @@ test.describe('Modulo Financeiro — UX/UI, Scroll, Responsividade e Temas', () 
 
         for (const route of FINANCE_ROUTES) {
           await page.goto(route);
-          await expect(page).toHaveURL(new RegExp(route.replace(/\//g, '\\/') + '$'));
+          await expect(page).toHaveURL((url) => url.pathname === route);
 
           const canvasBg = await applyAndVerifyTheme(page, theme);
           expect(canvasBg, `Token --apex-bg-canvas vazio em ${route} (${theme})`).not.toBe('');

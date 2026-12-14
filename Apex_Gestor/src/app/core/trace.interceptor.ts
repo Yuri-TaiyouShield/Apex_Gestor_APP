@@ -6,6 +6,8 @@ import { ApiConfigService } from './api-config.service';
 
 export const TRACE_ID_HEADER = 'X-Trace-Id';
 
+let traceSeq = 0;
+
 export function generateTraceId(): string {
   const cryptoApi = globalThis.crypto as (Crypto & { randomUUID?: () => string }) | undefined;
   if (typeof cryptoApi?.randomUUID === 'function') {
@@ -16,7 +18,8 @@ export function generateTraceId(): string {
     cryptoApi.getRandomValues(bytes);
     return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
   }
-  return `tr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  traceSeq = (traceSeq + 1) >>> 0;
+  return `tr-${Date.now().toString(36)}-${traceSeq.toString(36).padStart(6, '0')}`;
 }
 
 @Injectable({ providedIn: 'root' })

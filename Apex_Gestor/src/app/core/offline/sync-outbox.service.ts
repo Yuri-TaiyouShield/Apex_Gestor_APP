@@ -97,12 +97,20 @@ export function computeExponentialBackoffMs(attempts: number, baseMs = 2000, max
   return Math.min(maxMs, baseMs * Math.pow(2, safeAttempts));
 }
 
+let outboxUuidSeq = 0;
+
 function newUuid(): string {
-  const browserCrypto = globalThis.crypto as Crypto & { randomUUID?: () => string };
+  const browserCrypto = globalThis.crypto as (Crypto & { randomUUID?: () => string }) | undefined;
   if (typeof browserCrypto?.randomUUID === 'function') {
     return browserCrypto.randomUUID();
   }
-  return `idem-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+  if (typeof browserCrypto?.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    browserCrypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  outboxUuidSeq = (outboxUuidSeq + 1) >>> 0;
+  return `idem-${Date.now().toString(16)}-${outboxUuidSeq.toString(16).padStart(8, '0')}`;
 }
 
 @Injectable({ providedIn: 'root' })
