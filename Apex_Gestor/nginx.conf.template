@@ -44,7 +44,7 @@ server {
     proxy_set_header X-Forwarded-Proto $apex_forwarded_proto;
   }
 
-  location /actuator/health/ {
+  location = /actuator/health/liveness {
     proxy_hide_header Content-Security-Policy;
     proxy_hide_header X-Content-Type-Options;
     proxy_hide_header X-Frame-Options;
@@ -57,7 +57,25 @@ server {
     proxy_set_header X-Forwarded-Proto $apex_forwarded_proto;
   }
 
-  # Bloqueia /actuator/prometheus, /actuator/metrics, /actuator/env e demais endpoints internos na borda
+  location = /actuator/health/readiness {
+    proxy_hide_header Content-Security-Policy;
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header Referrer-Policy;
+    proxy_pass http://${APEX_BACKEND_HOST}:${APEX_BACKEND_PORT};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $apex_forwarded_proto;
+  }
+
+  # Bloqueia /cloudfoundryapplication (defesa em profundidade CVE-2026-22733)
+  location /cloudfoundryapplication {
+    return 404;
+  }
+
+  # Bloqueia /actuator/prometheus, /actuator/metrics, /actuator/env, grupos customizados e demais endpoints internos na borda
   location /actuator/ {
     return 404;
   }

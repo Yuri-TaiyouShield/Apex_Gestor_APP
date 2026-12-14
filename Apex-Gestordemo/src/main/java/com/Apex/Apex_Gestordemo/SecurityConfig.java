@@ -145,6 +145,8 @@ public class SecurityConfig {
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers("/cloudfoundryapplication", "/cloudfoundryapplication/**")
+                        .denyAll()
                         .requestMatchers("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness")
                         .permitAll()
                         .requestMatchers("/actuator/info", "/actuator/metrics", "/actuator/metrics/**",
