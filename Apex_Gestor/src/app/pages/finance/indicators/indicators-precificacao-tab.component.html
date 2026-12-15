@@ -1,0 +1,159 @@
+<section class="tab-panel">
+  <div class="grid-2">
+    <div class="card">
+      <h2>Simulador de Formação de Preços (Read-Only)</h2>
+      <p class="text-muted">
+        Simule custos acessórios, alíquotas de venda, margem desejada e promoções sem alterar o catálogo. A aplicação no cadastro de produto só ocorre com confirmação explícita.
+      </p>
+
+      <label class="field field--spaced">
+        <span>Produto do Catálogo (para carregar custo/preço real e habilitar aplicação autorizada)</span>
+        <select [ngModel]="precifForm().produtoId" (ngModelChange)="precifForm().produtoId = $event; selecionarProduto.emit($event)">
+          <option [ngValue]="undefined">Simulação Avulsa (Sem vínculo ao catálogo)</option>
+          @for (prod of produtosCatalogo(); track prod.idProduto) {
+            <option [ngValue]="prod.idProduto">
+              {{ prod.descricao }} (Custo: {{ formatCurrency(prod.custo) }} • Venda atual: {{ formatCurrency(prod.valorVenda) }})
+            </option>
+          }
+        </select>
+      </label>
+
+      <div class="form-row">
+        <label class="field">
+          <span>Custo Aquisição Base (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="precifForm().custoAquisicaoBase" />
+        </label>
+        <label class="field">
+          <span>Frete Compra (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="precifForm().freteCompraValor" />
+        </label>
+        <label class="field">
+          <span>Seguro Compra (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="precifForm().seguroCompraValor" />
+        </label>
+      </div>
+
+      <div class="form-row">
+        <label class="field">
+          <span>Impostos Não Recuperáveis (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="precifForm().impostosNaoRecuperaveisValor" />
+        </label>
+        <label class="field">
+          <span>Despesas Acessórias (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="precifForm().despesasAcessoriasValor" />
+        </label>
+        <label class="field">
+          <span>Preço Praticado Atual (R$)</span>
+          <input type="number" step="0.01" [(ngModel)]="precifForm().precoPraticadoAtual" />
+        </label>
+      </div>
+
+      <div class="form-row">
+        <label class="field">
+          <span>Tributos s/ Venda (%)</span>
+          <input type="number" step="0.1" [(ngModel)]="precifForm().aliquotaTributosVendaPercentual" />
+        </label>
+        <label class="field">
+          <span>Taxa Cartão Média (%)</span>
+          <input type="number" step="0.1" [(ngModel)]="precifForm().taxaCartaoPercentual" />
+        </label>
+        <label class="field">
+          <span>Comissão (%)</span>
+          <input type="number" step="0.1" [(ngModel)]="precifForm().comissaoVendaPercentual" />
+        </label>
+      </div>
+
+      <div class="form-row">
+        <label class="field">
+          <span>Frete Variável Venda (%)</span>
+          <input type="number" step="0.1" [(ngModel)]="precifForm().freteVendaVariavelPercentual" />
+        </label>
+        <label class="field">
+          <span>Outras Despesas Variáveis (%)</span>
+          <input type="number" step="0.1" [(ngModel)]="precifForm().outrasDespesasVariaveisPercentual" />
+        </label>
+        <label class="field">
+          <span>Margem Desejada s/ Venda (%)</span>
+          <input type="number" step="0.5" [(ngModel)]="precifForm().margemLucroDesejadaPercentual" />
+        </label>
+      </div>
+
+      <div class="form-row">
+        <label class="field">
+          <span>Desconto Promocional Simulado (%)</span>
+          <input type="number" step="0.5" [(ngModel)]="precifForm().descontoPromocionalSimuladoPercentual" />
+        </label>
+        <label class="field">
+          <span>Variação de Custo Simulada (%)</span>
+          <input type="number" step="1" [(ngModel)]="precifForm().variacaoCustoSimuladaPercentual" />
+        </label>
+      </div>
+
+      <button type="button" class="btn btn--primary" (click)="simular.emit()" [disabled]="carregando()">
+        Simular Formação de Preço
+      </button>
+    </div>
+
+    @if (precificacaoResultado(); as pr) {
+      <div class="card">
+        <div class="card__header-row">
+          <h3>Resultado da Simulação</h3>
+          <span class="badge badge--simulado">Simulação Read-Only</span>
+        </div>
+
+        <div class="summary-strip">
+          <div><span>Custo Efetivo Total</span><strong>{{ formatCurrency(pr.custoAquisicaoEfetivoTotal) }}</strong></div>
+          <div><span>Despesas Variáveis Venda</span><strong>{{ formatPercent(pr.percentualDespesasVariaveisTotal) }}</strong></div>
+          <div><span>Markup Divisor</span><strong>{{ pr.markupDivisor }}</strong></div>
+          <div><span>Markup Multiplicador</span><strong>{{ pr.markupMultiplicador }}x</strong></div>
+          <div><span>Preço Mínimo (Zero Lucro)</span><strong>{{ formatCurrency(pr.precoMinimoEquilibrio) }}</strong></div>
+          <div class="summary-strip__highlight">
+            <span>Preço Recomendado ({{ formatPercent(pr.margemLucroDesejadaPercentual) }} margem)</span>
+            <strong>{{ formatCurrency(pr.precoRecomendado) }}</strong>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top: 0.85rem;">
+          <div class="pe-box">
+            <small>Preço Atual vs Margem Real</small>
+            <strong>{{ formatCurrency(pr.precoPraticadoAtual) }} → {{ formatPercent(pr.margemRealPrecoAtualPercentual) }}</strong>
+            <span>({{ formatCurrency(pr.margemRealPrecoAtualValor) }}/un • Situação: {{ pr.situacaoPrecoAtual }})</span>
+          </div>
+          <div class="pe-box">
+            <small>Simulação Promocional</small>
+            <strong>{{ formatCurrency(pr.precoPromocionalSimulado) }} → {{ formatPercent(pr.margemPromocionalPercentual) }}</strong>
+            @if (pr.aumentoVolumeNecessarioParaMesmoLucroPercentual !== null) {
+              <span>Exige +{{ formatPercent(pr.aumentoVolumeNecessarioParaMesmoLucroPercentual) }} em volume</span>
+            }
+          </div>
+        </div>
+
+        <p class="text-muted" style="margin-top: 0.75rem;">{{ pr.diferencaMarkupVsMargemExplicacao }}</p>
+        <ul class="clean-list">
+          @for (rec of pr.recomendacoesPrecificacao; track rec) {
+            <li>• {{ rec }}</li>
+          }
+        </ul>
+
+        @if (pr.produtoId && podeEditar()) {
+          <div class="ind-inline-form">
+            <h4>Aplicar Preço Autorizado no Produto #{{ pr.produtoId }}</h4>
+            <div class="form-row">
+              <label class="field">
+                <span>Novo Preço de Venda (R$)</span>
+                <input type="number" step="0.01" [ngModel]="aplicarPrecoValor()" (ngModelChange)="aplicarPrecoValor.set($event)" />
+              </label>
+              <label class="field">
+                <span>Justificativa Obrigatória</span>
+                <input type="text" [ngModel]="aplicarPrecoJustificativa()" (ngModelChange)="aplicarPrecoJustificativa.set($event)" placeholder="Ex.: Revisao markup P0" />
+              </label>
+            </div>
+            <button type="button" class="btn btn--outline" (click)="aplicarPreco.emit(pr.produtoId!)">
+              Confirmar e Atualizar Preço do Produto
+            </button>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</section>

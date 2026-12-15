@@ -1,16 +1,28 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, from, switchMap, tap } from 'rxjs';
+import { Observable, finalize, from, switchMap, tap } from 'rxjs';
 
 import { ApiConfigService } from './api-config.service';
 import { ApiReadinessService } from './api-readiness.service';
-import { AuthResponse, ConsentRequest, LoginRequest, Persona } from './models';
+import { DEMO_MODE } from './app-variant';
+import { AuthResponse, LoginRequest, Persona } from './models';
 import { SecureStorageService } from './secure-storage.service';
 import { SessionService } from './session.service';
 
 const ACCESS_TOKEN_KEY = 'apex.accessToken';
+const ACCESS_TOKEN_EXPIRES_AT_KEY = 'apex.accessTokenExpiresAt';
 const REFRESH_TOKEN_KEY = 'apex.refreshToken';
 const USER_KEY = 'apex.authUser';
+const SENSITIVE_CONTEXT_KEYS = [
+  'apex.activeEmpresaId',
+  'apex.activeFilialId',
+  'apex.activeFilialNome',
+  'apex.activeFilialCnpj',
+  'apex.licenseStatus'
+];
+const ACCESS_TOKEN_EXPIRY_GRACE_MS = 30_000;
+
+export type LogoutReason = 'manual' | 'expired' | 'forbidden' | 'idle';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -20,69 +32,230 @@ export class AuthService {
   private readonly secureStorage = inject(SecureStorageService);
   private readonly session = inject(SessionService);
 
-  readonly accessToken = signal(sessionStorage.getItem(ACCESS_TOKEN_KEY));
+  readonly accessToken = signal<string | null>(this.readStoredAccessToken());
+  private readonly accessExpiresAt = signal<number | null>(this.readStoredAccessExpiry());
   readonly user = signal<AuthResponse | null>(this.readStoredUser());
-  readonly isAuthenticated = computed(() => Boolean(this.accessToken()));
+  private readonly demoAuthenticated = signal(false);
+  readonly isAuthenticated = computed(() => this.isUsableNow() || (DEMO_MODE && this.demoAuthenticated()));
+
+  constructor() {
+    this.reconcileStoredSession();
+  }
 
   login(request: LoginRequest): Observable<AuthResponse> {
     return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<AuthResponse>(this.apiConfig.apiUrl('/api/auth/login'), request)),
+      switchMap(() =>
+        this.http.post<AuthResponse>(this.apiConfig.apiUrl('/api/auth/login'), request, {
+          withCredentials: true
+        })
+      ),
       tap((response) => this.storeSession(response))
     );
   }
 
   refresh(): Observable<AuthResponse> {
+    const previousFilialId = this.session.activeFilialId?.() ?? null;
     return from(this.secureStorage.getItem(REFRESH_TOKEN_KEY)).pipe(
       switchMap((refreshToken) => this.readiness.waitForApi().pipe(
-        switchMap(() => this.http.post<AuthResponse>(this.apiConfig.apiUrl('/api/auth/refresh'), {
-          refreshToken: refreshToken ?? ''
-        }))
+        switchMap(() => this.http.post<AuthResponse>(
+          this.apiConfig.apiUrl('/api/auth/refresh'),
+          { refreshToken: refreshToken ?? '' },
+          { withCredentials: true }
+        ))
       )),
-      tap((response) => this.storeSession(response))
+      tap((response) => {
+        this.storeSession(response);
+        if (response.filialId && previousFilialId && response.filialId !== previousFilialId) {
+          window.dispatchEvent(new CustomEvent('apex-filial-changed', {
+            detail: { filialId: response.filialId, empresaId: response.empresaId }
+          }));
+        }
+      })
     );
   }
 
-  logout(): void {
-    void this.secureStorage.getItem(REFRESH_TOKEN_KEY).then((refreshToken) => {
-      if (refreshToken) {
-        this.http.post(this.apiConfig.apiUrl('/api/auth/logout'), { refreshToken }).subscribe({ error: () => undefined });
-      }
-    });
-    sessionStorage.removeItem(ACCESS_TOKEN_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-    void this.secureStorage.removeItem(REFRESH_TOKEN_KEY);
-    this.accessToken.set(null);
-    this.user.set(null);
-  }
-
-  registerConsent(request: ConsentRequest): Observable<unknown> {
+  trocarFilial(filialId: number): Observable<AuthResponse> {
     return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post(this.apiConfig.apiUrl('/api/privacy/consents'), request))
+      switchMap(() =>
+        this.http.post<AuthResponse>(
+          this.apiConfig.apiUrl('/api/auth/trocar-filial'),
+          { filialId },
+          { withCredentials: true }
+        )
+      ),
+      tap((response) => {
+        this.storeSession(response);
+        window.dispatchEvent(new CustomEvent('apex-filial-changed', {
+          detail: { filialId: response.filialId ?? filialId, empresaId: response.empresaId }
+        }));
+      })
     );
+  }
+
+  enterDemoSession(roles: string[]): boolean {
+    if (!DEMO_MODE) {
+      return false;
+    }
+    this.clearStoredSession();
+    this.demoAuthenticated.set(true);
+    this.session.setRoles(roles);
+    this.session.setPersona(this.personaFromRoles(roles));
+    this.session.setAccessIssue(null);
+    return true;
+  }
+
+  logout(reason: LogoutReason = 'manual'): void {
+    // Capture accessToken and stored refreshToken BEFORE clearing local state so the backend
+    // always receives a valid authenticated logout request and revokes sid + refreshToken + cookie.
+    const revokeUrl = this.apiConfig.apiUrl('/api/auth/logout');
+    const token = this.accessToken();
+    const requestOptions = token
+      ? { withCredentials: true, headers: { Authorization: `Bearer ${token}` } }
+      : { withCredentials: true };
+    const clearSession = (): void => {
+      this.clearStoredSession();
+      window.dispatchEvent(new CustomEvent('apex-auth-cleared', { detail: { reason } }));
+    };
+
+    void this.secureStorage.getItem(REFRESH_TOKEN_KEY)
+      .catch(() => null)
+      .then((refreshToken) => {
+        const body = refreshToken ? { reason, refreshToken } : { reason };
+        this.http.post(revokeUrl, body, requestOptions)
+          .pipe(finalize(clearSession))
+          .subscribe({ error: () => undefined });
+      });
   }
 
   personaFromRoles(roles: string[]): Persona {
-    if (roles.includes('ADMIN')) {
+    const normalized = roles.map((role) => this.session.normalizeRole(role));
+    if (normalized.some((role) => [
+      'ROLE_SYSADMIN',
+      'ROLE_ADMIN',
+      'ROLE_ADMIN_MASTER',
+      'ROLE_ADMINISTRACAO'
+    ].includes(role))) {
       return 'admin';
     }
-    if (roles.includes('GERENTE')) {
+    if (normalized.some((role) => [
+      'ROLE_DONO',
+      'ROLE_DONO_GERENTE',
+      'ROLE_GERENTE',
+      'ROLE_GESTOR',
+      'ROLE_FINANCEIRO',
+      'ROLE_FINANCAS',
+      'ROLE_CAIXA',
+      'ROLE_DESPACHANTE',
+      'ROLE_AUDITOR',
+      'ROLE_CONTADOR',
+      'ROLE_ADVOGADO',
+      'ROLE_SUPERVISOR'
+    ].includes(role))) {
       return 'gerente';
     }
-    if (roles.includes('VENDEDOR')) {
+    if (normalized.some((role) => [
+      'ROLE_VENDEDOR',
+      'ROLE_ESTOQUISTA',
+      'ROLE_MOTORISTA',
+      'ROLE_SEPARADOR',
+      'ROLE_CONFERENTE'
+    ].includes(role))) {
       return 'vendedor';
     }
     return 'cliente';
   }
 
-  private storeSession(response: AuthResponse): void {
-    sessionStorage.setItem(ACCESS_TOKEN_KEY, response.accessToken);
+  private clearStoredSession(): void {
+    sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+    sessionStorage.removeItem(ACCESS_TOKEN_EXPIRES_AT_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
-    void this.secureStorage.setItem(REFRESH_TOKEN_KEY, response.refreshToken);
-    localStorage.setItem(USER_KEY, JSON.stringify({ ...response, refreshToken: '' }));
+    localStorage.removeItem(USER_KEY);
+    SENSITIVE_CONTEXT_KEYS.forEach((key) => localStorage.removeItem(key));
+    void this.secureStorage.removeItem(REFRESH_TOKEN_KEY);
+    this.accessToken.set(null);
+    this.accessExpiresAt.set(null);
+    this.user.set(null);
+    this.demoAuthenticated.set(false);
+    this.session.clearAuthContext();
+  }
+
+  private storeSession(response: AuthResponse): void {
+    const safeUser: AuthResponse = { ...response, accessToken: '', refreshToken: '' };
+    const expiresAt = this.parseExpiresAt(response.expiresAt);
+    this.demoAuthenticated.set(false);
+    sessionStorage.setItem(ACCESS_TOKEN_KEY, response.accessToken);
+    if (expiresAt === null) {
+      sessionStorage.removeItem(ACCESS_TOKEN_EXPIRES_AT_KEY);
+    } else {
+      sessionStorage.setItem(ACCESS_TOKEN_EXPIRES_AT_KEY, String(expiresAt));
+    }
     this.accessToken.set(response.accessToken);
-    this.user.set(response);
-    this.session.setPersona(this.personaFromRoles(response.roles));
+    this.accessExpiresAt.set(expiresAt);
+    if (response.refreshToken) {
+      void this.secureStorage.setItem(REFRESH_TOKEN_KEY, response.refreshToken);
+    } else {
+      void this.secureStorage.removeItem(REFRESH_TOKEN_KEY);
+    }
+    localStorage.setItem(USER_KEY, JSON.stringify(safeUser));
+    this.user.set(safeUser);
+    this.syncSessionContext(response);
+    this.session.setAccessIssue(null);
+  }
+
+  private reconcileStoredSession(): void {
+    this.demoAuthenticated.set(false);
+    if (!this.isUsableNow()) {
+      this.clearStoredSession();
+      return;
+    }
+    const storedUser = this.user();
+    if (storedUser) {
+      this.syncSessionContext(storedUser);
+    }
+  }
+
+  private syncSessionContext(user: AuthResponse): void {
+    this.session.setRoles(user.roles);
+    this.session.setPersona(this.personaFromRoles(user.roles));
+    this.session.setTenantBranchContext?.({
+      empresaId: user.empresaId,
+      filialId: user.filialId,
+      filialNome: user.filialNome,
+      filialCnpj: user.filialCnpj
+    });
+  }
+
+  private isUsableNow(): boolean {
+    const token = this.accessToken();
+    if (!token) {
+      return false;
+    }
+    const expiresAt = this.accessExpiresAt();
+    if (expiresAt === null) {
+      return true;
+    }
+    return Date.now() < expiresAt - ACCESS_TOKEN_EXPIRY_GRACE_MS;
+  }
+
+  private parseExpiresAt(expiresAt: string | undefined | null): number | null {
+    if (!expiresAt) {
+      return null;
+    }
+    const numeric = Number(expiresAt);
+    const milliseconds = Number.isFinite(numeric)
+      ? (numeric < 1e12 ? numeric * 1000 : numeric)
+      : Date.parse(expiresAt);
+    return Number.isFinite(milliseconds) ? milliseconds : null;
+  }
+
+  private readStoredAccessToken(): string | null {
+    return sessionStorage.getItem(ACCESS_TOKEN_KEY);
+  }
+
+  private readStoredAccessExpiry(): number | null {
+    const raw = sessionStorage.getItem(ACCESS_TOKEN_EXPIRES_AT_KEY);
+    const parsed = raw ? Number(raw) : NaN;
+    return Number.isFinite(parsed) ? parsed : null;
   }
 
   private readStoredUser(): AuthResponse | null {

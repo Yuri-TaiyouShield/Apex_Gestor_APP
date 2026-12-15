@@ -11,25 +11,29 @@ on:
       - main
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: apex-gestor-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   NODE_VERSION: '22'
-  JAVA_VERSION: '21'
+  JAVA_VERSION: '25'
+  ANDROID_JAVA_VERSION: '21'
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
   security-static:
     name: SecDevOps Static Gates
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js for repository audits
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -42,9 +46,21 @@ jobs:
       - name: Audit Spring Data JPA conventions
         run: node scripts/audit-spring-data-jpa.cjs
 
+      - name: Run infra unit tests, POSIX syntax and Compose validation
+        run: |
+          node --test scripts/infra/apex-infra.test.mjs
+          bash -n apex.sh scripts/*.sh
+          docker compose -f compose.yaml -f compose.dev.yaml config --no-interpolate --quiet
+          docker compose -f compose.yaml -f compose.test.yaml config --no-interpolate --quiet
+          docker compose -f compose.yaml -f compose.prod.yaml config --no-interpolate --quiet
+          docker compose -f compose.yaml -f compose.prod.yaml --profile tls config --no-interpolate --quiet
+          docker compose -f compose.yaml -f compose.observability.yaml config --no-interpolate --quiet
+
   backend:
     name: Backend Spring Boot
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     needs:
       - security-static
     defaults:
@@ -53,6 +69,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Java
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
@@ -61,34 +79,60 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           cache: maven
 
-      - name: Setup Node.js for repository audits
+      - name: Setup Node.js for Surefire verification
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      - name: Audit Spring Data JPA conventions
+      - name: Test backend (fast profile) and verify zero skips
         working-directory: .
-        run: node scripts/audit-spring-data-jpa.cjs
-
-      - name: Test backend
         run: |
-          chmod +x mvnw
-          ./mvnw -q test
+          START_MS="$(node -e 'console.log(Date.now())')"
+          node scripts/run-maven.cjs -B test
+          node --input-type=module -e "
+            import { verifySurefireReports } from './scripts/infra/surefire-verifier.mjs';
+            const res = verifySurefireReports('Apex-Gestordemo/target/surefire-reports', {
+              failOnSkipped: true,
+              minMtimeMs: Number(process.argv[1]) - 1000
+            });
+            console.log(JSON.stringify(res));
+            if (!res.ok) process.exit(1);
+          " "$START_MS"
+
+      - name: Generate JaCoCo coverage report (when plugin configured)
+        run: |
+          if grep -q 'jacoco-maven-plugin' pom.xml; then
+            ./mvnw -B jacoco:report
+            if grep -q '<goal>check</goal>' pom.xml; then
+              ./mvnw -B jacoco:check
+            fi
+          else
+            echo "jacoco-maven-plugin ainda nao habilitado no pom.xml; seguindo empacotamento."
+          fi
+
+      - name: Upload JaCoCo coverage report
+        if: always() && hashFiles('Apex-Gestordemo/target/site/jacoco/jacoco.xml') != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: apex-backend-jacoco
+          path: Apex-Gestordemo/target/site/jacoco/**
+          if-no-files-found: ignore
 
       - name: Package backend
-        run: ./mvnw -q -DskipTests package
+        run: ./mvnw -B -q -DskipTests package
 
-  e2e-pdv-stock-envers:
-    name: E2E PDV Stock and Envers
+  mysql-integration:
+    name: MySQL 8.4 Testcontainers Integration
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     needs:
       - security-static
-    defaults:
-      run:
-        working-directory: Apex-Gestordemo
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Java
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
@@ -97,14 +141,143 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           cache: maven
 
-      - name: Run PDV stock debit and Envers scenario
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Run full MySQL 8.4 Testcontainers suite (0 skips)
         run: |
-          chmod +x mvnw
-          ./mvnw -q -Dtest=PdvVendaEstoqueEnversIntegrationTests test
+          docker info >/dev/null
+          START_MS="$(node -e 'console.log(Date.now())')"
+          node scripts/run-maven.cjs -B -Pmysql-integration verify
+          node --input-type=module -e "
+            import { verifySurefireReports } from './scripts/infra/surefire-verifier.mjs';
+            const res = verifySurefireReports([
+              'Apex-Gestordemo/target/surefire-reports',
+              'Apex-Gestordemo/target/failsafe-reports'
+            ], {
+              failOnSkipped: true,
+              minMtimeMs: Number(process.argv[1]) - 1000,
+              requiredSuites: ['MySqlOperationalFlowTests', 'MySql84SchemaAndQueryIT', 'MySql84OperationalConcurrencyIT']
+            });
+            console.log(JSON.stringify(res));
+            if (!res.ok) process.exit(1);
+          " "$START_MS"
+
+      - name: Verify encrypted MySQL 8.4 backup & restore drill
+        run: bash scripts/verify-backup-restore.sh --ephemeral-container
+
+  supply-chain-security:
+    name: SBOM, Licenses & Trivy Vulnerability Gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    needs:
+      - security-static
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: Apex_Gestor/package-lock.json
+
+      - name: Setup Java
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Generate CycloneDX SBOMs (Backend + Frontend)
+        run: |
+          mkdir -p sbom-reports
+          cd Apex-Gestordemo
+          ./mvnw -B -q org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom -DoutputName=backend-sbom -DoutputFormat=json
+          cp target/backend-sbom.json ../sbom-reports/
+          cd ../Apex_Gestor
+          npm ci
+          npm sbom --sbom-format cyclonedx --omit=dev > ../sbom-reports/frontend-sbom.json
+
+      - name: Check runtime dependency license compliance
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const blocked = /\b(?:AGPL(?:-[^\s,|)]+)?|GPL-\d+(?:\.\d+)?(?:-(?:only|or-later))?|GPLv[23](?:\+)?|SSPL|BUSL)\b/i;
+            for (const file of ['sbom-reports/backend-sbom.json', 'sbom-reports/frontend-sbom.json']) {
+              const bom = JSON.parse(fs.readFileSync(file, 'utf8'));
+              const violations = [];
+              for (const comp of bom.components || []) {
+                const licenses = (comp.licenses || []).map((l) => l.license?.id || l.license?.name || l.expression || '').filter(Boolean);
+                const joined = licenses.join(' | ');
+                if (blocked.test(joined) && !/classpath-exception/i.test(joined)) {
+                  violations.push({ name: comp.name, version: comp.version, licenses: joined });
+                }
+              }
+              console.log(file, 'components:', (bom.components || []).length, 'violations:', violations.length);
+              if (violations.length > 0) {
+                console.error(JSON.stringify(violations, null, 2));
+                process.exit(1);
+              }
+            }
+          "
+
+      - name: Build container images for image vulnerability scan
+        run: |
+          docker build -t apex-gestor-api:ci ./Apex-Gestordemo
+          docker build -t apex-gestor-web:ci ./Apex_Gestor
+
+      - name: Run Trivy filesystem, SBOM and container image scans (HIGH & CRITICAL fixed)
+        run: |
+          TRIVY_IMAGE="ghcr.io/aquasecurity/trivy:0.61.1@sha256:91bcccab7cb503127b0d792db7c652c4e556c9ff30eeb0908b6ae1980d7727ad"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
+            -v "$GITHUB_WORKSPACE/sbom-reports:/reports" \
+            "$TRIVY_IMAGE" fs /workspace --skip-dirs Apex_Gestor/node_modules \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --format json --output /reports/trivy-fs-report.json
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/sbom-reports:/reports" \
+            "$TRIVY_IMAGE" sbom /reports/backend-sbom.json \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --format json --output /reports/trivy-backend-sbom.json
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/sbom-reports:/reports" \
+            "$TRIVY_IMAGE" sbom /reports/frontend-sbom.json \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --format json --output /reports/trivy-frontend-sbom.json
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            -v "$GITHUB_WORKSPACE/sbom-reports:/reports" \
+            "$TRIVY_IMAGE" image apex-gestor-api:ci \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --format json --output /reports/trivy-image-backend.json
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            -v "$GITHUB_WORKSPACE/sbom-reports:/reports" \
+            "$TRIVY_IMAGE" image apex-gestor-web:ci \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --format json --output /reports/trivy-image-frontend.json
+
+      - name: Upload SBOM & Security Artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: apex-sbom-security-reports
+          path: sbom-reports/*
+          if-no-files-found: error
 
   web-client:
     name: Web Cliente Angular
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     needs:
       - orchestration
     defaults:
@@ -113,6 +286,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -122,7 +297,7 @@ jobs:
           cache-dependency-path: Apex_Gestor/package-lock.json
 
       - name: Install dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
       - name: Runtime dependency audit
         run: npm audit --omit=dev --audit-level=high
@@ -130,8 +305,16 @@ jobs:
       - name: Lint frontend
         run: npm run lint
 
-      - name: Test frontend
-        run: npm run test -- --watch=false --browsers=ChromeHeadless
+      - name: Test frontend with coverage
+        run: npm run test:coverage
+
+      - name: Upload frontend coverage report
+        if: always() && hashFiles('Apex_Gestor/coverage/**') != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: apex-frontend-coverage
+          path: Apex_Gestor/coverage/**
+          if-no-files-found: ignore
 
       - name: Build secure web client
         run: npm run build:web:client:secure
@@ -159,9 +342,49 @@ jobs:
           path: Apex_Gestor/release-web/*.zip
           if-no-files-found: error
 
+  sonarcloud:
+    name: SonarCloud Quality Gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    needs:
+      - backend
+      - web-client
+    if: ${{ vars.SONAR_ENABLED == 'true' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download JaCoCo coverage report
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: apex-backend-jacoco
+          path: Apex-Gestordemo/target/site/jacoco
+        continue-on-error: true
+
+      - name: Download frontend coverage report
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: apex-frontend-coverage
+          path: Apex_Gestor/coverage
+        continue-on-error: true
+
+      - name: Run SonarCloud Scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dproject.settings=.sonarcloud.properties
+
   pages-web-client:
     name: Publish Web to GitHub Pages
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     needs:
       - web-client
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -171,6 +394,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -180,7 +405,7 @@ jobs:
           cache-dependency-path: Apex_Gestor/package-lock.json
 
       - name: Install dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
       - name: Build GitHub Pages web client
         run: npm run build:web:client -- --base-href /Apex_Gestor_APP/
@@ -213,57 +438,94 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -m "deploy: publica Apex Gestor Web no GitHub Pages"
-          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="AUTHORIZATION: bearer ${GITHUB_TOKEN}" fetch origin gh-pages:refs/remotes/origin/gh-pages || true
+          if git show-ref --verify --quiet refs/remotes/origin/gh-pages; then
+            git -c http.extraheader="AUTHORIZATION: bearer ${GITHUB_TOKEN}" push --force-with-lease=gh-pages:refs/remotes/origin/gh-pages origin gh-pages
+          else
+            git -c http.extraheader="AUTHORIZATION: bearer ${GITHUB_TOKEN}" push origin gh-pages
+          fi
 
   orchestration:
-    name: Docker Compose DB/API/Web Sync
+    name: Docker Compose Stack & Playwright E2E
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     needs:
       - backend
-      - e2e-pdv-stock-envers
+      - mysql-integration
+    env:
+      APEX_ENV: test
+      DB_MODE: container
+      DB_USERNAME: apex_app
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
-      - name: Validate compose file
-        run: docker compose -f docker-compose.yml config
+      - name: Generate ephemeral CI credentials
+        shell: bash
+        run: |
+          DB_PASS="$(openssl rand -hex 18)"
+          ROOT_PASS="$(openssl rand -hex 18)"
+          JWT_SEC="$(openssl rand -hex 24)"
+          echo "::add-mask::${DB_PASS}"
+          echo "::add-mask::${ROOT_PASS}"
+          echo "::add-mask::${JWT_SEC}"
+          {
+            echo "DB_PASSWORD=${DB_PASS}"
+            echo "MYSQL_ROOT_PASSWORD=${ROOT_PASS}"
+            echo "APEX_JWT_SECRET=${JWT_SEC}"
+          } >> "$GITHUB_ENV"
 
-      - name: Start synchronized stack
-        run: docker compose -f docker-compose.yml up -d --build apex-mysql apex-rabbitmq apex-backend apex-web
+      - name: Validate compose test topology
+        run: docker compose -f compose.yaml -f compose.test.yaml config --quiet
 
-      - name: Wait for database, API and web health
+      - name: Start full containerized stack (MySQL + API + Nginx)
+        run: docker compose -f compose.yaml -f compose.test.yaml up -d --build apex-db backend-api web-client
+
+      - name: Wait for database, API and Nginx health
         shell: bash
         run: |
           for attempt in {1..120}; do
-            if curl -fsS http://localhost:8080/actuator/health | grep -q '"status":"UP"' \
-              && curl -fsS http://localhost:4200/healthz >/dev/null \
-              && curl -fsS http://localhost:4200/actuator/health | grep -q '"status":"UP"'; then
+            if curl -fsS http://localhost:18080/actuator/health | grep -q '"status":"UP"' \
+              && curl -fsS http://localhost:14200/healthz | grep -q 'ok' \
+              && curl -fsS http://localhost:14200/ | grep -q 'Apex Gestor'; then
               exit 0
             fi
-            docker compose -f docker-compose.yml ps
+            docker compose -f compose.yaml -f compose.test.yaml ps
             sleep 5
           done
-          docker compose -f docker-compose.yml logs --no-color apex-mysql apex-rabbitmq apex-backend apex-web
+          docker compose -f compose.yaml -f compose.test.yaml logs --no-color apex-db backend-api web-client
           exit 1
 
-      - name: Verify API is reachable through security layer
+      - name: Verify API through Nginx reverse proxy security layer
         shell: bash
         run: |
-          echo "License bootstrap is validated by LicenseControllerSecurityTests in the backend job."
-          status="$(curl -sS -o /tmp/apex-produtos-response.txt -w '%{http_code}' http://localhost:8080/api/produtos || true)"
+          status="$(curl -sS -o /tmp/apex-produtos-response.txt -w '%{http_code}' http://localhost:14200/api/produtos || true)"
           if [ "$status" != "402" ] && [ "$status" != "401" ] && [ "$status" != "403" ]; then
-            echo "Expected protected API response 402/401/403, got $status"
+            echo "Expected protected API response 402/401/403 via Nginx, got $status"
             cat /tmp/apex-produtos-response.txt || true
             exit 1
           fi
 
-      - name: Stop synchronized stack
+      - name: Run containerized Playwright E2E suite
+        run: docker compose -f compose.yaml -f compose.test.yaml --profile e2e run --rm playwright-e2e
+
+      - name: Dump container logs on orchestration failure
+        if: failure()
+        run: docker compose -f compose.yaml -f compose.test.yaml logs --no-color apex-db backend-api web-client web-staff || true
+
+      - name: Stop containerized test stack
         if: always()
-        run: docker compose -f docker-compose.yml down -v --remove-orphans
+        run: docker compose -f compose.yaml -f compose.test.yaml --profile e2e down -v --remove-orphans
 
   desktop-windows:
     name: Desktop Electron Windows
     runs-on: windows-latest
+    permissions:
+      contents: read
     needs:
       - orchestration
     defaults:
@@ -272,6 +534,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -281,15 +545,22 @@ jobs:
           cache-dependency-path: Apex_Gestor/package-lock.json
 
       - name: Install dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
-      - name: Build Electron installer
+      - name: Run Electron security tests
+        run: npm run test:electron
+
+      - name: Build Electron installer (env-gated Authenticode signing)
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: npm run build:electron:secure
 
       - name: Package desktop folder
         shell: pwsh
         run: |
           $versionName = $env:GITHUB_REF_NAME -replace '/', '-'
+          $signed = -not [string]::IsNullOrWhiteSpace($env:WIN_CSC_LINK)
           $folder = Join-Path "release-desktop" "App Desktop"
           New-Item -ItemType Directory -Force -Path $folder | Out-Null
           $files = Get-ChildItem -Path "release" -File | Where-Object {
@@ -299,11 +570,12 @@ jobs:
             throw "Nenhum arquivo desktop encontrado em Apex_Gestor/release."
           }
           Copy-Item -LiteralPath $files.FullName -Destination $folder
+          $signNote = if ($signed) { "Assinado digitalmente via Authenticode." } else { "[NON-PRODUCTION CI VERIFICATION ONLY] Instalador nao assinado (WIN_CSC_LINK ausente)." }
           @"
           Apex Gestor - App Desktop
 
           Conteudo: instalador Windows Electron do PDV/administrativo.
-          Execute o arquivo .exe para instalar e abrir o Apex Gestor Desktop.
+          Status de assinatura: $signNote
           "@ | Set-Content -Path (Join-Path $folder "LEIA-ME.txt") -Encoding UTF8
           Compress-Archive -Path $folder -DestinationPath "release-desktop/apex-gestor-app-desktop-$versionName.zip" -Force
 
@@ -315,8 +587,10 @@ jobs:
           if-no-files-found: error
 
   mobile-android:
-    name: Android APKs Ionic
+    name: Android Apps Ionic (Signed Release / CI Debug Verification)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     needs:
       - orchestration
     defaults:
@@ -325,6 +599,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -337,7 +613,7 @@ jobs:
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
         with:
           distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: ${{ env.ANDROID_JAVA_VERSION }}
           cache: gradle
 
       - name: Install Android SDK packages
@@ -359,47 +635,90 @@ jobs:
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Install dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
-      - name: Build staff APK
+      - name: Configure Android signing mode (env-gated Release vs CI Debug)
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ] && [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/apex-release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+            chmod 600 "$KEYSTORE_FILE"
+            echo "::add-mask::${ANDROID_KEYSTORE_PASSWORD}"
+            echo "::add-mask::${ANDROID_KEY_PASSWORD}"
+            {
+              echo "ANDROID_RELEASE_SIGNED=true"
+              echo "APEX_ANDROID_KEYSTORE_PATH=${KEYSTORE_FILE}"
+              echo "APEX_ANDROID_KEYSTORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}"
+              echo "APEX_ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS}"
+              echo "APEX_ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}"
+            } >> "$GITHUB_ENV"
+          else
+            echo "ANDROID_RELEASE_SIGNED=false" >> "$GITHUB_ENV"
+            echo "::warning::Keystore Android nao configurada; executando build DEBUG exclusivamente para verificacao CI nao-producao."
+          fi
+          echo "APEX_ANDROID_VERSION_CODE=${GITHUB_RUN_NUMBER:-1}" >> "$GITHUB_ENV"
+          echo "APEX_ANDROID_VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Build staff Android artifact
         shell: bash
         run: |
           VERSION_NAME="${GITHUB_REF_NAME//\//-}"
-          npm run build:mobile:staff
-          npx capacitor sync android
+          npm run build:mobile:staff:sync
           cd android
           chmod +x gradlew
-          ./gradlew assembleStaffDebug --stacktrace
-          cd ..
-          mkdir -p release-mobile
-          mkdir -p "release-mobile/App Mobile Empresa"
-          cp android/app/build/outputs/apk/staff/debug/app-staff-debug.apk "release-mobile/App Mobile Empresa/apex-gestor-mobile-empresa-${VERSION_NAME}.apk"
+          if [ "$ANDROID_RELEASE_SIGNED" = "true" ]; then
+            ./gradlew assembleStaffRelease bundleStaffRelease --stacktrace
+            cd ..
+            mkdir -p "release-mobile/App Mobile Empresa"
+            cp android/app/build/outputs/apk/staff/release/app-staff-release.apk "release-mobile/App Mobile Empresa/apex-gestor-mobile-empresa-${VERSION_NAME}.apk"
+            cp android/app/build/outputs/bundle/staffRelease/app-staff-release.aab "release-mobile/App Mobile Empresa/apex-gestor-mobile-empresa-${VERSION_NAME}.aab"
+            NOTE="Build Release assinado (APK + AAB) apto para distribuicao."
+          else
+            ./gradlew assembleStaffDebug --stacktrace
+            cd ..
+            mkdir -p "release-mobile/App Mobile Empresa"
+            cp android/app/build/outputs/apk/staff/debug/app-staff-debug.apk "release-mobile/App Mobile Empresa/NON-PRODUCTION-CI-DEBUG-apex-gestor-mobile-empresa-${VERSION_NAME}.apk"
+            NOTE="[NON-PRODUCTION CI VERIFICATION ONLY] APK Debug nao assinado; NAO distribuir em producao. Configure ANDROID_KEYSTORE_* para gerar Release assinado."
+          fi
           cat > "release-mobile/App Mobile Empresa/LEIA-ME.txt" <<EOF
           Apex Gestor - App Mobile Empresa
 
-          Conteudo: APK Android Ionic para funcionarios.
-          Instale o .apk em um Android de teste para acessar estoque, vendas rapidas e indicadores.
+          ${NOTE}
           EOF
           cd release-mobile
           zip -r "apex-gestor-app-mobile-empresa-${VERSION_NAME}.zip" "App Mobile Empresa"
           cd ..
 
-      - name: Build client APK
+      - name: Build client Android artifact
         shell: bash
         run: |
           VERSION_NAME="${GITHUB_REF_NAME//\//-}"
-          npm run build:mobile:client
-          npx capacitor sync android
+          npm run build:mobile:client:sync
           cd android
-          ./gradlew assembleClientDebug --stacktrace
-          cd ..
-          mkdir -p "release-mobile/App Mobile Cliente"
-          cp android/app/build/outputs/apk/client/debug/app-client-debug.apk "release-mobile/App Mobile Cliente/apex-gestor-mobile-cliente-${VERSION_NAME}.apk"
+          if [ "$ANDROID_RELEASE_SIGNED" = "true" ]; then
+            ./gradlew assembleClientRelease bundleClientRelease --stacktrace
+            cd ..
+            mkdir -p "release-mobile/App Mobile Cliente"
+            cp android/app/build/outputs/apk/client/release/app-client-release.apk "release-mobile/App Mobile Cliente/apex-gestor-mobile-cliente-${VERSION_NAME}.apk"
+            cp android/app/build/outputs/bundle/clientRelease/app-client-release.aab "release-mobile/App Mobile Cliente/apex-gestor-mobile-cliente-${VERSION_NAME}.aab"
+            NOTE="Build Release assinado (APK + AAB) apto para distribuicao."
+          else
+            ./gradlew assembleClientDebug --stacktrace
+            cd ..
+            mkdir -p "release-mobile/App Mobile Cliente"
+            cp android/app/build/outputs/apk/client/debug/app-client-debug.apk "release-mobile/App Mobile Cliente/NON-PRODUCTION-CI-DEBUG-apex-gestor-mobile-cliente-${VERSION_NAME}.apk"
+            NOTE="[NON-PRODUCTION CI VERIFICATION ONLY] APK Debug nao assinado; NAO distribuir em producao. Configure ANDROID_KEYSTORE_* para gerar Release assinado."
+          fi
           cat > "release-mobile/App Mobile Cliente/LEIA-ME.txt" <<EOF
           Apex Gestor - App Mobile Cliente
 
-          Conteudo: APK Android Ionic para consumidor final.
-          Instale o .apk em um Android de teste para acessar loja, carrinho e checkout.
+          ${NOTE}
           EOF
           cd release-mobile
           zip -r "apex-gestor-app-mobile-cliente-${VERSION_NAME}.zip" "App Mobile Cliente"
@@ -415,21 +734,36 @@ jobs:
   github-release:
     name: Publish GitHub Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     needs:
       - security-static
       - backend
-      - e2e-pdv-stock-envers
+      - mysql-integration
+      - supply-chain-security
       - orchestration
       - web-client
       - desktop-windows
       - mobile-android
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
-      - name: Download build artifacts
+      - name: Download web release artifact
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
+          name: apex-web-cliente
           path: release-bundle
-          merge-multiple: true
+
+      - name: Download desktop release artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: apex-desktop-windows
+          path: release-bundle
+
+      - name: Download mobile release artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: apex-mobile-android
+          path: release-bundle
 
       - name: List release files
         run: find release-bundle -type f -maxdepth 2 -print
@@ -441,7 +775,4 @@ jobs:
           tag_name: ${{ github.ref_name }}
           draft: false
           prerelease: false
-          generate_release_notes: true
-          files: release-bundle/**
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          files: release-bundle/*

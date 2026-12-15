@@ -1,0 +1,253 @@
+<section class="cf-tab-panel">
+  <div class="cf-grid-2">
+    <div class="card">
+      <div class="card__header">
+        <div>
+          <h3>Contas Financeiras, Caixas e Adquirentes</h3>
+          <p>Saldos individualizados por conta, cofre e carteira de adquirente.</p>
+        </div>
+        @if (podeEditar) {
+          <button type="button" class="btn btn--outline" (click)="bootstrapContas.emit()">
+            Inicializar Contas Padrão
+          </button>
+        }
+      </div>
+
+      <div class="table-wrap">
+        <table class="cf-table">
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Conta</th>
+              <th>Tipo</th>
+              <th class="text-right">Saldo Inicial</th>
+              <th class="text-right">Saldo Atual</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of contasFinanceiras; track c.idContaFinanceira) {
+              <tr>
+                <td><code>{{ c.codigo }}</code></td>
+                <td>
+                  <strong>{{ c.nome }}</strong>
+                  @if (c.bancoNome) {
+                    <small class="d-block text-muted">{{ c.bancoNome }} {{ c.numeroConta }}</small>
+                  }
+                </td>
+                <td><span class="badge badge--outline">{{ c.tipoConta }}</span></td>
+                <td class="text-right">{{ formatCurrency(c.saldoInicial) }}</td>
+                <td class="text-right">
+                  <strong [class.text-danger]="c.saldoAtual < 0">{{ formatCurrency(c.saldoAtual) }}</strong>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5" class="text-center text-muted">Nenhuma conta financeira cadastrada.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (podeEditar) {
+        <form class="cf-inline-form" (ngSubmit)="criarConta.emit()">
+          <h4>Nova Conta Financeira</h4>
+          <div class="cf-form-row">
+            <input
+              type="text"
+              placeholder="Código (ex.: BANCO-ITAU)"
+              [(ngModel)]="novaContaForm.codigo"
+              name="contaCodigo"
+              required
+            />
+            <input
+              type="text"
+              placeholder="Nome da Conta"
+              [(ngModel)]="novaContaForm.nome"
+              name="contaNome"
+              required
+            />
+            <select [(ngModel)]="novaContaForm.tipoConta" name="contaTipo">
+              <option value="CONTA_CORRENTE">Conta Corrente</option>
+              <option value="CAIXA_FISICO">Caixa Físico</option>
+              <option value="CONTA_INVESTIMENTO">Conta Investimento</option>
+              <option value="CARTEIRA_DIGITAL">Carteira Digital</option>
+              <option value="OPERADORA_CARTAO">Operadora / Adquirente Cartão</option>
+            </select>
+            <input
+              type="number"
+              step="0.01"
+              placeholder="Saldo Inicial (R$)"
+              [(ngModel)]="novaContaForm.saldoInicial"
+              name="contaSaldoInicial"
+            />
+            <button type="submit" class="btn btn--primary">Adicionar Conta</button>
+          </div>
+        </form>
+      }
+    </div>
+
+    @if (podeEditar) {
+      <div class="card">
+        <div class="card__header">
+          <div>
+            <h3>Transferência entre Contas Próprias</h3>
+            <p>
+              Movimenta saldo entre caixa físico e bancos sem inflar receitas ou despesas operacionais da
+              empresa.
+            </p>
+          </div>
+        </div>
+
+        <form class="cf-stack-form" (ngSubmit)="transferir.emit()">
+          <div class="cf-form-row">
+            <label class="field">
+              <span>Conta de Origem (Saída)</span>
+              <select [(ngModel)]="transferenciaForm.contaOrigemId" name="contaOrigemId" required>
+                <option [ngValue]="0">Selecione...</option>
+                @for (c of contasFinanceiras; track c.idContaFinanceira) {
+                  <option [ngValue]="c.idContaFinanceira">{{ c.nome }} ({{ formatCurrency(c.saldoAtual) }})</option>
+                }
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Conta de Destino (Entrada)</span>
+              <select [(ngModel)]="transferenciaForm.contaDestinoId" name="contaDestinoId" required>
+                <option [ngValue]="0">Selecione...</option>
+                @for (c of contasFinanceiras; track c.idContaFinanceira) {
+                  <option [ngValue]="c.idContaFinanceira">{{ c.nome }} ({{ formatCurrency(c.saldoAtual) }})</option>
+                }
+              </select>
+            </label>
+          </div>
+
+          <div class="cf-form-row">
+            <label class="field">
+              <span>Valor (R$)</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                [(ngModel)]="transferenciaForm.valor"
+                name="valorTransf"
+                required
+              />
+            </label>
+
+            <label class="field">
+              <span>Data da Transferência</span>
+              <input type="date" [(ngModel)]="transferenciaForm.dataTransferencia" name="dataTransf" />
+            </label>
+
+            <label class="field">
+              <span>Documento / Comprovante</span>
+              <input
+                type="text"
+                placeholder="Ex.: TED-001"
+                [(ngModel)]="transferenciaForm.documentoReferencia"
+                name="docTransf"
+              />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Descrição / Observação</span>
+            <input
+              type="text"
+              placeholder="Ex.: Depósito de sangria do caixa da loja no banco"
+              [(ngModel)]="transferenciaForm.descricao"
+              name="descTransf"
+            />
+          </label>
+
+          <button type="submit" class="btn btn--primary">Registrar Transferência Interna</button>
+        </form>
+      </div>
+    }
+  </div>
+
+  <div class="card">
+    <div class="card__header">
+      <div>
+        <h3>Extrato Consolidado de Movimentações Realizadas</h3>
+        <p>Entradas, saídas, liquidações de cartão, transferências internas e estornos auditáveis.</p>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="cf-table">
+        <thead>
+          <tr>
+            <th>Data</th>
+            <th>Conta</th>
+            <th>Tipo / Origem</th>
+            <th>Descrição / Documento</th>
+            <th>Plano de Contas</th>
+            <th class="text-right">Bruto</th>
+            <th class="text-right">Taxa</th>
+            <th class="text-right">Líquido</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (mov of movimentacoes; track mov.idMovimentacaoFinanceira) {
+            <tr [class.row-estornado]="mov.estornado">
+              <td>{{ mov.dataMovimentacao }}</td>
+              <td>{{ mov.contaFinanceiraNome }}</td>
+              <td>
+                <span
+                  class="badge"
+                  [class.badge--success]="mov.tipoMovimentacao === 'ENTRADA'"
+                  [class.badge--danger]="mov.tipoMovimentacao === 'SAIDA'"
+                >
+                  {{ mov.tipoMovimentacao }}
+                </span>
+                <small class="d-block text-muted">{{ mov.origemTipo }}</small>
+              </td>
+              <td>
+                <strong>{{ mov.descricao }}</strong>
+                @if (mov.documentoReferencia) {
+                  <small class="d-block text-muted">Ref: {{ mov.documentoReferencia }}</small>
+                }
+              </td>
+              <td>
+                @if (mov.planoContaNome) {
+                  {{ mov.planoContaNome }}
+                } @else {
+                  <span class="text-muted">Neutro / Transferência</span>
+                }
+              </td>
+              <td class="text-right">{{ formatCurrency(mov.valorBruto) }}</td>
+              <td class="text-right">{{ formatCurrency(mov.valorTaxa) }}</td>
+              <td class="text-right">
+                <strong>{{ formatCurrency(mov.valorLiquido) }}</strong>
+              </td>
+              <td>
+                @if (mov.estornado) {
+                  <span class="badge badge--outline">Estornado</span>
+                } @else if (podeEditar && mov.idMovimentacaoFinanceira > 0 && mov.tipoMovimentacao !== 'ESTORNO') {
+                  <button
+                    type="button"
+                    class="btn btn--small btn--ghost"
+                    (click)="estornar.emit(mov)"
+                  >
+                    Estornar
+                  </button>
+                } @else {
+                  <span class="text-muted">—</span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="9" class="text-center text-muted">
+                Nenhuma movimentação realizada no período selecionado.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>

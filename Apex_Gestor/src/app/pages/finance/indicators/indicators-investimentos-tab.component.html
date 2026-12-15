@@ -1,0 +1,73 @@
+<section class="tab-panel">
+  <div class="grid-2">
+    <div class="card">
+      <h2>Retorno Contábil vs Fluxo de Caixa Descontado</h2>
+      <p class="text-muted">{{ investimentosRetorno().separacaoContabilVsCaixaExplicacao }}</p>
+      <div class="summary-strip">
+        <div><span>ROA (Lucro / Ativo)</span><strong>{{ formatPercentOrNA(investimentosRetorno().roaRetornoSobreAtivoPercentual) }}</strong></div>
+        <div><span>ROE (Lucro / PL)</span><strong>{{ formatPercentOrNA(investimentosRetorno().roeRetornoSobrePatrimonioPercentual) }}</strong></div>
+        <div><span>ROIC</span><strong>{{ formatPercentOrNA(investimentosRetorno().roicRetornoSobreCapitalInvestidoPercentual) }}</strong></div>
+        <div><span>Caixa Disponível p/ Investir</span><strong>{{ formatCurrency(investimentosRetorno().disponibilidadeCaixaAposReserva) }}</strong></div>
+      </div>
+
+      @for (alerta of investimentosRetorno().alertasInvestimento; track alerta) {
+        <p class="text-muted" style="margin-top: 0.65rem;">• {{ alerta }}</p>
+      }
+    </div>
+
+    <div class="card">
+      <h2>Simulador de Viabilidade de Investimento (VPL, TIR & Payback)</h2>
+      <div class="form-row">
+        <label class="field">
+          <span>Projeto</span>
+          <input type="text" [(ngModel)]="investimentoForm().nomeProjeto" />
+        </label>
+        <label class="field">
+          <span>Investimento Inicial (R$)</span>
+          <input type="number" step="100" [(ngModel)]="investimentoForm().investimentoInicial" />
+        </label>
+        <label class="field">
+          <span>Taxa de Desconto por Período (%)</span>
+          <input type="number" step="0.25" [(ngModel)]="investimentoForm().taxaDescontoPeriodicaPercentual" />
+        </label>
+      </div>
+      <label class="field" style="margin-bottom: 0.75rem;">
+        <span>Fluxos de Caixa Futuros (separados por vírgula)</span>
+        <input type="text" [ngModel]="fluxosProjetoTexto()" (ngModelChange)="fluxosProjetoTexto.set($event)" placeholder="4000, 4000, 4000, 3000" />
+      </label>
+      <button type="button" class="btn btn--primary" (click)="simularInvestimento.emit()">
+        Calcular VPL, TIR e Payback
+      </button>
+
+      @if (investimentoResultado(); as ir) {
+        <div class="summary-strip" style="margin-top: 1rem;">
+          <div><span>ROI</span><strong>{{ formatPercentOrNA(ir.roiSimuladoPercentual) }}</strong></div>
+          <div><span>VPL</span><strong [class.text-success]="(ir.vplValorPresenteLiquido ?? 0) > 0">{{ formatCurrencyOrNA(ir.vplValorPresenteLiquido) }}</strong></div>
+          <div><span>TIR</span><strong>{{ formatPercentOrNA(ir.tirTaxaInternaRetornoPercentual) }}</strong></div>
+          <div><span>Payback Simples</span><strong>{{ ir.paybackSimplesPeriodos !== null ? ir.paybackSimplesPeriodos + ' períodos' : 'Não recupera' }}</strong></div>
+          <div><span>Payback Descontado</span><strong>{{ ir.paybackDescontadoPeriodos !== null ? ir.paybackDescontadoPeriodos + ' períodos' : 'Não recupera' }}</strong></div>
+          <div>
+            <span>Viabilidade Econômica</span>
+            <strong [class.text-success]="ir.investimentoViavelEconomicamente" [class.text-danger]="!ir.investimentoViavelEconomicamente">
+              {{ ir.investimentoViavelEconomicamente ? 'VIÁVEL' : 'INVIÁVEL' }}
+            </strong>
+          </div>
+          <div>
+            <span>Capacidade de Caixa</span>
+            <strong [class.text-success]="ir.capacidadeFinanceiraCaixaParaInvestir" [class.text-danger]="!ir.capacidadeFinanceiraCaixaParaInvestir">
+              {{ ir.capacidadeFinanceiraCaixaParaInvestir ? 'COM FOLGA' : 'SEM FOLGA' }}
+            </strong>
+            <small>Reserva livre: {{ formatCurrency(ir.disponibilidadeCaixaAposReserva) }}</small>
+          </div>
+        </div>
+        @if (ir.alertasInvestimento.length > 0) {
+          <ul class="clean-list" style="margin-top: 0.75rem;">
+            @for (a of ir.alertasInvestimento; track a) {
+              <li class="text-muted">• {{ a }}</li>
+            }
+          </ul>
+        }
+      }
+    </div>
+  </div>
+</section>

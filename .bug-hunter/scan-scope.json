@@ -1,0 +1,16 @@
+[
+  "Apex-Gestordemo/src/main/java/Controller/AuthController.java",
+  "Apex-Gestordemo/src/main/java/Service/AuthService.java",
+  "Apex-Gestordemo/src/main/java/Service/AuthorizationService.java",
+  "Apex-Gestordemo/src/main/java/Service/TenantScopeService.java",
+  "Apex-Gestordemo/src/main/java/Controller/CaixaController.java",
+  "Apex-Gestordemo/src/main/java/Service/CaixaService.java",
+  "Apex-Gestordemo/src/main/java/Controller/VendaPagamentoController.java",
+  "Apex-Gestordemo/src/main/java/Service/ForecastEstrategicoService.java",
+  "Apex-Gestordemo/src/main/resources/db/migration-mysql/V19__planejamento_forecast.sql",
+  "Apex-Gestordemo/src/main/resources/db/migration/V19__planejamento_forecast.sql",
+  "Apex_Gestor/src/app/core/auth.service.ts",
+  "Apex_Gestor/src/app/core/auth.interceptor.ts",
+  "Apex_Gestor/src/app/core/session.service.ts",
+  "Apex_Gestor/electron/main.cjs"
+]

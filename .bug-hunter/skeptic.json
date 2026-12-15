@@ -1,0 +1,63 @@
+[
+  {
+    "bugId": "BUG-1",
+    "response": "MANUAL_REVIEW",
+    "analysisSummary": "A cadeia técnica de atribuição/edição de GERENTE, FINANCEIRO, CONTADOR e AUDITOR por ROLE_ADMIN_MASTER procede em UsuarioController.java:58-96 e AuthorizationService.java:306-344, mas o teste de especificação Onda1LicenciamentoSegurancaRbacSodLgpdTests.java:639 exige explicitamente que ADMIN_MASTER gerencie usuário operacional comum (ex.: GERENTE). A decisão entre bloquear redefinição direta de senha de perfis com PERSONAL_DATA_VIEW/FINANCE_MANAGE ou exigir dupla custódia depende de definição humana de governança RBAC/LGPD."
+  },
+  {
+    "bugId": "BUG-2",
+    "response": "ACCEPT",
+    "analysisSummary": "Confirmado integralmente. SecurityConfig.java:127-128 mantém POST /api/auth/logout autenticado, injetando Authentication em AuthController.java:50-56, porém a linha 52 condiciona authService.logout() à presença de refreshToken no body JSON, enquanto Apex_Gestor/src/app/core/auth.service.ts:76 (validado por auth.service.spec.ts:239-251) envia apenas { reason } sem refreshToken. Os tokens de 30 dias permanecem ativos após o logout."
+  },
+  {
+    "bugId": "BUG-3",
+    "response": "ACCEPT",
+    "analysisSummary": "Confirmado integralmente. AuthService.java:81-107 executa findByTokenHash(hash) sem lock pessimista (@Lock ausente em RefreshTokenRepository.java:10) e sem controle otimista (@Version ausente em RefreshToken.java:12-40). Requisições concorrentes leem revokedAt == null simultaneamente, emitem múltiplos pares de tokens válidos e não acionam revokeActiveTokens()."
+  },
+  {
+    "bugId": "BUG-4",
+    "response": "ACCEPT",
+    "analysisSummary": "Confirmado integralmente. SecurityConfig.java:176 libera GET /api/pagamentosvenda/** para qualquer usuário autenticado, AuthorizationService.java:128 concede SALE_HISTORY_VIEW a ROLE_VENDEDOR e VendaPagamentoController.java:17-18 retorna todos os pagamentos da filial sem replicar o isolamento de titularidade do vendedor presente em VendaController.java:270-304."
+  },
+  {
+    "bugId": "BUG-5",
+    "response": "ACCEPT",
+    "analysisSummary": "Confirmado integralmente. VendaService.java:303 registra venda.getValorTotal() integral em CaixaService.registrarVenda() independentemente da forma de pagamento (PIX, cartão, boleto, vale-crédito), e CaixaService.java:229-234 soma totalVendas integralmente a saldoAtual(), inflando o numerário esperado para sangrias (linha 103) e gerando diferencaFechamento negativa artificial no fechamento (linhas 138-141)."
+  },
+  {
+    "bugId": "BUG-6",
+    "response": "ACCEPT",
+    "analysisSummary": "Confirmado integralmente. Enquanto ForecastEstrategicoService.java:249-255 preserva a imutabilidade de versões PUBLICADO retornando snapshotJson quando não há filtro ad-hoc, compararExercicio() nas linhas 887-889 recalcula incondicionalmente a projeção com dados vivos e LocalDate.now() (linha 1230), divergindo do snapshot assinado."
+  },
+  {
+    "bugId": "BUG-7",
+    "response": "ACCEPT",
+    "analysisSummary": "Confirmado em ambas as frentes. Em ForecastEstrategicoService.java:390, criar() passa anoReferencia=null para EstrategiaContextoFinanceiroService.buscarOrcamentoAprovadoExercicio() (que exige anoReferencia != null na linha 749 quando orcamentoReferenciaId é nulo), deixando orcamentoReferenciaId/orcamentoVersaoRefId nulos embora o cálculo na linha 1225 consuma o orçamento do ano; e validarRegrasInput() na linha 1571 ignora o GrupoDreGerencial de contas analíticas das linhas 12 e 14 quando numeroLinhaDre é omitido."
+  },
+  {
+    "bugId": "BUG-8",
+    "response": "ACCEPT",
+    "analysisSummary": "Confirmado. V19__planejamento_forecast.sql:91-101 (MySQL) e :93-103 (H2) dimensionam os acumuladores plurianuais de forecast_versao como DECIMAL(15,2), idêntico ao limite unitário mensal permitido pelo DTO e aceito em simular-previa, causando DataIntegrityViolationException na persistência em horizontes de 12 a 24 meses próximos ao limite."
+  },
+  {
+    "bugId": "BUG-9",
+    "response": "ACCEPT",
+    "analysisSummary": "Confirmado integralmente. JwtAuthenticationFilter.java:28-39 executa antes da autorização de rotas e retorna HTTP 401 sempre que qualquer requisição (incluindo /api/auth/logout) traz um header Authorization Bearer expirado. Em auth.interceptor.ts:38-41, auth.logout('expired') dispara POST /api/auth/logout antes de clearStoredSession() (auth.service.ts:76-77), gerando segundo 401 que sobrescreve queryParams.redirect com '/login?reason=session-expired...'."
+  },
+  {
+    "bugId": "BUG-10",
+    "response": "ACCEPT",
+    "analysisSummary": "Confirmado integralmente em auth.service.ts:87-117, session.service.ts:16-45 e app.routes.ts:18-36: ROLE_ESTOQUISTA foi omitido de personaFromRoles() (caindo em 'cliente'), de roleLabels (exibindo 'Cliente') e de STAFF_DASHBOARD_ROLES, ocultando os menus de staff em AppComponent."
+  },
+  {
+    "bugId": "BUG-11",
+    "response": "DISPROVE",
+    "analysisSummary": "O gatilho de runtime alegado pelo Hunter não é alcançável no código atual. LoginPage (login.page.ts:115) utiliza this.router.navigateByUrl(this.redirectUrl()), que processa rotas internas da SPA via Angular Router sem acionar navegação top-level nem window.open; além disso, a varredura integral de Apex_Gestor/src comprovou ausência total de chamadas window.open() e de âncoras dinâmicas [href], somada à CSP restritiva em main.cjs:210-220. A validação de protocolo em shell.openExternal permanece apenas como recomendação de defesa em profundidade, não bug explorável.",
+    "counterEvidence": "Apex_Gestor/src/app/pages/login.page.ts:115 executa this.router.navigateByUrl(this.redirectUrl()) no roteador interno Angular sem navegação externa, e Apex_Gestor/electron/main.cjs:210 restringe default-src/script-src a 'self' app: sem qualquer sink window.open ou a[href] externo nos templates."
+  },
+  {
+    "bugId": "BUG-12",
+    "response": "ACCEPT",
+    "analysisSummary": "Confirmado integralmente. Embora SecurityConfig.java:91 permita a origem app://localhost no CORS do backend, configureSecurityHeaders() em Apex_Gestor/electron/main.cjs:215 fixa connect-src apenas para localhost, 127.0.0.1 e https:, bloqueando no Chromium todas as requisições HTTP destinadas ao servidor de loja configurado na LAN via --api-url ou APEX_API_BASE_URL (main.cjs:49-59)."
+  }
+]

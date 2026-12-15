@@ -1,0 +1,100 @@
+<section class="tab-panel">
+  <div class="grid-2">
+    <div class="card">
+      <h2>Capital de Giro: CGL, NCG e Saldo de Tesouraria</h2>
+      <p>{{ capitalGiro().interpretacaoCapitalGiro }}</p>
+
+      <div class="summary-strip">
+        <div>
+          <span>Ativo Circulante Operacional (ACO)</span>
+          <strong>{{ formatCurrency(capitalGiro().ativoCirculanteOperacional) }}</strong>
+          <small>Estoque {{ formatPercent(capitalGiro().percentualCapitalPresoEstoque) }} | Clientes {{ formatPercent(capitalGiro().percentualCapitalPresoClientes) }}</small>
+        </div>
+        <div>
+          <span>Passivo Circulante Operacional (PCO)</span>
+          <strong>{{ formatCurrency(capitalGiro().passivoCirculanteOperacional) }}</strong>
+          <small>Financiado por terceiros: {{ formatPercent(capitalGiro().percentualFinanciadoFornecedores) }}</small>
+        </div>
+        <div class="summary-strip__highlight">
+          <span>NCG = ACO − PCO</span>
+          <strong>{{ formatCurrency(capitalGiro().necessidadeCapitalGiroNcg) }}</strong>
+        </div>
+        <div>
+          <span>CGL = AC − PC</span>
+          <strong>{{ formatCurrency(capitalGiro().capitalGiroLiquidoCgl) }}</strong>
+        </div>
+        <div>
+          <span>Saldo Tesouraria (ST = CGL − NCG)</span>
+          <strong [class.text-danger]="capitalGiro().saldoTesourariaSt < 0">{{ formatCurrency(capitalGiro().saldoTesourariaSt) }}</strong>
+        </div>
+      </div>
+
+      <ul class="clean-list" style="margin-top: 0.75rem;">
+        @for (f of capitalGiro().fatoresPressaoCapitalGiro; track f) {
+          <li>• {{ f }}</li>
+        }
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>Prazos Médios (PME, PMR, PMP) & Ciclos</h2>
+      <p>{{ prazosCiclos().interpretacaoPrazosCiclos }}</p>
+      <div class="summary-strip">
+        <div>
+          <span>PME (Estocagem)</span>
+          <strong>{{ formatDaysOrNA(prazosCiclos().pmePrazoMedioEstocagemDias) }}</strong>
+          <small>{{ prazosCiclos().statusConfiabilidadePme }}</small>
+        </div>
+        <div>
+          <span>PMR (Recebimento Prazo)</span>
+          <strong>{{ formatDaysOrNA(prazosCiclos().pmrPrazoMedioRecebimentoDias) }}</strong>
+          <small>{{ prazosCiclos().statusConfiabilidadePmr }}</small>
+        </div>
+        <div>
+          <span>PMP (Pagamento Fornecedores)</span>
+          <strong>{{ formatDaysOrNA(prazosCiclos().pmpPrazoMedioPagamentoDias) }}</strong>
+          <small>{{ prazosCiclos().statusConfiabilidadePmp }}</small>
+        </div>
+        <div>
+          <span>Ciclo Operacional</span>
+          <strong>{{ formatDaysOrNA(prazosCiclos().cicloOperacionalDias) }}</strong>
+        </div>
+        <div class="summary-strip__highlight">
+          <span>Ciclo Financeiro</span>
+          <strong [class.text-danger]="prazosCiclos().pagaFornecedorAntesDeReceber">
+            {{ formatDaysOrNA(prazosCiclos().cicloFinanceiroDias) }}
+          </strong>
+          <small>Tendência: {{ prazosCiclos().tendenciaCicloFinanceiro }}</small>
+        </div>
+      </div>
+
+      <h4 style="margin-top: 1rem;">Evolução Mensal dos Prazos (Últimos 3 Meses)</h4>
+      <div class="table-wrap">
+        <table class="ind-table">
+          <thead>
+            <tr>
+              <th>Competência</th>
+              <th class="text-right">PME</th>
+              <th class="text-right">PMR</th>
+              <th class="text-right">PMP</th>
+              <th class="text-right">Ciclo Op.</th>
+              <th class="text-right">Ciclo Fin.</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (ev of prazosCiclos().evolucaoMensal; track ev.competencia) {
+              <tr>
+                <td>{{ ev.competencia }}</td>
+                <td class="text-right">{{ formatDaysOrNA(ev.pmeDias) }}</td>
+                <td class="text-right">{{ formatDaysOrNA(ev.pmrDias) }}</td>
+                <td class="text-right">{{ formatDaysOrNA(ev.pmpDias) }}</td>
+                <td class="text-right">{{ formatDaysOrNA(ev.cicloOperacionalDias) }}</td>
+                <td class="text-right"><strong>{{ formatDaysOrNA(ev.cicloFinanceiroDias) }}</strong></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>

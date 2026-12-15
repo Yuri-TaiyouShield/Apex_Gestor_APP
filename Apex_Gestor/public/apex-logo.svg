@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="50 40 405 460" fill="none" role="img" aria-label="Logotipo Apex Gestor">
+  <style>
+    .apex-ink-stroke { stroke: #08080A; }
+    .apex-ink-fill { fill: #08080A; }
+    .apex-accent-fill { fill: #F2911B; }
+    @media (prefers-color-scheme: dark) {
+      .apex-ink-stroke { stroke: #F8FAFC; }
+      .apex-ink-fill { fill: #F8FAFC; }
+    }
+  </style>
+
+  <!-- Anéis Concêntricos -->
+  <circle class="apex-ink-stroke" cx="252" cy="296" r="185" stroke-width="3.6" />
+  <circle class="apex-ink-stroke" cx="252" cy="296" r="161" stroke-width="14.5" />
+
+  <!-- Esferas Orbitais (5 bolas) -->
+  <circle class="apex-ink-fill" cx="260.5" cy="126.5" r="50.5" />
+  <circle class="apex-ink-fill" cx="325.2" cy="63" r="12.2" />
+  <circle class="apex-ink-fill" cx="397" cy="401" r="39" />
+  <circle class="apex-ink-fill" cx="123" cy="386" r="23" />
+  <circle class="apex-ink-fill" cx="104" cy="447" r="11.8" />
+
+  <!-- Letra A Estilizada (Sem barra horizontal, com dois cortes diagonais e faixa laranja dividida) -->
+  <polygon class="apex-ink-fill" points="240,211 263.5,211 265.3,217.2 221.6,261.2" />
+  <polygon class="apex-ink-fill" points="267.3,223.8 270.3,230.8 214,286.2 217,276" />
+  <polygon class="apex-accent-fill" points="249.5,259.6 249.5,266.8 207.8,306 210.8,296.5" />
+  <polygon class="apex-accent-fill" points="272.5,237.8 274.8,243.5 253.8,262.8 253.8,255.8" />
+  <polygon class="apex-ink-fill" points="243.2,280.2 221.2,355 191,355 204.5,317.8" />
+  <polygon class="apex-ink-fill" points="274.8,243.5 311,355 282,355 253.8,262.8" />
+</svg>

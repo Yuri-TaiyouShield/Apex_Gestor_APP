@@ -1,0 +1,121 @@
+[
+  {
+    "bugId": "BUG-1",
+    "verdict": "MANUAL_REVIEW",
+    "trueSeverity": "High",
+    "confidenceScore": 68,
+    "confidenceLabel": "low",
+    "verificationMode": "INDEPENDENTLY_VERIFIED",
+    "analysisSummary": "Conflito verificado entre invariante de privacidade e requisito funcional testado: AuthorizationService.java:85 remove PERSONAL_DATA_VIEW e FINANCE_MANAGE de ROLE_ADMIN_MASTER, mas Onda1LicenciamentoSegurancaRbacSodLgpdTests.java:639 exige que ADMIN_MASTER cadastre/gerencie GERENTE, e UsuarioController.java:135 permite definir senha diretamente. Exige decisão humana de arquitetura (ex.: separar cadastro inicial com troca obrigatória de senha/convite ou restringir redefinição de senha de perfis detentores de PERSONAL_DATA_VIEW/FINANCE_MANAGE).",
+    "suggestedFix": "Submeter à decisão de arquitetura: manter criação de contas operacionais por ADMIN_MASTER conforme Onda1, mas bloquear redefinição direta de senha por ADMIN_MASTER em contas existentes com permissões superiores às suas (PERSONAL_DATA_VIEW, FINANCE_MANAGE, FINANCE_COMPLIANCE_SIGN) ou exigir fluxo de redefinição pessoal."
+  },
+  {
+    "bugId": "BUG-2",
+    "verdict": "REAL_BUG",
+    "trueSeverity": "High",
+    "confidenceScore": 97,
+    "confidenceLabel": "high",
+    "verificationMode": "INDEPENDENTLY_VERIFIED",
+    "analysisSummary": "High: falha comprovada de revogação de sessão no logout. AuthController.java:52 só revoga refreshToken quando enviado no body, enquanto Apex_Gestor/src/app/core/auth.service.ts:76 envia apenas { reason } (contrato fixado em auth.service.spec.ts:239-251). Como resultado, 100% dos logouts nos clientes oficiais mantêm os refresh tokens de 30 dias válidos no banco.",
+    "suggestedFix": "Em AuthController.logout e AuthService, quando request.refreshToken() estiver ausente mas Authentication representar um usuário autenticado válido, revogar os refresh tokens ativos desse usuário (ou o token vinculado à sessão/dispositivo)."
+  },
+  {
+    "bugId": "BUG-3",
+    "verdict": "REAL_BUG",
+    "trueSeverity": "High",
+    "confidenceScore": 93,
+    "confidenceLabel": "high",
+    "verificationMode": "INDEPENDENTLY_VERIFIED",
+    "analysisSummary": "High: condição de corrida (TOCTOU) verificada na rotação de refresh token em AuthService.java:84-106. A leitura via findByTokenHash sem lock pessimista/otimista permite que duas chamadas simultâneas com o mesmo refreshToken leiam revokedAt == null, emitam múltiplos pares de tokens válidos e contornem a detecção de reuso em revokeActiveTokens().",
+    "suggestedFix": "Aplicar @Lock(LockModeType.PESSIMISTIC_WRITE) em consulta dedicada RefreshTokenRepository.findForUpdateByTokenHash(String tokenHash) dentro de AuthService.refresh (ou executar UPDATE condicional atômico WHERE token_hash = :hash AND revoked_at IS NULL verificando linhas afetadas == 1)."
+  },
+  {
+    "bugId": "BUG-4",
+    "verdict": "REAL_BUG",
+    "trueSeverity": "Medium",
+    "confidenceScore": 95,
+    "confidenceLabel": "high",
+    "verificationMode": "INDEPENDENTLY_VERIFIED",
+    "analysisSummary": "Medium: quebra de isolamento horizontal por vendedor intra-filial verificada em VendaPagamentoController.java:17-18. O papel ROLE_VENDEDOR possui SALE_HISTORY_VIEW e obtém via /api/pagamentosvenda os dados de pagamento, parcelas e créditos de vendas de outros vendedores cujo acesso em /api/vendas/{id} é negado com HTTP 403.",
+    "suggestedFix": "Aplicar em VendaPagamentoController/VendaPagamentoService o mesmo filtro de titularidade vendedorPuro (restringindo a venda.usuario.login == currentUserLogin quando o solicitante for vendedor sem SALE_CANCEL/CASHIER_VIEW)."
+  },
+  {
+    "bugId": "BUG-5",
+    "verdict": "REAL_BUG",
+    "trueSeverity": "High",
+    "confidenceScore": 95,
+    "confidenceLabel": "high",
+    "verificationMode": "INDEPENDENTLY_VERIFIED",
+    "analysisSummary": "High: corrupção da conciliação física de caixa no fluxo padrão de vendas não pagas em espécie. VendaService.java:303 acumula o valor total de vendas (incluindo PIX, cartão, boleto e vale) em CaixaSessao.totalVendas, e CaixaService.java:229-234 usa totalVendas para calcular saldoAtual(), liberando sangrias acima do dinheiro físico na gaveta e gerando diferencaFechamento negativa incorreta no fechamento.",
+    "suggestedFix": "Separar o total faturado na sessão (totalVendas) do saldo físico em espécie da gaveta (somando em saldoAtual apenas o valor líquido efetivo pago em dinheiro registrado nos VendaPagamento da sessão, além de saldoInicial + totalSuprimentos - totalSangrias)."
+  },
+  {
+    "bugId": "BUG-6",
+    "verdict": "REAL_BUG",
+    "trueSeverity": "Medium",
+    "confidenceScore": 92,
+    "confidenceLabel": "high",
+    "verificationMode": "INDEPENDENTLY_VERIFIED",
+    "analysisSummary": "Medium: violação da imutabilidade de versões PUBLICADO em ForecastEstrategicoService.compararExercicio (linhas 887-889), que recalcula a projeção sobre saldos vivos e LocalDate.now() em vez de utilizar snapshotJson quando não há filtros ad-hoc, divergindo de detalhar() (linhas 249-255).",
+    "suggestedFix": "Em compararExercicio, quando versao.getStatus() == StatusVersaoForecast.PUBLICADO, não houver filtro ad-hoc e snapshotJson estiver preenchido, extrair as séries mensais diretamente do snapshot congelado."
+  },
+  {
+    "bugId": "BUG-7",
+    "verdict": "REAL_BUG",
+    "trueSeverity": "Medium",
+    "confidenceScore": 93,
+    "confidenceLabel": "high",
+    "verificationMode": "INDEPENDENTLY_VERIFIED",
+    "analysisSummary": "Medium: dois defeitos lógicos confirmados em ForecastEstrategicoService.java: (1) criar() na linha 390 passa anoReferencia=null para buscarOrcamentoAprovadoExercicio, deixando orcamentoReferenciaId/orcamentoVersaoRefId nulos apesar de o motor usar o orçamento aprovado do exercício; (2) validarRegrasInput na linha 1571 bloqueia ajustes manuais negativos por planoContaId em contas analíticas de grupos sinalizados (linhas 12 e 14) quando numeroLinhaDre não é informado.",
+    "suggestedFix": "Passar body.anoReferencia() na chamada de buscarOrcamentoAprovadoExercicio em criar() e inferir linha sinalizada também pelo GrupoDreGerencial da conta analítica carregada em validarRegrasInput."
+  },
+  {
+    "bugId": "BUG-8",
+    "verdict": "REAL_BUG",
+    "trueSeverity": "Low",
+    "confidenceScore": 90,
+    "confidenceLabel": "high",
+    "verificationMode": "INDEPENDENTLY_VERIFIED",
+    "analysisSummary": "Low: subdimensionamento numérico verificado em V19__planejamento_forecast.sql:91-101 e ForecastVersao.java:119-150. As colunas totalizadoras do horizonte (até 24 meses) usam DECIMAL(15,2), mesma escala de uma única célula mensal aceita no DTO e em simular-previa, causando overflow SQL em valores próximos ao teto permitido.",
+    "suggestedFix": "Criar nova migração incremental V20 (MySQL e H2) ampliando as colunas totalizadoras de forecast_versao (e tabela de auditoria _AUD) para DECIMAL(19,2) e alinhar precision = 19 em ForecastVersao.java."
+  },
+  {
+    "bugId": "BUG-9",
+    "verdict": "REAL_BUG",
+    "trueSeverity": "Medium",
+    "confidenceScore": 95,
+    "confidenceLabel": "high",
+    "verificationMode": "INDEPENDENTLY_VERIFIED",
+    "analysisSummary": "Medium: reentrância em HTTP 401 verificada entre auth.interceptor.ts:37-42, auth.service.ts:73-78 e JwtAuthenticationFilter.java:28-39. Ao expirar o JWT, auth.logout('expired') envia POST /api/auth/logout ainda com o Bearer expirado, provocando segundo 401 que sobrescreve queryParams.redirect com '/login?reason=session-expired...' e devolve o usuário para /login após autenticar-se.",
+    "suggestedFix": "Limpar os sinais/tokens locais antes de disparar requisições pós-expiração (ou não reenviar Bearer expirado em logout('expired')), ignorar /api/auth/logout e /api/auth/refresh na captura recursiva de 401 no authInterceptor e preservar o parâmetro redirect existente quando router.url já iniciar por '/login'."
+  },
+  {
+    "bugId": "BUG-10",
+    "verdict": "REAL_BUG",
+    "trueSeverity": "Medium",
+    "confidenceScore": 97,
+    "confidenceLabel": "high",
+    "verificationMode": "INDEPENDENTLY_VERIFIED",
+    "analysisSummary": "Medium: omissão funcional de ROLE_ESTOQUISTA verificada em auth.service.ts:87-117, session.service.ts:16-45 e app.routes.ts:18-36. O usuário ESTOQUISTA recebe persona 'cliente', rótulo 'Cliente' e tem todos os menus de staff ocultados em AppComponent.",
+    "suggestedFix": "Incluir 'ROLE_ESTOQUISTA' no mapeamento de staff em AuthService.personaFromRoles, adicionar ROLE_ESTOQUISTA: 'Estoquista' em SessionService.roleLabel e incluí-lo em STAFF_DASHBOARD_ROLES (ou redirecionar sua rota padrão para /products)."
+  },
+  {
+    "bugId": "BUG-11",
+    "verdict": "NOT_A_BUG",
+    "trueSeverity": "Low",
+    "confidenceScore": 15,
+    "confidenceLabel": "low",
+    "verificationMode": "INDEPENDENTLY_VERIFIED",
+    "analysisSummary": "Falso positivo comportamental descartado: o gatilho proposto pelo Hunter via query param redirect em /login passa por Angular Router.navigateByUrl (login.page.ts:115), que opera exclusivamente no roteamento interno da SPA sem acionar navegação externa do BrowserWindow, e não existe nenhuma chamada window.open ou link externo dinâmico em Apex_Gestor/src. Recomenda-se validação de protocolo https:/http: em shell.openExternal apenas como hardening preventivo futuro."
+  },
+  {
+    "bugId": "BUG-12",
+    "verdict": "REAL_BUG",
+    "trueSeverity": "Medium",
+    "confidenceScore": 96,
+    "confidenceLabel": "high",
+    "verificationMode": "INDEPENDENTLY_VERIFIED",
+    "analysisSummary": "Medium: incompatibilidade entre CSP estática e configuração de rede LAN no Electron PDV verificada em Apex_Gestor/electron/main.cjs:49-59,215. Quando --api-url ou APEX_API_BASE_URL aponta para um servidor HTTP na rede local da loja (ex.: http://192.168.1.50:8080), connect-src bloqueia todas as chamadas à API.",
+    "suggestedFix": "Extrair de forma segura new URL(configuredApiBaseUrl()).origin em configureSecurityHeaders() (restringindo a http:/https:) e incluí-lo dinamicamente na diretiva connect-src da Content-Security-Policy do Electron (além de documentar a inclusão de app://localhost em APEX_CORS_ALLOWED_ORIGINS no servidor LAN)."
+  }
+]

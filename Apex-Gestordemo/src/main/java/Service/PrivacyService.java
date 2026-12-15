@@ -67,8 +67,9 @@ public class PrivacyService {
         return privacyRequestRepository.save(privacyRequest);
     }
 
-    public ClienteExportDTO exportCliente(Long id) {
-        Cliente cliente = clienteRepository.findById(id).orElseThrow(() -> new RuntimeException("Cliente nao encontrado"));
+    public ClienteExportDTO exportCliente(Long id, Long empresaId, Long filialId) {
+        Cliente cliente = clienteRepository.findByIdClienteAndEmpresaIdAndFilialId(id, empresaId, filialId)
+                .orElseThrow(() -> new RuntimeException("Cliente nao encontrado"));
         List<ClienteExportDTO.Consentimento> consentimentos = consentAuditRepository.findByTitularId(String.valueOf(id)).stream()
                 .map(ClienteExportDTO.Consentimento::from)
                 .toList();
@@ -76,8 +77,9 @@ public class PrivacyService {
     }
 
     @Transactional
-    public Cliente anonymizeCliente(Long id, Authentication authentication) {
-        Cliente cliente = clienteRepository.findById(id).orElseThrow(() -> new RuntimeException("Cliente nao encontrado"));
+    public Cliente anonymizeCliente(Long id, Long empresaId, Long filialId, Authentication authentication) {
+        Cliente cliente = clienteRepository.findByIdClienteAndEmpresaIdAndFilialId(id, empresaId, filialId)
+                .orElseThrow(() -> new RuntimeException("Cliente nao encontrado"));
         cliente.setNomeRazao("Titular removido " + id);
         cliente.setTelefone("00000000000");
         cliente.setCpfCnpj(String.format("ANON%010d", id).substring(0, 14));
@@ -96,10 +98,6 @@ public class PrivacyService {
     }
 
     private String clientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+        return request == null ? null : request.getRemoteAddr();
     }
 }

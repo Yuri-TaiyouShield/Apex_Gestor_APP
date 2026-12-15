@@ -1,0 +1,13 @@
+package com.apexgestor.logistica.separacao;
+
+public enum SeparacaoStatus {
+    AGUARDANDO_LIBERACAO,
+    AGUARDANDO_SEPARACAO,
+    EM_SEPARACAO,
+    SEPARACAO_PARCIAL,
+    AGUARDANDO_CONFERENCIA,
+    COM_DIVERGENCIA,
+    SEPARACAO_CONCLUIDA,
+    AGUARDANDO_ORDEM_ENTREGA,
+    CANCELADA
+}

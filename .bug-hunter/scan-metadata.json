@@ -1,0 +1,12 @@
+{
+  "runId": "scan-apex-gestor-20261125-homolog",
+  "generatedAt": "2026-11-25T19:30:00.000Z",
+  "mode": "local-sequential",
+  "target": "F:\\Apex_Gestor_APP (14 critical cross-layer production files)",
+  "filesScanned": 14,
+  "threatModelLoaded": false,
+  "dependencies": {
+    "status": "not-applicable",
+    "reason": "Modo padrão SCAN focado em análise comportamental de código-fonte (use SECURITY_AUDIT / --deps para varredura dedicada de lockfiles)."
+  }
+}

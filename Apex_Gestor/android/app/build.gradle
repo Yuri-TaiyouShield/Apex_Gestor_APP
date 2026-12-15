@@ -1,5 +1,35 @@
 apply plugin: 'com.android.application'
 
+def resolvePackageVersionName = {
+    try {
+        def pkgFile = file('../../package.json')
+        if (pkgFile.exists()) {
+            def parsed = new groovy.json.JsonSlurper().parseText(pkgFile.getText('UTF-8'))
+            if (parsed?.version) {
+                return parsed.version.toString()
+            }
+        }
+    } catch (Exception ignored) {
+    }
+    return "3.1.0"
+}
+
+def rawVersionCode = System.getenv('APEX_ANDROID_VERSION_CODE') ?: (project.findProperty('apexVersionCode') ?: '1')
+def resolvedVersionCode = Math.max(1, Integer.parseInt(rawVersionCode.toString().trim()))
+def resolvedVersionName = (System.getenv('APEX_ANDROID_VERSION_NAME') ?: (project.findProperty('apexVersionName') ?: resolvePackageVersionName())).toString().trim()
+
+def releaseKeystorePath = System.getenv('APEX_ANDROID_KEYSTORE_PATH') ?: (project.findProperty('apexKeystorePath') ?: '')
+def releaseKeystorePwd = System.getenv('APEX_ANDROID_KEYSTORE_PASSWORD') ?: (project.findProperty('apexKeystorePassword') ?: '')
+def releaseKeyAlias = System.getenv('APEX_ANDROID_KEY_ALIAS') ?: (project.findProperty('apexKeyAlias') ?: '')
+def releaseKeyPwd = System.getenv('APEX_ANDROID_KEY_PASSWORD') ?: (project.findProperty('apexKeyPassword') ?: '')
+def hasReleaseSigning = Boolean.valueOf(
+    releaseKeystorePath?.trim() &&
+    releaseKeystorePwd?.trim() &&
+    releaseKeyAlias?.trim() &&
+    releaseKeyPwd?.trim() &&
+    file(releaseKeystorePath).exists()
+)
+
 android {
     namespace = "br.com.apexgestor.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,13 +37,26 @@ android {
         applicationId "br.com.apexgestor.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode resolvedVersionCode
+        versionName resolvedVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (hasReleaseSigning) {
+                storeFile file(releaseKeystorePath)
+                storePassword releaseKeystorePwd
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPwd
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+            }
         }
     }
     flavorDimensions "audience"
@@ -31,8 +74,14 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            } else {
+                logger.warn("APEX_ANDROID_KEYSTORE_* nao configurado: build release sera gerado sem assinatura para validacao.")
+            }
         }
     }
 }

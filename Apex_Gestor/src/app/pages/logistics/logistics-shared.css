@@ -1,0 +1,420 @@
+.log-page {
+  display: grid;
+  gap: 16px;
+}
+
+.log-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.log-tab-btn {
+  align-items: center;
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: inherit;
+  font-size: var(--apex-font-size-xs);
+  font-weight: 700;
+  gap: 6px;
+  min-height: var(--apex-control-height-sm);
+  padding: 6px 14px;
+  transition: background var(--apex-duration-fast) var(--apex-ease),
+    border-color var(--apex-duration-fast) var(--apex-ease),
+    color var(--apex-duration-fast) var(--apex-ease);
+}
+
+.log-tab-btn:hover {
+  border-color: var(--apex-border-strong);
+  color: var(--apex-text-primary);
+}
+
+.log-tab-btn.is-active {
+  background: var(--apex-primary-soft);
+  border-color: var(--apex-brand-primary);
+  color: var(--apex-text-primary);
+}
+
+.log-grid-2 {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.9fr);
+}
+
+.log-form-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.log-form-grid .span-full {
+  grid-column: 1 / -1;
+}
+
+.log-check-row {
+  align-items: center;
+  color: var(--apex-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: var(--apex-font-size-xs);
+  font-weight: 600;
+  gap: 8px;
+}
+
+.log-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.log-filter-bar {
+  align-items: end;
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-lg);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  padding: 12px 14px;
+}
+
+.log-kpi-strip {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.log-card-pad {
+  display: grid;
+  gap: 12px;
+  padding: var(--apex-card-pad);
+}
+
+.log-muted {
+  color: var(--apex-text-muted);
+  font-size: var(--apex-font-size-xs);
+  margin: 0;
+}
+
+.log-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.log-channel-strip {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+
+.log-channel-btn {
+  align-items: center;
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-lg);
+  color: var(--apex-text-primary);
+  cursor: pointer;
+  display: flex;
+  font-family: inherit;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 12px 14px;
+  text-align: left;
+  transition: border-color var(--apex-duration-fast) var(--apex-ease),
+    background var(--apex-duration-fast) var(--apex-ease);
+}
+
+.log-channel-btn:hover {
+  border-color: var(--apex-border-strong);
+}
+
+.log-channel-btn.is-active {
+  background: var(--apex-primary-soft);
+  border-color: var(--apex-brand-primary);
+}
+
+.log-channel-btn.is-express {
+  border-left: 4px solid var(--apex-status-warning);
+}
+
+.log-channel-btn.is-express.is-active {
+  background: var(--apex-status-warning-bg);
+  border-color: var(--apex-status-warning-border);
+}
+
+.log-channel-meta {
+  display: grid;
+  gap: 2px;
+}
+
+.log-channel-meta strong {
+  font-size: var(--apex-font-size-sm);
+}
+
+.log-channel-meta span {
+  color: var(--apex-text-muted);
+  font-size: var(--apex-font-size-2xs);
+}
+
+.log-count-pill {
+  background: var(--apex-bg-surface-muted);
+  border: 1px solid var(--apex-border-default);
+  border-radius: 999px;
+  color: var(--apex-text-primary);
+  font-size: var(--apex-font-size-xs);
+  font-weight: 800;
+  min-width: 28px;
+  padding: 2px 8px;
+  text-align: center;
+}
+
+.log-lote-row {
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-text-primary);
+  cursor: pointer;
+  display: grid;
+  font-family: inherit;
+  gap: 6px;
+  padding: 12px;
+  text-align: left;
+  width: 100%;
+  transition: border-color var(--apex-duration-fast) var(--apex-ease),
+    background var(--apex-duration-fast) var(--apex-ease);
+}
+
+.log-lote-row:hover {
+  border-color: var(--apex-border-strong);
+}
+
+.log-lote-row.is-selected {
+  background: var(--apex-primary-soft);
+  border-color: var(--apex-brand-primary);
+}
+
+.log-lote-row.is-express {
+  border-left: 4px solid var(--apex-status-warning);
+}
+
+.log-row-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.log-item-card {
+  background: var(--apex-bg-surface-muted);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.log-item-card.is-fragile {
+  border-left: 4px solid var(--apex-status-warning);
+}
+
+.log-item-card.is-divergent {
+  border-left: 4px solid var(--apex-status-danger);
+}
+
+.log-scan-box {
+  background: var(--apex-primary-soft);
+  border: 1px solid var(--apex-brand-primary);
+  border-radius: var(--apex-radius-md);
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.log-rateio-box {
+  background: var(--apex-bg-surface);
+  border: 1px dashed var(--apex-border-default);
+  border-radius: var(--apex-radius-sm);
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+}
+
+.log-banner-warn {
+  align-items: center;
+  background: var(--apex-status-warning-bg);
+  border: 1px solid var(--apex-status-warning-border);
+  border-left: 4px solid var(--apex-status-warning);
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-text-primary);
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.log-banner-danger {
+  align-items: center;
+  background: var(--apex-status-danger-bg);
+  border: 1px solid var(--apex-status-danger-border);
+  border-left: 4px solid var(--apex-status-danger);
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-text-primary);
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.log-banner-success {
+  align-items: center;
+  background: var(--apex-status-success-bg);
+  border: 1px solid var(--apex-status-success-border);
+  border-left: 4px solid var(--apex-status-success);
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-text-primary);
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.log-meter-group {
+  background: var(--apex-bg-surface-muted);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.log-meter-row {
+  display: grid;
+  gap: 4px;
+}
+
+.log-meter-head {
+  align-items: center;
+  color: var(--apex-text-primary);
+  display: flex;
+  font-size: var(--apex-font-size-xs);
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.log-meter-track {
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: 999px;
+  height: 10px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.log-meter-fill {
+  background: var(--apex-status-success);
+  border-radius: 999px;
+  height: 100%;
+  transition: width var(--apex-duration-fast) var(--apex-ease);
+}
+
+.log-meter-fill.is-warn {
+  background: var(--apex-status-warning);
+}
+
+.log-meter-fill.is-overload {
+  background: var(--apex-status-danger);
+}
+
+.log-seq-pair {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.log-seq-pill {
+  border-radius: 999px;
+  font-size: var(--apex-font-size-2xs);
+  font-weight: 800;
+  padding: 2px 8px;
+}
+
+.log-seq-pill.is-fifo {
+  background: var(--apex-primary-soft);
+  border: 1px solid var(--apex-brand-primary);
+  color: var(--apex-text-primary);
+}
+
+.log-seq-pill.is-lifo {
+  background: var(--apex-status-warning-bg);
+  border: 1px solid var(--apex-status-warning-border);
+  color: var(--apex-text-primary);
+}
+
+.log-checklist-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+
+.log-checklist-item {
+  align-items: flex-start;
+  background: var(--apex-bg-surface-muted);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+}
+
+.log-checklist-item.is-pass {
+  border-left: 4px solid var(--apex-status-success);
+}
+
+.log-checklist-item.is-fail {
+  background: var(--apex-status-danger-bg);
+  border-color: var(--apex-status-danger-border);
+  border-left: 4px solid var(--apex-status-danger);
+}
+
+.log-checklist-icon {
+  font-size: 1.2rem;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.log-checklist-item.is-pass .log-checklist-icon {
+  color: var(--apex-status-success);
+}
+
+.log-checklist-item.is-fail .log-checklist-icon {
+  color: var(--apex-status-danger);
+}
+
+.log-subpanel {
+  background: var(--apex-bg-surface-muted);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.log-pager {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding-top: 4px;
+}
+
+@media (max-width: 960px) {
+  .log-grid-2,
+  .log-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

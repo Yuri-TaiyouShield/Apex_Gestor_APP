@@ -1,0 +1,333 @@
+<section class="cf-tab-panel">
+  @if (podeEditar) {
+    <div class="cf-grid-2">
+      <div class="card">
+        <div class="card__header">
+          <div>
+            <h3>Gerar Parcelas ou Compromissos Recorrentes</h3>
+            <p>Gera títulos a pagar ou a receber (incluindo cartões com taxa e prazo de repasse).</p>
+          </div>
+        </div>
+
+        <form class="cf-stack-form" (ngSubmit)="gerarParcelas.emit()">
+          <div class="cf-form-row">
+            <label class="field">
+              <span>Natureza</span>
+              <select [(ngModel)]="parcelasForm.natureza" name="parcNatureza">
+                <option value="RECEBER">Contas a Receber (Entrada Futura)</option>
+                <option value="PAGAR">Contas a Pagar (Obrigação Futura)</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Modalidade / Meio</span>
+              <select [(ngModel)]="parcelasForm.modalidadeRecebivel" name="parcModalidade">
+                <option value="BOLETO">Boleto</option>
+                <option value="CARTAO_CREDITO">Cartão de Crédito</option>
+                <option value="CARTAO_DEBITO">Cartão de Débito</option>
+                <option value="PIX">PIX</option>
+                <option value="CREDIARIO">Crediário Loja</option>
+                <option value="DIRETO">Direto / Carteira</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Intervalo (Dias)</span>
+              <input
+                type="number"
+                min="1"
+                [(ngModel)]="parcelasForm.intervaloDias"
+                name="parcIntervalo"
+                required
+              />
+            </label>
+          </div>
+
+          <div class="cf-form-row">
+            <label class="field">
+              <span>Descrição</span>
+              <input
+                type="text"
+                placeholder="Ex.: Compra fornecedor / Venda parcelada"
+                [(ngModel)]="parcelasForm.descricao"
+                name="parcDesc"
+                required
+              />
+            </label>
+
+            <label class="field">
+              <span>Valor Total (R$)</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                [(ngModel)]="parcelasForm.valorTotal"
+                name="parcValorTotal"
+                required
+              />
+            </label>
+
+            <label class="field">
+              <span>Nº Parcelas</span>
+              <input
+                type="number"
+                min="1"
+                max="60"
+                [(ngModel)]="parcelasForm.quantidadeParcelas"
+                name="parcQtd"
+                required
+              />
+            </label>
+          </div>
+
+          <div class="cf-form-row">
+            <label class="field">
+              <span>1º Vencimento</span>
+              <input
+                type="date"
+                [(ngModel)]="parcelasForm.primeiroVencimento"
+                name="parcPrimeiroVenc"
+                required
+              />
+            </label>
+
+            <label class="field">
+              <span>Taxa Operadora (%)</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                [(ngModel)]="parcelasForm.taxaPercentualCartao"
+                name="parcTaxa"
+              />
+            </label>
+
+            <label class="field">
+              <span>Conta Prevista</span>
+              <select [(ngModel)]="parcelasForm.contaFinanceiraId" name="parcContaId">
+                <option [ngValue]="null">Conta padrão</option>
+                @for (c of contasFinanceiras; track c.idContaFinanceira) {
+                  <option [ngValue]="c.idContaFinanceira">{{ c.nome }}</option>
+                }
+              </select>
+            </label>
+          </div>
+
+          <button type="submit" class="btn btn--primary">Gerar Títulos Parcelados</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card__header">
+          <div>
+            <h3>Baixa de Título (Parcial, Integral ou Antecipação de Cartão)</h3>
+            <p>
+              @if (itemSelecionadoBaixa; as sel) {
+                Selecionado: <strong>#{{ sel.registroId }}</strong> — {{ sel.descricao }} (Saldo líquido:
+                {{ formatCurrency(sel.saldoAbertoLiquido) }})
+              } @else {
+                Selecione um título na tabela abaixo em "Baixar / Liquidar" para registrar o pagamento ou
+                recebimento.
+              }
+            </p>
+          </div>
+        </div>
+
+        @if (itemSelecionadoBaixa; as sel) {
+          <form class="cf-stack-form" (ngSubmit)="confirmarBaixa.emit()">
+            <div class="cf-form-row">
+              <label class="field">
+                <span>Valor Bruto a Liquidar (R$)</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  [max]="sel.valorBruto"
+                  [(ngModel)]="baixaForm.valorLiquidado"
+                  name="baixaValor"
+                  required
+                />
+              </label>
+
+              <label class="field">
+                <span>Data da Liquidação</span>
+                <input type="date" [(ngModel)]="baixaForm.dataLiquidacao" name="baixaData" required />
+              </label>
+
+              <label class="field">
+                <span>Conta Financeira</span>
+                <select [(ngModel)]="baixaForm.contaFinanceiraId" name="baixaConta">
+                  @for (c of contasFinanceiras; track c.idContaFinanceira) {
+                    <option [ngValue]="c.idContaFinanceira">{{ c.nome }}</option>
+                  }
+                </select>
+              </label>
+            </div>
+
+            @if (sel.origemTipo === 'CONTA_RECEBER' || sel.origemTipo === 'REPASSE_CARTAO') {
+              <div class="cf-form-row">
+                <label class="field">
+                  <span>Taxa da Operadora (R$)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    [(ngModel)]="baixaForm.valorTaxa"
+                    name="baixaTaxaOp"
+                  />
+                </label>
+
+                <label class="field">
+                  <span>Taxa de Antecipação (R$)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    [(ngModel)]="baixaForm.taxaAntecipacao"
+                    name="baixaTaxaAnt"
+                  />
+                </label>
+
+                <label class="field field--checkbox">
+                  <input
+                    type="checkbox"
+                    [(ngModel)]="baixaForm.antecipacaoRecebivel"
+                    name="baixaAntecipacao"
+                  />
+                  <span>Antecipação de recebível</span>
+                </label>
+              </div>
+            }
+
+            <div class="cf-form-actions">
+              <button type="submit" class="btn btn--primary">Confirmar Liquidação no Caixa</button>
+              <button type="button" class="btn btn--ghost" (click)="cancelarBaixa.emit()">
+                Cancelar
+              </button>
+            </div>
+          </form>
+        }
+      </div>
+    </div>
+  }
+
+  <div class="card">
+    <div class="card__header">
+      <div>
+        <h3>Títulos Abertos, Parcelas, Cartões e Obrigações Futuras</h3>
+        <p>Separação clara entre títulos a vencer, vencendo hoje e inadimplentes/vencidos.</p>
+      </div>
+
+      <div class="cf-inline-filters">
+        <select [ngModel]="filtroNaturezaPrevisto" (ngModelChange)="filtroNaturezaChange.emit($event)">
+          <option value="TODOS">Entradas e Saídas</option>
+          <option value="ENTRADA">Apenas Entradas (Recebíveis)</option>
+          <option value="SAIDA">Apenas Saídas (Obrigações)</option>
+        </select>
+
+        <select [ngModel]="filtroPrazoPrevisto" (ngModelChange)="filtroPrazoChange.emit($event)">
+          <option value="TODOS">Todos os Prazos</option>
+          <option value="A_VENCER">A Vencer / Vence Hoje</option>
+          <option value="VENCIDO">Apenas Vencidos (Atraso)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="cf-table">
+        <thead>
+          <tr>
+            <th>Previsão Caixa</th>
+            <th>Situação</th>
+            <th>Natureza / Origem</th>
+            <th>Parcela</th>
+            <th>Descrição / Parte</th>
+            <th>Modalidade</th>
+            <th class="text-right">Bruto</th>
+            <th class="text-right">Pago</th>
+            <th class="text-right">Taxa Prev.</th>
+            <th class="text-right">Saldo Líquido</th>
+            <th>Ação</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of itensPrevistosFiltrados; track item.origemTipo + '-' + item.registroId + '-' + item.dataPrevistaLiquidacao) {
+            <tr>
+              <td>
+                <strong>{{ item.dataPrevistaLiquidacao }}</strong>
+                <small class="d-block text-muted">Venc: {{ item.dataVencimento }}</small>
+              </td>
+              <td>
+                <span
+                  class="badge"
+                  [class.badge--danger]="item.situacaoVencimento === 'VENCIDO'"
+                  [class.badge--warning]="item.situacaoVencimento === 'VENCE_HOJE'"
+                  [class.badge--outline]="item.situacaoVencimento === 'A_VENCER'"
+                >
+                  {{ item.situacaoVencimento }}
+                </span>
+              </td>
+              <td>
+                <span
+                  class="badge"
+                  [class.badge--success]="item.natureza === 'ENTRADA'"
+                  [class.badge--danger]="item.natureza === 'SAIDA'"
+                >
+                  {{ item.natureza }}
+                </span>
+                <small class="d-block text-muted">{{ item.origemTipo }}</small>
+              </td>
+              <td>
+                <code>#{{ item.registroId }}</code>
+                <small class="d-block text-muted">
+                  Parcela {{ item.numeroParcela }}/{{ item.totalParcelas }}
+                  @if (item.recorrente) {
+                    • Recorrente
+                  }
+                </small>
+              </td>
+              <td>
+                <strong>{{ item.descricao }}</strong>
+                @if (item.parteRelacionada) {
+                  <small class="d-block text-muted">{{ item.parteRelacionada }}</small>
+                }
+              </td>
+              <td>{{ item.modalidade }}</td>
+              <td class="text-right">{{ formatCurrency(item.valorBruto) }}</td>
+              <td class="text-right">{{ formatCurrency(item.valorPagoAcumulado) }}</td>
+              <td class="text-right">{{ formatCurrency(item.valorTaxaPrevista) }}</td>
+              <td class="text-right">
+                <strong>{{ formatCurrency(item.saldoAbertoLiquido) }}</strong>
+              </td>
+              <td>
+                @if (
+                  podeEditar &&
+                  (item.origemTipo === 'CONTA_RECEBER' ||
+                    item.origemTipo === 'REPASSE_CARTAO' ||
+                    item.origemTipo === 'CONTA_PAGAR') &&
+                  item.registroId > 0
+                ) {
+                  <button
+                    type="button"
+                    class="btn btn--small btn--outline"
+                    (click)="prepararBaixa.emit(item)"
+                  >
+                    Baixar / Liquidar
+                  </button>
+                } @else {
+                  <span class="text-muted">Projeção</span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="11" class="text-center text-muted">
+                Nenhum compromisso ou recebível previsto para o filtro selecionado.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>

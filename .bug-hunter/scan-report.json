@@ -1,0 +1,422 @@
+{
+  "schemaVersion": 1,
+  "runId": "scan-apex-gestor-20261125-homolog",
+  "generatedAt": "2026-11-25T19:30:00.000Z",
+  "mode": "local-sequential",
+  "target": "F:\\Apex_Gestor_APP (14 critical cross-layer production files)",
+  "filesScanned": 14,
+  "threatModelLoaded": false,
+  "dependencies": {
+    "status": "not-applicable",
+    "reason": "Modo padrão SCAN focado em análise comportamental de código-fonte (use SECURITY_AUDIT / --deps para varredura dedicada de lockfiles)."
+  },
+  "counts": {
+    "findings": 12,
+    "confirmed": 10,
+    "dismissed": 1,
+    "manualReview": 1,
+    "unreviewed": 0
+  },
+  "confirmed": [
+    {
+      "id": "BUG-2",
+      "finding": {
+        "bugId": "BUG-2",
+        "severity": "High",
+        "category": "security",
+        "file": "Apex-Gestordemo/src/main/java/Controller/AuthController.java",
+        "lines": "49-57",
+        "claim": "POST /api/auth/logout não revoga os refresh tokens ativos do usuário autenticado quando o campo refreshToken é omitido no corpo da requisição, mantendo tokens de 30 dias válidos após todos os logouts executados pelo cliente Angular/Electron/Mobile.",
+        "evidence": "Apex-Gestordemo/src/main/java/Controller/AuthController.java:52-54 só invoca authService.logout(...) quando request != null && request.refreshToken() != null && !request.refreshToken().isBlank(), ignorando o parâmetro Authentication authentication para revogar sessões ativas, enquanto Apex_Gestor/src/app/core/auth.service.ts:74-76 envia deliberadamente apenas { reason } sem refreshToken.",
+        "runtimeTrigger": "Autenticar em POST /api/auth/login, acionar logout no app (POST /api/auth/logout com Authorization: Bearer <accessToken> e body {\"reason\":\"manual\"}), e em seguida enviar POST /api/auth/refresh com o refreshToken emitido antes do logout: o backend responde 200 OK com novos tokens válidos.",
+        "crossReferences": [
+          "Apex-Gestordemo/src/main/java/Service/AuthService.java:109-129",
+          "Apex_Gestor/src/app/core/auth.service.ts:73-79",
+          "Apex_Gestor/src/app/core/auth.service.spec.ts:239-251"
+        ],
+        "confidenceScore": 96,
+        "confidenceLabel": "high",
+        "stride": "Spoofing",
+        "cwe": "CWE-613"
+      },
+      "verdict": {
+        "bugId": "BUG-2",
+        "verdict": "REAL_BUG",
+        "trueSeverity": "High",
+        "confidenceScore": 97,
+        "confidenceLabel": "high",
+        "verificationMode": "INDEPENDENTLY_VERIFIED",
+        "analysisSummary": "High: falha comprovada de revogação de sessão no logout. AuthController.java:52 só revoga refreshToken quando enviado no body, enquanto Apex_Gestor/src/app/core/auth.service.ts:76 envia apenas { reason } (contrato fixado em auth.service.spec.ts:239-251). Como resultado, 100% dos logouts nos clientes oficiais mantêm os refresh tokens de 30 dias válidos no banco.",
+        "suggestedFix": "Em AuthController.logout e AuthService, quando request.refreshToken() estiver ausente mas Authentication representar um usuário autenticado válido, revogar os refresh tokens ativos desse usuário (ou o token vinculado à sessão/dispositivo)."
+      }
+    },
+    {
+      "id": "BUG-3",
+      "finding": {
+        "bugId": "BUG-3",
+        "severity": "High",
+        "category": "security",
+        "file": "Apex-Gestordemo/src/main/java/Service/AuthService.java",
+        "lines": "81-107",
+        "claim": "AuthService.refresh executa leitura sem lock pessimista/otimista sobre RefreshToken antes de definir revokedAt, permitindo que requisições concorrentes com o mesmo refreshToken emitam múltiplos pares de tokens válidos e contornem a revogação em cadeia de reuso (revokeActiveTokens).",
+        "evidence": "Apex-Gestordemo/src/main/java/Service/AuthService.java:84-90 lê RefreshToken current = refreshTokenRepository.findByTokenHash(hash) sem @Lock, valida current.getRevokedAt() != null em memória e só grava current.setRevokedAt(LocalDateTime.now()) nas linhas 103-105; RefreshTokenRepository.java:10 não declara @Lock e Model/RefreshToken.java:12-40 não possui @Version.",
+        "runtimeTrigger": "Disparar duas requisições POST /api/auth/refresh simultâneas com o mesmo refreshToken válido: ambas leem revokedAt == null antes do commit adversário, nenhuma aciona revokeActiveTokens (linha 88), e ambas retornam 200 OK com refreshTokens distintos ativos.",
+        "crossReferences": [
+          "Apex-Gestordemo/src/main/java/Repository/RefreshTokenRepository.java:9-13",
+          "Apex-Gestordemo/src/main/java/Model/RefreshToken.java:11-40",
+          "Apex-Gestordemo/src/main/java/Controller/AuthController.java:43-47"
+        ],
+        "confidenceScore": 92,
+        "confidenceLabel": "high",
+        "stride": "Spoofing",
+        "cwe": "CWE-362"
+      },
+      "verdict": {
+        "bugId": "BUG-3",
+        "verdict": "REAL_BUG",
+        "trueSeverity": "High",
+        "confidenceScore": 93,
+        "confidenceLabel": "high",
+        "verificationMode": "INDEPENDENTLY_VERIFIED",
+        "analysisSummary": "High: condição de corrida (TOCTOU) verificada na rotação de refresh token em AuthService.java:84-106. A leitura via findByTokenHash sem lock pessimista/otimista permite que duas chamadas simultâneas com o mesmo refreshToken leiam revokedAt == null, emitam múltiplos pares de tokens válidos e contornem a detecção de reuso em revokeActiveTokens().",
+        "suggestedFix": "Aplicar @Lock(LockModeType.PESSIMISTIC_WRITE) em consulta dedicada RefreshTokenRepository.findForUpdateByTokenHash(String tokenHash) dentro de AuthService.refresh (ou executar UPDATE condicional atômico WHERE token_hash = :hash AND revoked_at IS NULL verificando linhas afetadas == 1)."
+      }
+    },
+    {
+      "id": "BUG-4",
+      "finding": {
+        "bugId": "BUG-4",
+        "severity": "Medium",
+        "category": "security",
+        "file": "Apex-Gestordemo/src/main/java/Controller/VendaPagamentoController.java",
+        "lines": "17-19",
+        "claim": "GET /api/pagamentosvenda e GET /api/pagamentosvenda/buscar exigem apenas SALE_HISTORY_VIEW sem filtrar a titularidade do vendedor (vendedorPuro), expondo valores pagos, formas de pagamento, parcelas e creditoId de vendas de outros vendedores da mesma filial.",
+        "evidence": "Apex-Gestordemo/src/main/java/Controller/VendaPagamentoController.java:17-18 valida auth.require(r, ApexPermission.SALE_HISTORY_VIEW, ...) (concedida a Role.VENDEDOR em AuthorizationService.java:128) e retorna todos os pagamentos do tenant/filial sem aplicar o filtro de propriedade imposto em VendaController.java:270-277 e 296-304 (\"Vendedor so pode acessar as proprias vendas.\").",
+        "runtimeTrigger": "Autenticado como ROLE_VENDEDOR (usuário A), chamar GET /api/pagamentosvenda ou GET /api/pagamentosvenda/buscar?vendaId=<vendaDoVendedorB>&formaPagamentoId=1: o endpoint retorna 200 OK com os dados financeiros da venda de B cujo acesso direto em GET /api/vendas/{id} é bloqueado com 403.",
+        "crossReferences": [
+          "Apex-Gestordemo/src/main/java/Controller/VendaController.java:65-92",
+          "Apex-Gestordemo/src/main/java/Controller/VendaController.java:270-304",
+          "Apex-Gestordemo/src/main/java/Service/AuthorizationService.java:123-131",
+          "Apex-Gestordemo/src/main/java/Service/VendaPagamentoService.java:25-37"
+        ],
+        "confidenceScore": 95,
+        "confidenceLabel": "high",
+        "stride": "InfoDisclosure",
+        "cwe": "CWE-639"
+      },
+      "verdict": {
+        "bugId": "BUG-4",
+        "verdict": "REAL_BUG",
+        "trueSeverity": "Medium",
+        "confidenceScore": 95,
+        "confidenceLabel": "high",
+        "verificationMode": "INDEPENDENTLY_VERIFIED",
+        "analysisSummary": "Medium: quebra de isolamento horizontal por vendedor intra-filial verificada em VendaPagamentoController.java:17-18. O papel ROLE_VENDEDOR possui SALE_HISTORY_VIEW e obtém via /api/pagamentosvenda os dados de pagamento, parcelas e créditos de vendas de outros vendedores cujo acesso em /api/vendas/{id} é negado com HTTP 403.",
+        "suggestedFix": "Aplicar em VendaPagamentoController/VendaPagamentoService o mesmo filtro de titularidade vendedorPuro (restringindo a venda.usuario.login == currentUserLogin quando o solicitante for vendedor sem SALE_CANCEL/CASHIER_VIEW)."
+      }
+    },
+    {
+      "id": "BUG-5",
+      "finding": {
+        "bugId": "BUG-5",
+        "severity": "High",
+        "category": "logic",
+        "file": "Apex-Gestordemo/src/main/java/Service/CaixaService.java",
+        "lines": "100-150",
+        "claim": "CaixaService.saldoAtual soma integralmente totalVendas (incluindo PIX, cartões, boleto e Crédito/Vale) ao saldo físico esperado da gaveta, permitindo sangrias acima do numerário físico disponível e gerando quebra contábil negativa (diferencaFechamento) no fechamento de qualquer caixa com vendas não pagas em dinheiro.",
+        "evidence": "Apex-Gestordemo/src/main/java/Service/CaixaService.java:229-234 calcula saldoAtual = saldoInicial.add(totalVendas).add(totalSuprimentos).subtract(totalSangrias), onde totalVendas recebe venda.getValorTotal() integral em registrarVenda (linha 119, chamado por VendaService.java:303); sangria (linha 103) valida saldoAtual(caixa).compareTo(amount) < 0 e fechar (linhas 138-141) define esperado = saldoAtual(caixa) e diferencaFechamento = saldoInformado.subtract(esperado).",
+        "runtimeTrigger": "Abrir caixa com R$ 100,00 (POST /api/caixa/abrir), receber venda de R$ 80,00 paga em PIX ou Credito/Vale (POST /api/caixa/vendas/{id}/receber), e executar POST /api/caixa/{id}/sangria com valor=150.00 (aceita sangria sem numerário físico) ou POST /api/caixa/{id}/fechar com valor=100.00 contado na gaveta (grava diferencaFechamento = -80.00).",
+        "crossReferences": [
+          "Apex-Gestordemo/src/main/java/Service/CaixaService.java:204-234",
+          "Apex-Gestordemo/src/main/java/Service/VendaService.java:260-303",
+          "Apex-Gestordemo/src/main/java/Controller/CaixaController.java:60-73",
+          "Apex_Gestor/src/app/pages/cashier.page.ts:73-78"
+        ],
+        "confidenceScore": 93,
+        "confidenceLabel": "high",
+        "stride": "N/A",
+        "cwe": "N/A"
+      },
+      "verdict": {
+        "bugId": "BUG-5",
+        "verdict": "REAL_BUG",
+        "trueSeverity": "High",
+        "confidenceScore": 95,
+        "confidenceLabel": "high",
+        "verificationMode": "INDEPENDENTLY_VERIFIED",
+        "analysisSummary": "High: corrupção da conciliação física de caixa no fluxo padrão de vendas não pagas em espécie. VendaService.java:303 acumula o valor total de vendas (incluindo PIX, cartão, boleto e vale) em CaixaSessao.totalVendas, e CaixaService.java:229-234 usa totalVendas para calcular saldoAtual(), liberando sangrias acima do dinheiro físico na gaveta e gerando diferencaFechamento negativa incorreta no fechamento.",
+        "suggestedFix": "Separar o total faturado na sessão (totalVendas) do saldo físico em espécie da gaveta (somando em saldoAtual apenas o valor líquido efetivo pago em dinheiro registrado nos VendaPagamento da sessão, além de saldoInicial + totalSuprimentos - totalSangrias)."
+      }
+    },
+    {
+      "id": "BUG-6",
+      "finding": {
+        "bugId": "BUG-6",
+        "severity": "Medium",
+        "category": "data-integrity",
+        "file": "Apex-Gestordemo/src/main/java/Service/ForecastEstrategicoService.java",
+        "lines": "884-904",
+        "claim": "compararExercicio recalcula a projeção em tempo real com LocalDate.now() mesmo para versões com status PUBLICADO e sem filtros ad-hoc, violando a imutabilidade do snapshot congelado e divergindo dos saldos de caixa, NCG e DRE retornados por detalhar().",
+        "evidence": "Enquanto ForecastEstrategicoService.java:249-255 retorna desserializarSnapshot(selecionada.getSnapshotJson()) quando !filtroAdHoc && selecionada.getStatus() == StatusVersaoForecast.PUBLICADO, compararExercicio (linhas 887-889) chama incondicionalmente calcularProjecaoParaVersao(...), que consulta saldo bancário e títulos abertos na data corrente via consultarFluxoCaixaEstendido(..., LocalDate.now(), ...) (linha 1230).",
+        "runtimeTrigger": "Publicar uma versão de forecast (POST /api/financeiro/forecast/{id}/versoes/{versaoId}/publicar), lançar novas vendas/despesas ou movimentar saldo bancário no tenant e consultar GET /api/financeiro/forecast/{id}/comparativo-exercicio sem filtros: os valores projetados mudam e divergem do snapshot imutável retornado por GET /api/financeiro/forecast/{id}.",
+        "crossReferences": [
+          "Apex-Gestordemo/src/main/java/Service/ForecastEstrategicoService.java:249-256",
+          "Apex-Gestordemo/src/main/java/Service/ForecastEstrategicoService.java:1228-1231",
+          "Apex-Gestordemo/src/main/java/Service/EstrategiaContextoFinanceiroService.java:881-905",
+          "Apex-Gestordemo/src/main/java/Controller/ForecastPlanejamentoController.java:250-269"
+        ],
+        "confidenceScore": 91,
+        "confidenceLabel": "high",
+        "stride": "N/A",
+        "cwe": "N/A"
+      },
+      "verdict": {
+        "bugId": "BUG-6",
+        "verdict": "REAL_BUG",
+        "trueSeverity": "Medium",
+        "confidenceScore": 92,
+        "confidenceLabel": "high",
+        "verificationMode": "INDEPENDENTLY_VERIFIED",
+        "analysisSummary": "Medium: violação da imutabilidade de versões PUBLICADO em ForecastEstrategicoService.compararExercicio (linhas 887-889), que recalcula a projeção sobre saldos vivos e LocalDate.now() em vez de utilizar snapshotJson quando não há filtros ad-hoc, divergindo de detalhar() (linhas 249-255).",
+        "suggestedFix": "Em compararExercicio, quando versao.getStatus() == StatusVersaoForecast.PUBLICADO, não houver filtro ad-hoc e snapshotJson estiver preenchido, extrair as séries mensais diretamente do snapshot congelado."
+      }
+    },
+    {
+      "id": "BUG-7",
+      "finding": {
+        "bugId": "BUG-7",
+        "severity": "Medium",
+        "category": "logic",
+        "file": "Apex-Gestordemo/src/main/java/Service/ForecastEstrategicoService.java",
+        "lines": "382-429",
+        "claim": "ForecastEstrategicoService.criar passa anoReferencia=null para buscarOrcamentoAprovadoExercicio (deixando orcamentoReferenciaId e orcamentoVersaoRefId nulos embora o cálculo use o orçamento aprovado do ano) e validarRegrasInput rejeita ajustes manuais negativos em contas analíticas das linhas sinalizadas 12 e 14 quando numeroLinhaDre é omitido.",
+        "evidence": "Em ForecastEstrategicoService.java:382-390, criar() invoca buscarOrcamentoAprovadoExercicio(..., body.orcamentoReferenciaId(), body.versaoOrcamentoRefId(), null), gravando null em plan.setOrcamentoReferenciaId (linha 409) e versao.setOrcamentoVersaoRefId (linha 428) quando orcamentoReferenciaId não é enviado, mas calcularProjecaoParaVersao (linha 1225) passa plan.getAnoReferencia() e consome o orçamento aprovado sem fixar sua referência; além disso, validarRegrasInput (linhas 1571-1574) define sinalizada apenas por r.numeroLinhaDre() == 12 || 14, ignorando conta.getGrupoDre() (DESPESA_FINANCEIRA / OUTRAS_DESPESAS) quando a regra é por planoContaId.",
+        "runtimeTrigger": "1) Com orçamento aprovado existente no ano, criar forecast via POST /api/financeiro/forecast sem orcamentoReferenciaId: a projeção usa o orçamento aprovado, mas versaoSelecionada.orcamentoVersaoRefId fica null; ou 2) enviar regra em regrasLinhas com planoContaId de conta DESPESA_FINANCEIRA (linha 12) sem numeroLinhaDre e ajustesManuaisPorMes negativo: falha com HTTP 400 IllegalArgumentException.",
+        "crossReferences": [
+          "Apex-Gestordemo/src/main/java/Service/ForecastEstrategicoService.java:1223-1226",
+          "Apex-Gestordemo/src/main/java/Service/ForecastEstrategicoService.java:1560-1575",
+          "Apex-Gestordemo/src/main/java/Service/EstrategiaContextoFinanceiroService.java:749-768",
+          "Apex-Gestordemo/src/main/java/Service/ForecastCalculoEngine.java:75"
+        ],
+        "confidenceScore": 92,
+        "confidenceLabel": "high",
+        "stride": "N/A",
+        "cwe": "N/A"
+      },
+      "verdict": {
+        "bugId": "BUG-7",
+        "verdict": "REAL_BUG",
+        "trueSeverity": "Medium",
+        "confidenceScore": 93,
+        "confidenceLabel": "high",
+        "verificationMode": "INDEPENDENTLY_VERIFIED",
+        "analysisSummary": "Medium: dois defeitos lógicos confirmados em ForecastEstrategicoService.java: (1) criar() na linha 390 passa anoReferencia=null para buscarOrcamentoAprovadoExercicio, deixando orcamentoReferenciaId/orcamentoVersaoRefId nulos apesar de o motor usar o orçamento aprovado do exercício; (2) validarRegrasInput na linha 1571 bloqueia ajustes manuais negativos por planoContaId em contas analíticas de grupos sinalizados (linhas 12 e 14) quando numeroLinhaDre não é informado.",
+        "suggestedFix": "Passar body.anoReferencia() na chamada de buscarOrcamentoAprovadoExercicio em criar() e inferir linha sinalizada também pelo GrupoDreGerencial da conta analítica carregada em validarRegrasInput."
+      }
+    },
+    {
+      "id": "BUG-8",
+      "finding": {
+        "bugId": "BUG-8",
+        "severity": "Low",
+        "category": "data-integrity",
+        "file": "Apex-Gestordemo/src/main/resources/db/migration-mysql/V19__planejamento_forecast.sql",
+        "lines": "91-101",
+        "claim": "As colunas totalizadoras de forecast_versao (receita_bruta_projetada, despesas_projetadas, lucro_liquido_projetado, saldo_caixa_final_projetado etc.) usam DECIMAL(15,2) — a mesma precisão de uma única célula mensal — causando overflow SQL (HTTP 409 DataIntegrityViolationException) ao persistir horizontes de 12 a 24 meses com valores válidos no DTO e aceitos em simular-previa.",
+        "evidence": "db/migration-mysql/V19__planejamento_forecast.sql:91-101 (e db/migration/V19__planejamento_forecast.sql:93-103) declara os acumulados do horizonte como DECIMAL(15,2) (máximo 9.999.999.999.999,99), enquanto DTO/ForecastRegraLinhaInputDTO.java:23-24 e ForecastCalculoEngine.java:65,1827 permitem até 999.999.999.999,99 por mês/linha em horizontes de até 24 meses sem limitar os somatórios em ForecastCalculoEngine.java:407-430.",
+        "runtimeTrigger": "Enviar POST /api/financeiro/forecast/simular-previa com horizonteMeses=12, metodoPrincipal=AJUSTE_MANUAL e valorBaseManual=900000000000.00 na linha 1 (retorna 200 OK com receitaBrutaProjetada=10800000000000.00), e em seguida enviar o mesmo payload para POST /api/financeiro/forecast: o flush em ForecastEstrategicoService.java:1197 falha com estouro numérico em forecast_versao.receita_bruta_projetada.",
+        "crossReferences": [
+          "Apex-Gestordemo/src/main/resources/db/migration/V19__planejamento_forecast.sql:93-103",
+          "Apex-Gestordemo/src/main/java/Model/ForecastVersao.java:119-150",
+          "Apex-Gestordemo/src/main/java/DTO/ForecastRegraLinhaInputDTO.java:23-24",
+          "Apex-Gestordemo/src/main/java/Service/ForecastCalculoEngine.java:65",
+          "Apex-Gestordemo/src/main/java/Service/ForecastEstrategicoService.java:1185-1197"
+        ],
+        "confidenceScore": 90,
+        "confidenceLabel": "high",
+        "stride": "N/A",
+        "cwe": "N/A"
+      },
+      "verdict": {
+        "bugId": "BUG-8",
+        "verdict": "REAL_BUG",
+        "trueSeverity": "Low",
+        "confidenceScore": 90,
+        "confidenceLabel": "high",
+        "verificationMode": "INDEPENDENTLY_VERIFIED",
+        "analysisSummary": "Low: subdimensionamento numérico verificado em V19__planejamento_forecast.sql:91-101 e ForecastVersao.java:119-150. As colunas totalizadoras do horizonte (até 24 meses) usam DECIMAL(15,2), mesma escala de uma única célula mensal aceita no DTO e em simular-previa, causando overflow SQL em valores próximos ao teto permitido.",
+        "suggestedFix": "Criar nova migração incremental V20 (MySQL e H2) ampliando as colunas totalizadoras de forecast_versao (e tabela de auditoria _AUD) para DECIMAL(19,2) e alinhar precision = 19 em ForecastVersao.java."
+      }
+    },
+    {
+      "id": "BUG-9",
+      "finding": {
+        "bugId": "BUG-9",
+        "severity": "Medium",
+        "category": "logic",
+        "file": "Apex_Gestor/src/app/core/auth.interceptor.ts",
+        "lines": "15-43",
+        "claim": "Ao receber HTTP 401 com token expirado, authInterceptor não aciona auth.refresh() e chama auth.logout('expired'), que dispara POST /api/auth/logout ainda com o Bearer token expirado; o 401 resultante de /api/auth/logout (ou de chamadas paralelas) reentra no catchError e sobrescreve queryParams.redirect com '/login?reason=session-expired...', redirecionando o usuário de volta para /login após autenticar-se.",
+        "evidence": "Apex_Gestor/src/app/core/auth.interceptor.ts:15 captura const token = auth.accessToken() no início da chamada; nas linhas 38-41, auth.logout('expired') executa this.http.post(... '/api/auth/logout', { reason }) (auth.service.ts:76) antes de clearStoredSession() (linha 77), anexando o token expirado que JwtAuthenticationFilter.java:37 rejeita com 401; esse segundo 401 entra novamente nas linhas 38-41 quando router.url já é '/login?reason=session-expired&redirect=...', corrompendo o destino lido em LoginPage.redirectUrl() (login.page.ts:148-150).",
+        "runtimeTrigger": "Com sessão autenticada em /cashier ou /pos após expiração do JWT de 30 minutos, disparar qualquer ação na tela: o segundo 401 (de /api/auth/logout ou de requisição paralela da página) grava redirect=/login?reason=session-expired... e, ao fazer login novamente, LoginPage navega de volta para /login exibindo 'Sessão expirada. Faça login novamente.'.",
+        "crossReferences": [
+          "Apex_Gestor/src/app/core/auth.service.ts:50-59",
+          "Apex_Gestor/src/app/core/auth.service.ts:73-79",
+          "Apex-Gestordemo/src/main/java/com/Apex/Apex_Gestordemo/security/JwtAuthenticationFilter.java:28-39",
+          "Apex_Gestor/src/app/pages/login.page.ts:63-75",
+          "Apex_Gestor/src/app/pages/login.page.ts:115"
+        ],
+        "confidenceScore": 94,
+        "confidenceLabel": "high",
+        "stride": "N/A",
+        "cwe": "N/A"
+      },
+      "verdict": {
+        "bugId": "BUG-9",
+        "verdict": "REAL_BUG",
+        "trueSeverity": "Medium",
+        "confidenceScore": 95,
+        "confidenceLabel": "high",
+        "verificationMode": "INDEPENDENTLY_VERIFIED",
+        "analysisSummary": "Medium: reentrância em HTTP 401 verificada entre auth.interceptor.ts:37-42, auth.service.ts:73-78 e JwtAuthenticationFilter.java:28-39. Ao expirar o JWT, auth.logout('expired') envia POST /api/auth/logout ainda com o Bearer expirado, provocando segundo 401 que sobrescreve queryParams.redirect com '/login?reason=session-expired...' e devolve o usuário para /login após autenticar-se.",
+        "suggestedFix": "Limpar os sinais/tokens locais antes de disparar requisições pós-expiração (ou não reenviar Bearer expirado em logout('expired')), ignorar /api/auth/logout e /api/auth/refresh na captura recursiva de 401 no authInterceptor e preservar o parâmetro redirect existente quando router.url já iniciar por '/login'."
+      }
+    },
+    {
+      "id": "BUG-10",
+      "finding": {
+        "bugId": "BUG-10",
+        "severity": "Medium",
+        "category": "logic",
+        "file": "Apex_Gestor/src/app/core/auth.service.ts",
+        "lines": "87-117",
+        "claim": "AuthService.personaFromRoles omite ROLE_ESTOQUISTA e retorna 'cliente', ocultando todos os itens de menu operacionais de staff (incluindo 'Produtos / Estoque') em AppComponent e rotulando o operador como 'Cliente' em SessionService.",
+        "evidence": "Apex_Gestor/src/app/core/auth.service.ts:87-117 mapeia perfis administrativos (linhas 89-94), gerenciais/operacionais (linhas 97-110) e ROLE_VENDEDOR (linha 113), caindo em return 'cliente' (linha 116) para ROLE_ESTOQUISTA; em seguida AppComponent.visibleNavItems (app.component.ts:108) exige (persona !== 'cliente' && item.audience === 'staff'), suprimindo 'Produtos / Estoque' apesar de ROLE_ESTOQUISTA constar em PRODUCT_MENU_ROLES (feature-menu.config.ts:55), e SessionService.roleLabel (session.service.ts:16-45) também omite ROLE_ESTOQUISTA e exibe 'Cliente'.",
+        "runtimeTrigger": "Autenticar no frontend com um usuário ativo cujo perfil é ESTOQUISTA (roles: ['ROLE_ESTOQUISTA']) e acessar /products: o cabeçalho exibe o papel 'Cliente' e a barra lateral oculta todos os módulos de staff.",
+        "crossReferences": [
+          "Apex_Gestor/src/app/core/session.service.ts:14-46",
+          "Apex_Gestor/src/app/app.component.ts:105-112",
+          "Apex_Gestor/src/app/core/feature-menu.config.ts:44-56",
+          "Apex_Gestor/src/app/app.routes.ts:18-36",
+          "Apex-Gestordemo/src/main/java/Service/AuthorizationService.java:241-246"
+        ],
+        "confidenceScore": 96,
+        "confidenceLabel": "high",
+        "stride": "N/A",
+        "cwe": "N/A"
+      },
+      "verdict": {
+        "bugId": "BUG-10",
+        "verdict": "REAL_BUG",
+        "trueSeverity": "Medium",
+        "confidenceScore": 97,
+        "confidenceLabel": "high",
+        "verificationMode": "INDEPENDENTLY_VERIFIED",
+        "analysisSummary": "Medium: omissão funcional de ROLE_ESTOQUISTA verificada em auth.service.ts:87-117, session.service.ts:16-45 e app.routes.ts:18-36. O usuário ESTOQUISTA recebe persona 'cliente', rótulo 'Cliente' e tem todos os menus de staff ocultados em AppComponent.",
+        "suggestedFix": "Incluir 'ROLE_ESTOQUISTA' no mapeamento de staff em AuthService.personaFromRoles, adicionar ROLE_ESTOQUISTA: 'Estoquista' em SessionService.roleLabel e incluí-lo em STAFF_DASHBOARD_ROLES (ou redirecionar sua rota padrão para /products)."
+      }
+    },
+    {
+      "id": "BUG-12",
+      "finding": {
+        "bugId": "BUG-12",
+        "severity": "Medium",
+        "category": "cross-file",
+        "file": "Apex_Gestor/electron/main.cjs",
+        "lines": "208-221",
+        "claim": "configureSecurityHeaders injeta uma Content-Security-Policy estática cujo connect-src bloqueia origens HTTP fora de localhost/127.0.0.1, inutilizando a configuração oficial de servidor de loja em LAN via --api-url=http://<ip-lan>:8080 ou APEX_API_BASE_URL.",
+        "evidence": "Apex_Gestor/electron/main.cjs:49-59 lê --api-url e APEX_API_BASE_URL e os expõe em preload.cjs:3-13 para ApiConfigService (api-config.service.ts:41-44), mas configureSecurityHeaders (main.cjs:215 e 236) fixa connect-src como \"'self' app: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:* https:\" sem incluir a origem de configuredApiBaseUrl().",
+        "runtimeTrigger": "Iniciar o PDV Desktop Electron apontando para o backend da loja na rede local (--api-url=http://192.168.1.50:8080 ou APEX_API_BASE_URL=http://192.168.1.50:8080 em .env.local) e tentar autenticar: o Chromium bloqueia todas as chamadas para /actuator/health e /api/auth/login por violação de CSP connect-src (status 0).",
+        "crossReferences": [
+          "Apex_Gestor/electron/main.cjs:49-59",
+          "Apex_Gestor/electron/preload.cjs:3-14",
+          "Apex_Gestor/src/app/core/api-config.service.ts:39-44",
+          "Apex_Gestor/src/app/pages/login.page.ts:176-178"
+        ],
+        "confidenceScore": 95,
+        "confidenceLabel": "high",
+        "stride": "N/A",
+        "cwe": "N/A"
+      },
+      "verdict": {
+        "bugId": "BUG-12",
+        "verdict": "REAL_BUG",
+        "trueSeverity": "Medium",
+        "confidenceScore": 96,
+        "confidenceLabel": "high",
+        "verificationMode": "INDEPENDENTLY_VERIFIED",
+        "analysisSummary": "Medium: incompatibilidade entre CSP estática e configuração de rede LAN no Electron PDV verificada em Apex_Gestor/electron/main.cjs:49-59,215. Quando --api-url ou APEX_API_BASE_URL aponta para um servidor HTTP na rede local da loja (ex.: http://192.168.1.50:8080), connect-src bloqueia todas as chamadas à API.",
+        "suggestedFix": "Extrair de forma segura new URL(configuredApiBaseUrl()).origin em configureSecurityHeaders() (restringindo a http:/https:) e incluí-lo dinamicamente na diretiva connect-src da Content-Security-Policy do Electron (além de documentar a inclusão de app://localhost em APEX_CORS_ALLOWED_ORIGINS no servidor LAN)."
+      }
+    }
+  ],
+  "dismissed": [
+    {
+      "id": "BUG-11",
+      "finding": {
+        "bugId": "BUG-11",
+        "severity": "High",
+        "category": "security",
+        "file": "Apex_Gestor/electron/main.cjs",
+        "lines": "275-286",
+        "claim": "setWindowOpenHandler e will-navigate repassam URLs arbitrárias diretamente para shell.openExternal(url) sem validar o protocolo (https:/http:), permitindo disparo de handlers de protocolo do sistema operacional ou caminhos SMB/file:// no host do PDV Desktop.",
+        "evidence": "Apex_Gestor/electron/main.cjs:275-278 executa shell.openExternal(url) para qualquer URL recebida em setWindowOpenHandler, e as linhas 280-286 executam shell.openExternal(url) em qualquer evento will-navigate fora de app://localhost ou localhost:4200, sem validar new URL(url).protocol.",
+        "runtimeTrigger": "No aplicativo Electron Desktop PDV, clicar em um link ou acionar navegação/redirecionamento contendo esquema não-HTTP (ex.: file://192.168.1.99/share/payload.exe, ms-msdt:... ou URI customizada via query param redirect em /login): o processo principal repassa a URI diretamente ao shell do sistema operacional via shell.openExternal.",
+        "crossReferences": [
+          "Apex_Gestor/src/app/pages/login.page.ts:115",
+          "Apex_Gestor/src/app/pages/login.page.ts:148-150",
+          "Apex_Gestor/src/app/core/models.ts:679-684"
+        ],
+        "confidenceScore": 91,
+        "confidenceLabel": "high",
+        "stride": "Tampering",
+        "cwe": "CWE-78"
+      },
+      "verdict": {
+        "bugId": "BUG-11",
+        "verdict": "NOT_A_BUG",
+        "trueSeverity": "Low",
+        "confidenceScore": 15,
+        "confidenceLabel": "low",
+        "verificationMode": "INDEPENDENTLY_VERIFIED",
+        "analysisSummary": "Falso positivo comportamental descartado: o gatilho proposto pelo Hunter via query param redirect em /login passa por Angular Router.navigateByUrl (login.page.ts:115), que opera exclusivamente no roteamento interno da SPA sem acionar navegação externa do BrowserWindow, e não existe nenhuma chamada window.open ou link externo dinâmico em Apex_Gestor/src. Recomenda-se validação de protocolo https:/http: em shell.openExternal apenas como hardening preventivo futuro."
+      }
+    }
+  ],
+  "manualReview": [
+    {
+      "id": "BUG-1",
+      "finding": {
+        "bugId": "BUG-1",
+        "severity": "High",
+        "category": "security",
+        "file": "Apex-Gestordemo/src/main/java/Service/AuthorizationService.java",
+        "lines": "306-344",
+        "claim": "validatePerfilAssignment e validateProtectedTargetUser permitem que ROLE_ADMIN_MASTER crie ou sobrescreva contas com perfis GERENTE, FINANCEIRO, CONTADOR e AUDITOR, escalando privilégios para leitura de PII sem máscara (PERSONAL_DATA_VIEW), movimentação financeira, aprovação de orçamentos/investimentos e assinatura de compliance.",
+        "evidence": "Apex-Gestordemo/src/main/java/Service/AuthorizationService.java:85-106 concede ApexPermission.USER_MANAGE a Role.ADMIN_MASTER enquanto remove explicitamente PERSONAL_DATA_VIEW, CUSTOMER_*, FINANCE_MANAGE, BUDGET_APPROVE e INVESTMENT_APPROVE; porém AuthorizationService.java:312-337 bloqueia apenas target == Role.SYSADMIN e (target == Role.DONO || target == Role.ADMIN_MASTER), permitindo atribuir ou editar usuários com Role.GERENTE, Role.FINANCEIRO, Role.CONTADOR ou Role.AUDITOR.",
+        "runtimeTrigger": "Autenticado como ROLE_ADMIN_MASTER, enviar POST /api/usuarios (ou PUT /api/usuarios/{idGerente}) com perfil apontando para GERENTE ou CONTADOR e senha controlada pelo atacante; em seguida autenticar em POST /api/auth/login com o usuário criado/alterado para obter acesso irrestrito a PII e operações financeiras.",
+        "crossReferences": [
+          "Apex-Gestordemo/src/main/java/Controller/UsuarioController.java:57-98",
+          "Apex-Gestordemo/src/main/java/Controller/UsuarioController.java:121-129",
+          "Apex-Gestordemo/src/main/java/com/Apex/Apex_Gestordemo/SecurityConfig.java:34-36",
+          "Apex-Gestordemo/src/main/java/Service/PrivacyGuardService.java:25-40"
+        ],
+        "confidenceScore": 95,
+        "confidenceLabel": "high",
+        "stride": "ElevationOfPrivilege",
+        "cwe": "CWE-269"
+      },
+      "verdict": {
+        "bugId": "BUG-1",
+        "verdict": "MANUAL_REVIEW",
+        "trueSeverity": "High",
+        "confidenceScore": 68,
+        "confidenceLabel": "low",
+        "verificationMode": "INDEPENDENTLY_VERIFIED",
+        "analysisSummary": "Conflito verificado entre invariante de privacidade e requisito funcional testado: AuthorizationService.java:85 remove PERSONAL_DATA_VIEW e FINANCE_MANAGE de ROLE_ADMIN_MASTER, mas Onda1LicenciamentoSegurancaRbacSodLgpdTests.java:639 exige que ADMIN_MASTER cadastre/gerencie GERENTE, e UsuarioController.java:135 permite definir senha diretamente. Exige decisão humana de arquitetura (ex.: separar cadastro inicial com troca obrigatória de senha/convite ou restringir redefinição de senha de perfis detentores de PERSONAL_DATA_VIEW/FINANCE_MANAGE).",
+        "suggestedFix": "Submeter à decisão de arquitetura: manter criação de contas operacionais por ADMIN_MASTER conforme Onda1, mas bloquear redefinição direta de senha por ADMIN_MASTER em contas existentes com permissões superiores às suas (PERSONAL_DATA_VIEW, FINANCE_MANAGE, FINANCE_COMPLIANCE_SIGN) ou exigir fluxo de redefinição pessoal."
+      }
+    }
+  ],
+  "unreviewed": []
+}

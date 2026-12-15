@@ -1,0 +1,176 @@
+/* Estilos especificos do Lote 4 (Acompanhamento de Entregas e Painel Mobile-First do Motorista) */
+
+.l4-evidence-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.l4-evidence-card {
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.l4-evidence-img {
+  background: var(--apex-bg-surface-muted);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-sm);
+  max-height: 220px;
+  object-fit: contain;
+  width: 100%;
+}
+
+.l4-rating-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.l4-star-btn {
+  align-items: center;
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: inherit;
+  font-size: var(--apex-font-size-sm);
+  font-weight: 700;
+  gap: 4px;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 48px;
+  padding: 8px 10px;
+  transition: background var(--apex-duration-fast) var(--apex-ease),
+    border-color var(--apex-duration-fast) var(--apex-ease),
+    color var(--apex-duration-fast) var(--apex-ease);
+}
+
+.l4-star-btn.is-active {
+  background: var(--apex-status-warning-bg);
+  border-color: var(--apex-status-warning);
+  color: var(--apex-status-warning);
+}
+
+.l4-mobile-shell {
+  display: grid;
+  gap: 16px;
+  margin: 0 auto;
+  max-width: 980px;
+  width: 100%;
+}
+
+.l4-load-strip {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.l4-stop-card {
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-lg);
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.l4-stop-card.is-delivered {
+  border-left: 4px solid var(--apex-status-success);
+}
+
+.l4-stop-card.is-partial {
+  border-left: 4px solid var(--apex-status-warning);
+}
+
+.l4-stop-card.is-arrived {
+  border-left: 4px solid var(--apex-brand-primary);
+}
+
+.l4-stop-actions {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.l4-touch-btn {
+  min-height: 44px;
+}
+
+.l4-touch-btn-primary {
+  min-height: 48px;
+}
+
+.l4-mode-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.l4-mode-btn {
+  align-items: center;
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: inherit;
+  font-size: var(--apex-font-size-xs);
+  font-weight: 700;
+  gap: 6px;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 12px;
+}
+
+.l4-mode-btn.is-active {
+  background: var(--apex-primary-soft);
+  border-color: var(--apex-brand-primary);
+  color: var(--apex-text-primary);
+}
+
+.l4-phone-link {
+  align-items: center;
+  color: var(--apex-brand-primary);
+  display: inline-flex;
+  font-size: var(--apex-font-size-xs);
+  font-weight: 700;
+  gap: 4px;
+  min-height: 36px;
+  text-decoration: none;
+}
+
+.l4-phone-link:hover {
+  text-decoration: underline;
+}
+
+.l4-pod-panel {
+  background: var(--apex-bg-surface-muted);
+  border: 1px solid var(--apex-brand-primary);
+  border-radius: var(--apex-radius-lg);
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.l4-notif-card {
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: var(--apex-radius-md);
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+}
+
+@media (max-width: 640px) {
+  .l4-stop-actions,
+  .l4-mode-grid {
+    grid-template-columns: 1fr;
+  }
+}

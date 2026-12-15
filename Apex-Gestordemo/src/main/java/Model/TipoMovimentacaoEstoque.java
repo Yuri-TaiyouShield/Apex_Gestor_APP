@@ -1,0 +1,16 @@
+package Model;
+
+public enum TipoMovimentacaoEstoque {
+    ENTRADA,
+    SAIDA,
+    AJUSTE,
+    TRANSFERENCIA,
+    TRANSFERENCIA_ENTRADA,
+    PERDA,
+    AVARIA,
+    ESTORNO_MOVIMENTACAO,
+    INVENTARIO,
+    CANCELAMENTO_VENDA,
+    DEVOLUCAO,
+    TROCA_SAIDA
+}
