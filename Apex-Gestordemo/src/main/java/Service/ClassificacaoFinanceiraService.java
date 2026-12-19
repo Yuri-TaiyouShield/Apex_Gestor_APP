@@ -49,8 +49,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import com.apexgestor.shared.cache.CacheConfig;
 import java.util.Set;
 import org.hibernate.Hibernate;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -631,6 +633,7 @@ public class ClassificacaoFinanceiraService {
         return new ResultadoClassificacaoLoteDTO(processados, classificados, naoClassificados, List.copyOf(observacoes));
     }
 
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_DRE_APURACAO, CacheConfig.CACHE_INDICADORES_PAINEL}, allEntries = true)
     @Transactional
     public ItemPendenteClassificacaoDTO reclassificarManual(
             ReclassificacaoManualRequestDTO body,

@@ -228,7 +228,7 @@ export function runProcess(executable, args = [], options = {}) {
     };
 
     const cleanup = () => {
-      if (timer) clearTimeout(timer);
+      if (timer) clearInterval(timer);
       if (killEscalationTimer) clearTimeout(killEscalationTimer);
       if (options.signal) options.signal.removeEventListener('abort', onAbort);
     };
@@ -260,10 +260,15 @@ export function runProcess(executable, args = [], options = {}) {
     if (timeoutMs > 0) {
       const MAX_TIMEOUT_MS = 3_600_000;
       const boundedTimeoutMs = Math.min(Math.max(1, Math.trunc(Number(timeoutMs) || 0)), MAX_TIMEOUT_MS);
-      timer = setTimeout(() => {
-        timedOut = true;
-        killEscalationTimer = terminateProcessTree(child.pid, options.platform || process.platform);
-      }, boundedTimeoutMs);
+      const deadline = Date.now() + boundedTimeoutMs;
+      timer = setInterval(() => {
+        if (Date.now() >= deadline) {
+          clearInterval(timer);
+          timedOut = true;
+          killEscalationTimer = terminateProcessTree(child.pid, options.platform || process.platform);
+        }
+      }, 100);
+      if (typeof timer.unref === 'function') timer.unref();
     }
 
     child.stdout.on('data', (chunk) => stdoutChunks.push(chunk));

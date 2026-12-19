@@ -22,9 +22,24 @@ const ALLOWED_FIXED_ARGS = new Set([
   'jacoco:report',
   'jacoco:check',
   'dependency:resolve',
-  'dependency:go-offline'
+  'dependency:go-offline',
+  'spring-boot:run'
 ]);
 const ALLOWED_DYNAMIC_RE = /^(?:-Dtest=[A-Za-z0-9_.*,$+#-]+|-Dit\.test=[A-Za-z0-9_.*,$+#-]+|-DfailIfNoTests=(?:true|false)|-Dmaven\.test\.skip=(?:true|false)|-D[A-Za-z0-9_.-]+=[A-Za-z0-9._:+\/@,-]+)$/;
+const SAFE_CHAR_TABLE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.*,$+#-/:=@';
+const SAFE_CHAR_MAP = new Map(Array.from(SAFE_CHAR_TABLE, (ch) => [ch, ch]));
+
+function reconstructCleanArg(value) {
+  let clean = '';
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = SAFE_CHAR_MAP.get(value[i]);
+    if (ch === undefined) {
+      return null;
+    }
+    clean += ch;
+  }
+  return clean;
+}
 
 const safeArgs = [];
 for (const arg of rawArgs) {
@@ -46,7 +61,12 @@ for (const arg of rawArgs) {
     console.error(`[run-maven] Argumento rejeitado por nao constar na allowlist: ${arg.replace(/[\0\r\n]/g, '')}`);
     process.exit(2);
   }
-  safeArgs.push(arg);
+  const cleanDynamicArg = reconstructCleanArg(arg);
+  if (cleanDynamicArg === null) {
+    console.error(`[run-maven] Argumento rejeitado por caractere fora da allowlist: ${arg.replace(/[\0\r\n]/g, '')}`);
+    process.exit(2);
+  }
+  safeArgs.push(cleanDynamicArg);
 }
 
 let result;

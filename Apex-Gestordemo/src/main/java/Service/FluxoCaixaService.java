@@ -25,10 +25,12 @@ import com.apexgestor.financeiro.fluxocaixa.ConciliacaoBancariaService;
 import com.apexgestor.financeiro.fluxocaixa.ContaFinanceiraManager;
 import com.apexgestor.financeiro.fluxocaixa.FluxoCaixaPainelProjecaoEngine;
 import com.apexgestor.financeiro.fluxocaixa.MovimentacaoLiquidacaoService;
+import com.apexgestor.shared.cache.CacheConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -90,6 +92,7 @@ public class FluxoCaixaService {
         return contaFinanceiraManager.atualizarConta(id, body, empresaId, filialId, request);
     }
 
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_DRE_APURACAO, CacheConfig.CACHE_INDICADORES_PAINEL}, allEntries = true)
     @Transactional
     public List<FluxoCaixaPrevistoItemDTO> gerarParcelas(
             GerarParcelasRequestDTO body,
@@ -99,6 +102,7 @@ public class FluxoCaixaService {
         return movimentacaoLiquidacaoService.gerarParcelas(body, empresaId, filialId, request);
     }
 
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_DRE_APURACAO, CacheConfig.CACHE_INDICADORES_PAINEL}, allEntries = true)
     @Transactional
     public MovimentacaoFinanceiraResponseDTO baixarContaReceber(
             Long idContaReceber,
@@ -109,6 +113,7 @@ public class FluxoCaixaService {
         return movimentacaoLiquidacaoService.baixarContaReceber(idContaReceber, body, empresaId, filialId, request);
     }
 
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_DRE_APURACAO, CacheConfig.CACHE_INDICADORES_PAINEL}, allEntries = true)
     @Transactional
     public MovimentacaoFinanceiraResponseDTO baixarContaPagar(
             Long idContaPagar,
@@ -119,6 +124,7 @@ public class FluxoCaixaService {
         return movimentacaoLiquidacaoService.baixarContaPagar(idContaPagar, body, empresaId, filialId, request);
     }
 
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_DRE_APURACAO, CacheConfig.CACHE_INDICADORES_PAINEL}, allEntries = true)
     @Transactional
     public List<MovimentacaoFinanceiraResponseDTO> transferirEntreContas(
             TransferenciaInternaRequestDTO body,
@@ -128,6 +134,7 @@ public class FluxoCaixaService {
         return movimentacaoLiquidacaoService.transferirEntreContas(body, empresaId, filialId, request);
     }
 
+    @CacheEvict(cacheNames = {CacheConfig.CACHE_DRE_APURACAO, CacheConfig.CACHE_INDICADORES_PAINEL}, allEntries = true)
     @Transactional
     public MovimentacaoFinanceiraResponseDTO estornarMovimentacao(
             Long idMovimentacao,
