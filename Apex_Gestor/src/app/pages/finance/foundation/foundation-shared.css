@@ -1,0 +1,220 @@
+.foundation-toolbar {
+  margin-bottom: 14px;
+  padding: 14px;
+}
+
+.toolbar-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.toolbar-controls apex-search-bar {
+  flex: 1 1 280px;
+  max-width: 460px;
+}
+
+.toolbar-controls ion-input,
+.toolbar-controls ion-select {
+  flex: 0 1 260px;
+}
+
+.inline-switches {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.inline-switches ion-segment {
+  margin-bottom: 0;
+}
+
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.feedback-banner {
+  align-items: center;
+  background: var(--apex-status-info-bg);
+  border: 1px solid var(--apex-status-info-border);
+  border-radius: var(--apex-radius-md);
+  color: var(--apex-status-info);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--apex-font-size-sm);
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 11px 14px;
+}
+
+.feedback-banner.success {
+  background: var(--apex-status-success-bg);
+  border-color: var(--apex-status-success-border);
+  color: var(--apex-status-success);
+}
+
+.feedback-banner.warning {
+  background: var(--apex-status-warning-bg);
+  border-color: var(--apex-status-warning-border);
+  color: var(--apex-status-warning);
+}
+
+.feedback-banner.danger {
+  background: var(--apex-status-danger-bg);
+  border-color: var(--apex-status-danger-border);
+  color: var(--apex-status-danger);
+}
+
+.banner-body {
+  display: grid;
+  flex: 1 1 240px;
+  gap: 2px;
+}
+
+.split-layout {
+  align-items: start;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.75fr);
+}
+
+.split-layout.full-width {
+  grid-template-columns: 1fr;
+}
+
+.section-gap {
+  margin-bottom: 16px;
+}
+
+.group-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.dre-group {
+  border: 1px solid var(--apex-border-subtle);
+  border-radius: var(--apex-radius-md);
+  min-width: 0;
+  overflow: clip;
+}
+
+.dre-group-head {
+  align-items: center;
+  background: var(--apex-bg-surface-muted);
+  border-bottom: 1px solid var(--apex-border-subtle);
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+
+.dre-group-head h3 {
+  color: var(--apex-text-primary);
+  font-size: var(--apex-font-size-sm);
+  font-weight: 750;
+  margin: 0;
+}
+
+.tree-cell {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
+.tree-branch {
+  color: var(--apex-text-muted);
+  font-family: var(--apex-font-mono);
+}
+
+td small {
+  color: var(--apex-text-muted);
+  display: block;
+  font-size: var(--apex-font-size-xs);
+  margin-top: 2px;
+}
+
+.padrao-tag {
+  color: var(--apex-brand-primary);
+  font-weight: 600;
+}
+
+.form-card ion-input,
+.form-card ion-select {
+  --background: var(--apex-bg-input);
+  --border-color: var(--apex-border-default);
+  --border-radius: 8px;
+  --border-style: solid;
+  --border-width: 1px;
+  --padding-start: 12px;
+  --padding-end: 12px;
+}
+
+.checkbox-row {
+  --padding-start: 0;
+  --inner-padding-end: 0;
+}
+
+.form-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.classification-metrics {
+  margin-bottom: 14px;
+}
+
+.batch-summary {
+  border-top: 1px solid var(--apex-border-subtle);
+  color: var(--apex-text-secondary);
+  font-size: var(--apex-font-size-sm);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+.batch-summary ul,
+.limitation-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.regime-columns {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.regime-block h2 {
+  color: var(--apex-text-primary);
+  font-size: var(--apex-font-size-md);
+  font-weight: 750;
+  margin: 0 0 10px;
+}
+
+.metric-grid.two-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.warning-card {
+  border-color: var(--apex-status-warning-border);
+}
+
+@media (max-width: 1080px) {
+  .split-layout,
+  .regime-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .metric-grid.two-col {
+    grid-template-columns: 1fr;
+  }
+
+  .form-actions {
+    flex-direction: column;
+  }
+}

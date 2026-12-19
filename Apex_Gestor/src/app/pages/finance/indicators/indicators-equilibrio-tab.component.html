@@ -1,0 +1,103 @@
+<section class="tab-panel">
+  <div class="card">
+    <div class="card__header-row">
+      <div>
+        <h2>Tríade do Ponto de Equilíbrio (Contábil, Financeiro e Econômico)</h2>
+        <p class="text-muted">{{ pontoEquilibrio().metodologiaExplicita }}</p>
+      </div>
+      <span class="badge" [ngClass]="confiabilidadeBadgeClass(pontoEquilibrio().statusConfiabilidade)">
+        {{ pontoEquilibrio().statusConfiabilidade }}
+      </span>
+    </div>
+
+    <div class="pe-cards-3">
+      <article class="pe-box">
+        <span class="badge badge--outline">1. PEC — Contábil</span>
+        <h3>{{ formatCurrencyOrNA(pontoEquilibrio().pontoEquilibrioContabilReceita) }}</h3>
+        <small>Mix estimado: {{ formatUnitsOrNA(pontoEquilibrio().pontoEquilibrioContabilUnidadesMix) }}</small>
+        <p>Cobre os custos e despesas fixas contábeis ({{ formatCurrency(pontoEquilibrio().custosDespesasFixasContabeis) }}).</p>
+      </article>
+
+      <article class="pe-box">
+        <span class="badge badge--outline">2. PEF — Financeiro (Desembolso)</span>
+        <h3>{{ formatCurrencyOrNA(pontoEquilibrio().pontoEquilibrioFinanceiroReceita) }}</h3>
+        <small>Mix estimado: {{ formatUnitsOrNA(pontoEquilibrio().pontoEquilibrioFinanceiroUnidadesMix) }}</small>
+        <p>
+          Base fixo de caixa: {{ formatCurrency(pontoEquilibrio().desembolsosFixosFinanceiros) }}
+          (exclui depreciação de {{ formatCurrency(pontoEquilibrio().despesasNaoDesembolsaveisDepreciacao) }} e
+          soma amortização principal de {{ formatCurrency(pontoEquilibrio().amortizacaoPrincipalDividasPeriodo) }}).
+        </p>
+      </article>
+
+      <article class="pe-box">
+        <span class="badge badge--outline">3. PEE — Econômico (Custo de Oportunidade)</span>
+        <h3>{{ formatCurrencyOrNA(pontoEquilibrio().pontoEquilibrioEconomicoReceita) }}</h3>
+        <small>Mix estimado: {{ formatUnitsOrNA(pontoEquilibrio().pontoEquilibrioEconomicoUnidadesMix) }}</small>
+        <p>
+          Soma remuneração mínima de {{ formatCurrency(pontoEquilibrio().remuneracaoMinimaCapitalValor) }}
+          ({{ formatPercent(pontoEquilibrio().taxaRetornoMinimoPeriodoPercentual) }} sobre capital de {{ formatCurrency(pontoEquilibrio().capitalInvestidoBase) }}).
+        </p>
+      </article>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>Ponto de Equilíbrio por Filial</h3>
+      <div class="table-wrap">
+        <table class="ind-table">
+          <thead>
+            <tr>
+              <th>Filial</th>
+              <th class="text-right">Receita Atual</th>
+              <th class="text-right">PEC (R$)</th>
+              <th class="text-right">PEF (R$)</th>
+              <th class="text-right">PEE (R$)</th>
+              <th>Situação</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of pontoEquilibrio().porFilial; track item.escopoId) {
+              <tr>
+                <td><strong>{{ item.escopoNome }}</strong></td>
+                <td class="text-right">{{ formatCurrency(item.receitaLiquidaAtual) }}</td>
+                <td class="text-right">{{ formatCurrencyOrNA(item.pontoEquilibrioContabilReceita) }}</td>
+                <td class="text-right">{{ formatCurrencyOrNA(item.pontoEquilibrioFinanceiroReceita) }}</td>
+                <td class="text-right">{{ formatCurrencyOrNA(item.pontoEquilibrioEconomicoReceita) }}</td>
+                <td>{{ item.situacaoEquilibrio }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Ponto de Equilíbrio por Categoria (Mix Rateado)</h3>
+      <div class="table-wrap">
+        <table class="ind-table">
+          <thead>
+            <tr>
+              <th>Categoria</th>
+              <th class="text-right">Receita Atual</th>
+              <th class="text-right">PEC (R$)</th>
+              <th class="text-right">Margem Seg.</th>
+              <th>Situação</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of pontoEquilibrio().porCategoria; track item.escopoId) {
+              <tr>
+                <td><strong>{{ item.escopoNome }}</strong></td>
+                <td class="text-right">{{ formatCurrency(item.receitaLiquidaAtual) }}</td>
+                <td class="text-right">{{ formatCurrencyOrNA(item.pontoEquilibrioContabilReceita) }}</td>
+                <td class="text-right">{{ formatPercentOrNA(item.margemSegurancaPercentual) }}</td>
+                <td>{{ item.situacaoEquilibrio }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>

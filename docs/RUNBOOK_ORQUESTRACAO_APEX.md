@@ -12,10 +12,9 @@ docker compose up -d --build
 
 Ordem garantida por healthchecks:
 
-1. `apex-mysql` inicia primeiro e precisa responder ao `mysqladmin ping`.
-2. `apex-rabbitmq` precisa responder ao `rabbitmq-diagnostics ping`.
-3. `apex-backend` so inicia depois do banco e da mensageria saudaveis.
-4. `apex-web` so inicia depois do backend responder `UP` em `/actuator/health`.
+1. `apex-db` inicia primeiro e precisa responder ao `mysqladmin ping`.
+2. `backend-api` so inicia depois de `apex-db` estar saudavel (`service_healthy`).
+3. Camada web Nginx ou `ng serve` aguarda `backend-api` responder `UP` em `/actuator/health`.
 
 Portas padrao:
 
@@ -48,8 +47,8 @@ Na v4, o schema passa a ser versionado por Flyway em `Apex-Gestordemo/src/main/r
 
 ```bash
 docker compose ps
-docker compose exec apex-mysql mysqladmin ping -h 127.0.0.1 -uroot -p"${DB_PASSWORD:-apex_dev_2026}"
-docker compose exec apex-rabbitmq rabbitmq-diagnostics -q ping
+docker compose exec apex-db sh -lc 'MYSQL_PWD="$MYSQL_PASSWORD" mysqladmin ping -h 127.0.0.1 -u"$MYSQL_USER" --silent'
+docker compose exec rabbitmq rabbitmq-diagnostics -q ping
 curl http://localhost:8080/actuator/health
 curl http://localhost:4200/healthz
 curl http://localhost:4200/actuator/health
@@ -78,9 +77,9 @@ Sem token ou role adequada, o esperado e `401` ou `403`.
 ## 3. Validar Flyway, Envers e outbox de documentos
 
 ```bash
-docker compose exec apex-mysql mysql -uroot -p"${DB_PASSWORD:-apex_dev_2026}" apex_db -e "select installed_rank, version, description, success from flyway_schema_history order by installed_rank;"
-docker compose exec apex-mysql mysql -uroot -p"${DB_PASSWORD:-apex_dev_2026}" apex_db -e "show tables like '%_AUD';"
-docker compose exec apex-mysql mysql -uroot -p"${DB_PASSWORD:-apex_dev_2026}" apex_db -e "select count(*) from audit_revision;"
+docker compose exec apex-db sh -lc 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE" -e "select installed_rank, version, description, success from flyway_schema_history order by installed_rank;"'
+docker compose exec apex-db sh -lc 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE" -e "show tables like '\''%_AUD'\'';"'
+docker compose exec apex-db sh -lc 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE" -e "select count(*) from audit_revision;"'
 ```
 
 Ao assinar um documento financeiro, o backend grava:
@@ -95,7 +94,7 @@ Ao assinar um documento financeiro, o backend grava:
 1. Derrube somente a API:
 
 ```bash
-docker compose stop apex-backend
+docker compose stop backend-api
 ```
 
 2. Abra `http://localhost:4200` e navegue pelo sistema.
@@ -104,7 +103,7 @@ docker compose stop apex-backend
 5. Suba a API novamente:
 
 ```bash
-docker compose up -d apex-backend
+docker compose up -d backend-api
 ```
 
 6. Quando a API voltar a `UP`, as novas chamadas seguem normalmente.
@@ -112,7 +111,7 @@ docker compose up -d apex-backend
 Para acompanhar:
 
 ```bash
-docker compose logs -f apex-backend apex-web
+docker compose logs -f apex-db backend-api
 ```
 
 ## 5. Simular falhas de resiliencia
@@ -120,7 +119,7 @@ docker compose logs -f apex-backend apex-web
 Banco indisponivel:
 
 ```bash
-docker compose stop apex-mysql
+docker compose stop apex-db
 docker compose ps
 curl -i http://localhost:8080/actuator/health
 ```
@@ -130,29 +129,29 @@ Resultado esperado: backend fica `unhealthy` ou retorna `DOWN` ate o banco volta
 Recuperacao:
 
 ```bash
-docker compose up -d apex-mysql
-docker compose up -d apex-backend apex-web
+docker compose up -d apex-db
+docker compose up -d backend-api
 docker compose ps
 ```
 
 API indisponivel:
 
 ```bash
-docker compose stop apex-backend
-curl -i http://localhost:4200/actuator/health
+docker compose stop backend-api
+curl -i http://localhost:8080/actuator/health
 ```
 
 Resultado esperado: o proxy web falha enquanto a API esta fora, mas o app nao dispara login/dashboard antes da saude voltar.
 
-Mensageria indisponivel:
+Mensageria indisponivel (quando profile opcional `messaging` estiver habilitado):
 
 ```bash
-docker compose stop apex-rabbitmq
-docker compose up -d apex-backend
+docker compose stop rabbitmq
+docker compose up -d backend-api
 docker compose ps
 ```
 
-Resultado esperado: o backend nao inicia enquanto o RabbitMQ obrigatorio do compose estiver fora. Para desenvolvimento sem RabbitMQ, suba o backend local com `APEX_RABBIT_ENABLED=false`.
+Resultado esperado: o outbox transacional preserva eventos em banco (`financial_document_outbox`) mesmo quando RabbitMQ esta desabilitado (`APEX_MESSAGING_RABBIT_ENABLED=false`).
 
 ## 6. Validacoes locais recomendadas
 

@@ -1,89 +1,386 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, shareReplay, switchMap, tap, throwError } from 'rxjs';
+import { EnvironmentInjector, Injectable, Type, inject } from '@angular/core';
+import { Observable, defer, from, switchMap } from 'rxjs';
 
-import { ApiConfigService } from './api-config.service';
-import { ApiReadinessService } from './api-readiness.service';
-import {
+import { ApiTransportService } from './api/api-transport.service';
+import type { AdminApiService } from './api/admin-api.service';
+import type { CashierApiService } from './api/cashier-api.service';
+import type { CatalogApiService } from './api/catalog-api.service';
+import type { FinanceApiService } from './api/finance-api.service';
+import type { FiscalApiService } from './api/fiscal-api.service';
+import type { CheckoutVendaPayload, SalesApiService } from './api/sales-api.service';
+import type { B2cCartMergeRequest, B2cCartMergeResponse } from './models/auth.models';
+import type { Cliente, EstoqueMovimentacao, Fornecedor, Produto } from './models/catalog.models';
+import type { FilialInfo, FilialRequest, Identifiable, Usuario } from './models/common.models';
+import type {
   AdmCalcRequest,
-  CheckoutPayment,
-  Cliente,
+  AplicarPrecoProdutoRequest,
+  BaixaTituloFinanceiroRequest,
+  BalancoPatrimonialGerencialRequest,
+  BalancoPatrimonialGerencialResponse,
+  CentroCustoBootstrapResponse,
+  CentroCustoRequest,
+  CentroCustoResponse,
+  ConciliacaoItemResponse,
+  ConciliacaoManualRequest,
+  ConciliacaoResumoResponse,
+  ConsolidacaoCompetenciaResponse,
+  ContaFinanceiraRequest,
+  ContaFinanceiraResponse,
+  ContaPagar,
+  ContaReceber,
   Despesa,
+  DreComparativoFiliaisResponse,
+  DreDrillDownResponse,
+  DreEvolucaoResponse,
+  DreGerencialResponse,
+  DreQueryParams,
+  EstornoMovimentacaoRequest,
   FinancialAuditEvent,
   FinancialCalculationResponse,
   FinancialDocument,
   FinancialDocumentRequest,
-  FormaPagamento,
-  Identifiable,
+  FluxoCaixaCenarioProjecao,
+  FluxoCaixaPainelResponse,
+  FluxoCaixaPrevistoItem,
+  FluxoCaixaQueryParams,
+  FluxoCaixaSimulacaoRequest,
+  GerarParcelasRequest,
+  ImportacaoExtratoRequest,
+  IndicadoresQueryParams,
+  InvestimentosRetornoPainel,
   LaborCalculationRequest,
-  Produto,
+  MovimentacaoFinanceiraResponse,
+  OrigemClassificacaoFinanceira,
+  PainelInteligenciaAdministrativaResponse,
+  ParametroInteligenciaAdministrativa,
+  PendenciaClassificacaoResponse,
+  PlanoContasBootstrapResponse,
+  PlanoContasRequest,
+  PlanoContasResponse,
+  PricingCalculationRequest,
+  PricingCalculationResponse,
+  ReclassificacaoManualRequest,
+  RegraClassificacaoRequest,
+  RegraClassificacaoResponse,
   RelatorioFinanceiro,
+  RelatorioOperacional,
+  ResultadoClassificacaoLote,
   SignFinancialDocumentRequest,
+  SimulacaoInvestimentoRequest,
+  SimulacaoPrecificacaoRequest,
+  SimulacaoPrecificacaoResponse,
   TaxCalculationRequest,
   TipoDespesa,
-  Usuario
-} from './models';
+  TransferenciaInternaRequest
+} from './models/finance-core.models';
+import type {
+  ArquivarForecastRequest,
+  AtualizarItensOrcamentoRequest,
+  AtualizarPremissasForecastRequest,
+  CalcularForecastPreviaRequest,
+  CriarForecastRequest,
+  CriarNovaVersaoForecastRequest,
+  CriarNovaVersaoOrcamentoRequest,
+  CriarOrcamentoRequest,
+  ForecastAcuraciaResponse,
+  ForecastComparativoCenariosResponse,
+  ForecastComparativoExercicioResponse,
+  ForecastDetalheResponse,
+  ForecastOpcoesResponse,
+  ForecastProjecaoCalculada,
+  ForecastResumo,
+  GerarBaseOrcamentoRequest,
+  OrcamentoComparativoResponse,
+  OrcamentoDashboardResponse,
+  OrcamentoDetalheResponse,
+  OrcamentoOpcoesResponse,
+  OrcamentoResumo,
+  PublicarForecastRequest,
+  StatusVersaoForecast,
+  StatusVersaoOrcamento,
+  TipoCenarioForecast,
+  TipoPeriodicidadeOrcamento,
+  TransicaoOrcamentoRequest
+} from './models/finance-planning.models';
+import type {
+  NfeXmlEfetivacaoRequest,
+  NfeXmlPreview,
+  NotaFiscalEntrada,
+  ProdutoFornecedor
+} from './models/fiscal.models';
+import type { PageQueryParams, PageResponse } from './models/pagination.models';
+import type {
+  CaixaFecharOperacaoPayload,
+  CaixaFecharSessaoPayload,
+  CaixaOperacaoConferencia,
+  CaixaSessao,
+  CaixaTerminal,
+  CondicaoPagamento,
+  CreditoCliente,
+  DashboardVendedor,
+  FormaPagamento,
+  RecebimentoPagamento,
+  RecebimentoVendaPayload,
+  Venda,
+  VendaDevolucaoRequest
+} from './models/sales-pdv.models';
 
+const loadCatalog = (): Promise<Type<CatalogApiService>> =>
+  import('./api/catalog-api.service').then((m) => m.CatalogApiService);
+const loadAdmin = (): Promise<Type<AdminApiService>> =>
+  import('./api/admin-api.service').then((m) => m.AdminApiService);
+const loadCashier = (): Promise<Type<CashierApiService>> =>
+  import('./api/cashier-api.service').then((m) => m.CashierApiService);
+const loadSales = (): Promise<Type<SalesApiService>> =>
+  import('./api/sales-api.service').then((m) => m.SalesApiService);
+const loadFiscal = (): Promise<Type<FiscalApiService>> =>
+  import('./api/fiscal-api.service').then((m) => m.FiscalApiService);
+const loadFinance = (): Promise<Type<FinanceApiService>> =>
+  import('./api/finance-api.service').then((m) => m.FinanceApiService);
+
+/**
+ * Facade compatível com os consumidores existentes.
+ * Operações pesadas de domínio carregam seus serviços sob demanda (lazy chunks)
+ * para manter o bundle inicial enxuto.
+ */
 @Injectable({ providedIn: 'root' })
 export class ApexApiService {
-  private readonly http = inject(HttpClient);
-  private readonly config = inject(ApiConfigService);
-  private readonly readiness = inject(ApiReadinessService);
-  private readonly listCache = new Map<string, Observable<unknown>>();
+  private readonly transport = inject(ApiTransportService);
+  private readonly injector = inject(EnvironmentInjector);
 
-  list<T>(endpoint: string): Observable<T[]> {
-    const cached = this.listCache.get(endpoint) as Observable<T[]> | undefined;
-    if (cached) {
-      return cached;
-    }
+  private lazy<S, R>(loader: () => Promise<Type<S>>, call: (svc: S) => Observable<R>): Observable<R> {
+    return defer(() => from(loader()).pipe(switchMap((ServiceClass) => call(this.injector.get(ServiceClass)))));
+  }
 
-    const request = this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<T[]>(this.config.apiUrl(endpoint))),
-      catchError((error) => {
-        this.listCache.delete(endpoint);
-        return throwError(() => error);
-      }),
-      shareReplay({ bufferSize: 1, refCount: false })
-    );
-    this.listCache.set(endpoint, request);
-    return request;
+  minhasFiliais(): Observable<FilialInfo[]> {
+    return this.transport.list<FilialInfo>('/api/filiais/minhas');
+  }
+
+  list<T>(endpoint: string, options: { refresh?: boolean } = {}): Observable<T[]> {
+    return this.transport.list<T>(endpoint, options);
+  }
+
+  listPage<T>(endpoint: string, query: PageQueryParams = {}): Observable<PageResponse<T>> {
+    return this.transport.listPage<T>(endpoint, query);
+  }
+
+  getById<T>(endpoint: string, id: number | string): Observable<T> {
+    return this.transport.getById<T>(endpoint, id);
   }
 
   create<T>(endpoint: string, payload: Partial<T>): Observable<T> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<T>(this.config.apiUrl(endpoint), payload)),
-      tap(() => this.invalidate(endpoint))
-    );
+    return this.transport.create<T>(endpoint, payload);
   }
 
   update<T>(endpoint: string, id: number | string, payload: Partial<T>): Observable<T> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.put<T>(this.config.apiUrl(`${endpoint}/${id}`), payload)),
-      tap(() => this.invalidate(endpoint))
-    );
+    return this.transport.update<T>(endpoint, id, payload);
   }
 
-  patch<T>(path: string): Observable<T> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.patch<T>(this.config.apiUrl(path), {})),
-      tap(() => this.invalidate(path))
-    );
+  patch<T>(path: string, payload: object = {}): Observable<T> {
+    return this.transport.patch<T>(path, payload);
   }
+
+  reactivate<T>(path: string, payload: object = {}): Observable<T> {
+    return this.transport.reactivate<T>(path, payload);
+  }
+
+  delete<T>(path: string): Observable<T> {
+    return this.transport.delete<T>(path);
+  }
+
+  // --- Catálogo & Estoque ---
 
   products(): Observable<Produto[]> {
     return this.list<Produto>('/api/produtos');
+  }
+
+  productsPage(query: PageQueryParams = {}): Observable<PageResponse<Produto>> {
+    return this.lazy(loadCatalog, (s) => s.productsPage(query));
   }
 
   clients(): Observable<Cliente[]> {
     return this.list<Cliente>('/api/clientes');
   }
 
+  clientsPage(query: PageQueryParams = {}): Observable<PageResponse<Cliente>> {
+    return this.lazy(loadCatalog, (s) => s.clientsPage(query));
+  }
+
+  suppliersPage(query: PageQueryParams = {}): Observable<PageResponse<Fornecedor>> {
+    return this.lazy(loadCatalog, (s) => s.suppliersPage(query));
+  }
+
+  listEstoqueMovimentacoes(produtoId?: number): Observable<EstoqueMovimentacao[]> {
+    return this.lazy(loadCatalog, (s) => s.listEstoqueMovimentacoes(produtoId));
+  }
+
+  registrarMovimentacaoEstoque(payload: EstoqueMovimentacao): Observable<EstoqueMovimentacao> {
+    return this.lazy(loadCatalog, (s) => s.registrarMovimentacaoEstoque(payload));
+  }
+
+  // --- Administração & Governança ---
+
+  filiais(options: { refresh?: boolean } = {}): Observable<FilialInfo[]> {
+    return this.lazy(loadAdmin, (s) => s.filiais(options));
+  }
+
+  createFilial(payload: FilialRequest): Observable<FilialInfo> {
+    return this.lazy(loadAdmin, (s) => s.createFilial(payload));
+  }
+
+  updateFilial(id: number, payload: Partial<FilialRequest>): Observable<FilialInfo> {
+    return this.lazy(loadAdmin, (s) => s.updateFilial(id, payload));
+  }
+
   users(): Observable<Usuario[]> {
     return this.list<Usuario>('/api/usuarios');
   }
 
+  financialDocuments(): Observable<FinancialDocument[]> {
+    return this.lazy(loadAdmin, (s) => s.financialDocuments());
+  }
+
+  createFinancialDocument(payload: FinancialDocumentRequest): Observable<FinancialDocument> {
+    return this.lazy(loadAdmin, (s) => s.createFinancialDocument(payload));
+  }
+
+  signFinancialDocument(id: number, payload: SignFinancialDocumentRequest): Observable<FinancialDocument> {
+    return this.lazy(loadAdmin, (s) => s.signFinancialDocument(id, payload));
+  }
+
+  financialAudit(): Observable<FinancialAuditEvent[]> {
+    return this.lazy(loadAdmin, (s) => s.financialAudit());
+  }
+
+  // --- Vendas & Pagamentos ---
+
   paymentMethods(): Observable<FormaPagamento[]> {
     return this.list<FormaPagamento>('/api/formaspagamento');
+  }
+
+  paymentConditions(): Observable<CondicaoPagamento[]> {
+    return this.list<CondicaoPagamento>('/api/condicoes-pagamento');
+  }
+
+  sellerDashboard(): Observable<DashboardVendedor> {
+    return this.lazy(loadSales, (s) => s.sellerDashboard());
+  }
+
+  salesHistory(q = '', status = ''): Observable<Venda[]> {
+    return this.lazy(loadSales, (s) => s.salesHistory(q, status));
+  }
+
+  returnSale(id: number, payload: VendaDevolucaoRequest): Observable<unknown> {
+    return this.lazy(loadSales, (s) => s.returnSale(id, payload));
+  }
+
+  mergeB2cCart(payload: B2cCartMergeRequest): Observable<B2cCartMergeResponse> {
+    return this.lazy(loadSales, (s) => s.mergeB2cCart(payload));
+  }
+
+  checkoutVenda(payload: CheckoutVendaPayload): Observable<Identifiable> {
+    return this.lazy(loadSales, (s) => s.checkoutVenda(payload));
+  }
+
+  updateVendaObservacoes(
+    id: number,
+    payload: { observacao?: string; observacaoEntrega?: string; observacaoFinanceira?: string }
+  ): Observable<Venda> {
+    return this.lazy(loadSales, (s) => s.updateVendaObservacoes(id, payload));
+  }
+
+  // --- Caixa ---
+
+  currentCashier(): Observable<CaixaSessao | null> {
+    return this.lazy(loadCashier, (s) => s.currentCashier());
+  }
+
+  openCashier(payload: number | {
+    valor?: number;
+    valorTrocoInicial?: number;
+    terminalId?: number | null;
+    operadorLogin?: string;
+    observacao?: string;
+  }): Observable<CaixaSessao> {
+    return this.lazy(loadCashier, (s) => s.openCashier(payload));
+  }
+
+  operacaoCaixaAtual(): Observable<CaixaOperacaoConferencia | null> {
+    return this.lazy(loadCashier, (s) => s.operacaoCaixaAtual());
+  }
+
+  abrirOperacaoCaixaFilial(observacao?: string): Observable<CaixaOperacaoConferencia> {
+    return this.lazy(loadCashier, (s) => s.abrirOperacaoCaixaFilial(observacao));
+  }
+
+  conferenciaOperacaoCaixa(id: number): Observable<CaixaOperacaoConferencia> {
+    return this.lazy(loadCashier, (s) => s.conferenciaOperacaoCaixa(id));
+  }
+
+  fecharOperacaoCaixaFilial(id: number, payload: CaixaFecharOperacaoPayload): Observable<CaixaOperacaoConferencia> {
+    return this.lazy(loadCashier, (s) => s.fecharOperacaoCaixaFilial(id, payload));
+  }
+
+  listarTerminaisCaixa(): Observable<CaixaTerminal[]> {
+    return this.lazy(loadCashier, (s) => s.listarTerminaisCaixa());
+  }
+
+  criarTerminalCaixa(payload: { codigo: string; nome: string }): Observable<CaixaTerminal> {
+    return this.lazy(loadCashier, (s) => s.criarTerminalCaixa(payload));
+  }
+
+  sessoesCaixaAbertas(): Observable<CaixaSessao[]> {
+    return this.lazy(loadCashier, (s) => s.sessoesCaixaAbertas());
+  }
+
+  cashierSupply(id: number, valor: number, observacao = 'Suprimento operacional'): Observable<CaixaSessao> {
+    return this.lazy(loadCashier, (s) => s.cashierSupply(id, valor, observacao));
+  }
+
+  cashierWithdraw(id: number, valor: number, observacao = 'Sangria operacional'): Observable<CaixaSessao> {
+    return this.lazy(loadCashier, (s) => s.cashierWithdraw(id, valor, observacao));
+  }
+
+  closeCashier(id: number, payload?: number | CaixaFecharSessaoPayload): Observable<CaixaSessao> {
+    return this.lazy(loadCashier, (s) => s.closeCashier(id, payload));
+  }
+
+  pendingCashierSales(): Observable<Venda[]> {
+    return this.lazy(loadCashier, (s) => s.pendingCashierSales());
+  }
+
+  receiveCashierSale(
+    id: number,
+    payload: RecebimentoPagamento[] | RecebimentoVendaPayload,
+    idempotencyKey?: string
+  ): Observable<Venda> {
+    return this.lazy(loadCashier, (s) => s.receiveCashierSale(id, payload, idempotencyKey));
+  }
+
+  cashierCredits(clienteId: number): Observable<CreditoCliente[]> {
+    return this.lazy(loadCashier, (s) => s.cashierCredits(clienteId));
+  }
+
+  cashierHistory(): Observable<CaixaSessao[]> {
+    return this.lazy(loadCashier, (s) => s.cashierHistory());
+  }
+
+  rejectCashierSale(id: number, motivo: string): Observable<Venda> {
+    return this.lazy(loadCashier, (s) => s.rejectCashierSale(id, motivo));
+  }
+
+  // --- Financeiro & Planejamento ---
+
+  accountsReceivable(): Observable<ContaReceber[]> {
+    return this.lazy(loadFinance, (s) => s.accountsReceivable());
+  }
+
+  accountsPayable(): Observable<ContaPagar[]> {
+    return this.lazy(loadFinance, (s) => s.accountsPayable());
+  }
+
+  createAccountPayable(payload: Partial<ContaPagar>): Observable<ContaPagar> {
+    return this.lazy(loadFinance, (s) => s.createAccountPayable(payload));
   }
 
   expenses(): Observable<Despesa[]> {
@@ -94,93 +391,524 @@ export class ApexApiService {
     return this.list<TipoDespesa>('/api/despesas/tipos');
   }
 
+  listTiposDespesa(options: { refresh?: boolean } = {}): Observable<TipoDespesa[]> {
+    return this.list<TipoDespesa>('/api/despesas/tipos', options);
+  }
+
+  createTipoDespesa(payload: Partial<TipoDespesa>): Observable<TipoDespesa> {
+    return this.create<TipoDespesa>('/api/despesas/tipos', payload);
+  }
+
+  updateTipoDespesa(id: number, payload: Partial<TipoDespesa>): Observable<TipoDespesa> {
+    return this.update<TipoDespesa>('/api/despesas/tipos', id, payload);
+  }
+
+  pagarDespesa(id: number, dataPagamento?: string): Observable<Despesa> {
+    return this.lazy(loadFinance, (s) => s.pagarDespesa(id, dataPagamento));
+  }
+
+  listPlanoContas(somenteAtivos?: boolean): Observable<PlanoContasResponse[]> {
+    return this.lazy(loadFinance, (s) => s.listPlanoContas(somenteAtivos));
+  }
+
+  getPlanoContasTree(somenteAtivos?: boolean): Observable<PlanoContasResponse[]> {
+    return this.lazy(loadFinance, (s) => s.getPlanoContasTree(somenteAtivos));
+  }
+
+  bootstrapPlanoContasPadrao(): Observable<PlanoContasBootstrapResponse> {
+    return this.lazy(loadFinance, (s) => s.bootstrapPlanoContasPadrao());
+  }
+
+  createPlanoConta(payload: PlanoContasRequest): Observable<PlanoContasResponse> {
+    return this.lazy(loadFinance, (s) => s.createPlanoConta(payload));
+  }
+
+  updatePlanoConta(id: number, payload: PlanoContasRequest): Observable<PlanoContasResponse> {
+    return this.lazy(loadFinance, (s) => s.updatePlanoConta(id, payload));
+  }
+
+  togglePlanoContaStatus(id: number, ativo: boolean): Observable<PlanoContasResponse> {
+    return this.lazy(loadFinance, (s) => s.togglePlanoContaStatus(id, ativo));
+  }
+
+  listCentrosCusto(somenteAtivos?: boolean): Observable<CentroCustoResponse[]> {
+    return this.lazy(loadFinance, (s) => s.listCentrosCusto(somenteAtivos));
+  }
+
+  bootstrapCentrosCustoPadrao(): Observable<CentroCustoBootstrapResponse | CentroCustoResponse[]> {
+    return this.lazy(loadFinance, (s) => s.bootstrapCentrosCustoPadrao());
+  }
+
+  createCentroCusto(payload: CentroCustoRequest): Observable<CentroCustoResponse> {
+    return this.lazy(loadFinance, (s) => s.createCentroCusto(payload));
+  }
+
+  updateCentroCusto(id: number, payload: CentroCustoRequest): Observable<CentroCustoResponse> {
+    return this.lazy(loadFinance, (s) => s.updateCentroCusto(id, payload));
+  }
+
+  toggleCentroCustoStatus(id: number, ativo: boolean): Observable<CentroCustoResponse> {
+    return this.lazy(loadFinance, (s) => s.toggleCentroCustoStatus(id, ativo));
+  }
+
+  listRegrasClassificacao(origemTipo?: string, somenteAtivas?: boolean): Observable<RegraClassificacaoResponse[]> {
+    return this.lazy(loadFinance, (s) => s.listRegrasClassificacao(origemTipo, somenteAtivas));
+  }
+
+  createRegraClassificacao(payload: RegraClassificacaoRequest): Observable<RegraClassificacaoResponse> {
+    return this.lazy(loadFinance, (s) => s.createRegraClassificacao(payload));
+  }
+
+  updateRegraClassificacao(id: number, payload: RegraClassificacaoRequest): Observable<RegraClassificacaoResponse> {
+    return this.lazy(loadFinance, (s) => s.updateRegraClassificacao(id, payload));
+  }
+
+  toggleRegraClassificacaoStatus(id: number, ativo: boolean): Observable<RegraClassificacaoResponse> {
+    return this.lazy(loadFinance, (s) => s.toggleRegraClassificacaoStatus(id, ativo));
+  }
+
+  getPendenciasClassificacao(
+    origemTipo?: OrigemClassificacaoFinanceira | string
+  ): Observable<PendenciaClassificacaoResponse> {
+    return this.lazy(loadFinance, (s) => s.getPendenciasClassificacao(origemTipo));
+  }
+
+  aplicarClassificacaoAutomatica(origemTipo?: string): Observable<ResultadoClassificacaoLote> {
+    return this.lazy(loadFinance, (s) => s.aplicarClassificacaoAutomatica(origemTipo));
+  }
+
+  reclassificarManualmente(payload: ReclassificacaoManualRequest): Observable<unknown> {
+    return this.lazy(loadFinance, (s) => s.reclassificarManualmente(payload));
+  }
+
+  getConsolidacaoCompetencia(competencia?: string): Observable<ConsolidacaoCompetenciaResponse> {
+    return this.lazy(loadFinance, (s) => s.getConsolidacaoCompetencia(competencia));
+  }
+
+  recalcularConsolidacaoCompetencia(competencia?: string): Observable<ConsolidacaoCompetenciaResponse> {
+    return this.lazy(loadFinance, (s) => s.recalcularConsolidacaoCompetencia(competencia));
+  }
+
   financialReport(inicio: string, fim: string): Observable<RelatorioFinanceiro> {
-    const params = new HttpParams().set('inicio', inicio).set('fim', fim);
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<RelatorioFinanceiro>(this.config.apiUrl('/api/relatorios/financeiro'), { params }))
-    );
+    return this.lazy(loadFinance, (s) => s.financialReport(inicio, fim));
+  }
+
+  operationalReport(kind: 'clientes' | 'estoque' | 'funcionarios' | 'vendas' | 'fornecedores'): Observable<RelatorioOperacional> {
+    return this.lazy(loadFinance, (s) => s.operationalReport(kind));
   }
 
   laborCalculation(payload: LaborCalculationRequest): Observable<FinancialCalculationResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<FinancialCalculationResponse>(this.config.apiUrl('/api/financeiro/calculos/trabalhista'), payload))
-    );
+    return this.lazy(loadFinance, (s) => s.laborCalculation(payload));
   }
 
   taxCalculation(payload: TaxCalculationRequest): Observable<FinancialCalculationResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<FinancialCalculationResponse>(this.config.apiUrl('/api/financeiro/calculos/tributario'), payload))
-    );
+    return this.lazy(loadFinance, (s) => s.taxCalculation(payload));
   }
 
   admCalcCalculation(payload: AdmCalcRequest): Observable<FinancialCalculationResponse> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<FinancialCalculationResponse>(this.config.apiUrl('/api/financeiro/calculos/admcalc'), payload))
-    );
+    return this.lazy(loadFinance, (s) => s.admCalcCalculation(payload));
   }
 
-  financialDocuments(): Observable<FinancialDocument[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<FinancialDocument[]>(this.config.apiUrl('/api/financeiro/documentos')))
-    );
+  pricingCalculation(payload: PricingCalculationRequest): Observable<PricingCalculationResponse> {
+    return this.lazy(loadFinance, (s) => s.pricingCalculation(payload));
   }
 
-  createFinancialDocument(payload: FinancialDocumentRequest): Observable<FinancialDocument> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<FinancialDocument>(this.config.apiUrl('/api/financeiro/documentos'), payload))
-    );
+  getDreGerencial(query: DreQueryParams = {}): Observable<DreGerencialResponse> {
+    return this.lazy(loadFinance, (s) => s.getDreGerencial(query));
   }
 
-  signFinancialDocument(id: number, payload: SignFinancialDocumentRequest): Observable<FinancialDocument> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<FinancialDocument>(this.config.apiUrl(`/api/financeiro/documentos/${id}/assinaturas`), payload))
-    );
+  getDreLancamentos(
+    query: DreQueryParams & {
+      numeroLinha?: number | null;
+      codigoLinha?: string | null;
+      grupoDre?: string | null;
+      planoContaId?: number | null;
+    } = {}
+  ): Observable<DreDrillDownResponse> {
+    return this.lazy(loadFinance, (s) => s.getDreLancamentos(query));
   }
 
-  financialAudit(): Observable<FinancialAuditEvent[]> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.get<FinancialAuditEvent[]>(this.config.apiUrl('/api/financeiro/auditoria')))
-    );
+  getDreEvolucao(query: {
+    competenciaInicio?: string;
+    competenciaFim?: string;
+    meses?: number;
+    centroCustoId?: number | null;
+    filialFiltroId?: number | null;
+    consolidarFiliais?: boolean;
+  } = {}): Observable<DreEvolucaoResponse> {
+    return this.lazy(loadFinance, (s) => s.getDreEvolucao(query));
   }
 
-  checkoutVenda(payload: {
-    clienteId: number;
-    usuarioId: number;
-    desconto: number;
-    itens: Array<{ produtoId: number; quantidade: number }>;
-    pagamentos: CheckoutPayment[];
-    observacao?: string;
-  }): Observable<Identifiable> {
-    const body = {
-      cliente: { idCliente: payload.clienteId },
-      usuario: { idUsuario: payload.usuarioId },
-      desconto: payload.desconto,
-      observacao: payload.observacao,
-      itens: payload.itens.map((item) => ({
-        produto: { idProduto: item.produtoId },
-        quantidade: item.quantidade
-      })),
-      pagamentos: payload.pagamentos.map((payment) => ({
-        formaPagamento: { idFormaPagamento: payment.formaPagamentoId },
-        valorPago: payment.valorPago
-      }))
-    };
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<Identifiable>(this.config.apiUrl('/api/vendas'), body))
-    );
+  getDreComparativoFiliais(query: DreQueryParams = {}): Observable<DreComparativoFiliaisResponse> {
+    return this.lazy(loadFinance, (s) => s.getDreComparativoFiliais(query));
   }
 
-  invoiceEntry(payload: Identifiable): Observable<Identifiable> {
-    return this.readiness.waitForApi().pipe(
-      switchMap(() => this.http.post<Identifiable>(this.config.apiUrl('/api/nfs/entrada'), payload))
-    );
+  exportarDreCsv(query: DreQueryParams = {}): Observable<string> {
+    return this.lazy(loadFinance, (s) => s.exportarDreCsv(query));
   }
 
-  private invalidate(path: string): void {
-    for (const key of this.listCache.keys()) {
-      if (path.startsWith(key) || key.startsWith(path)) {
-        this.listCache.delete(key);
-      }
-    }
+  exportarDreJson(query: DreQueryParams = {}): Observable<DreGerencialResponse> {
+    return this.lazy(loadFinance, (s) => s.exportarDreJson(query));
+  }
+
+  getFluxoCaixaPainel(query: FluxoCaixaQueryParams = {}): Observable<FluxoCaixaPainelResponse> {
+    return this.lazy(loadFinance, (s) => s.getFluxoCaixaPainel(query));
+  }
+
+  simularFluxoCaixa(
+    payload: FluxoCaixaSimulacaoRequest,
+    query: FluxoCaixaQueryParams = {}
+  ): Observable<FluxoCaixaCenarioProjecao[]> {
+    return this.lazy(loadFinance, (s) => s.simularFluxoCaixa(payload, query));
+  }
+
+  listContasFinanceiras(consolidarFiliais = false): Observable<ContaFinanceiraResponse[]> {
+    return this.lazy(loadFinance, (s) => s.listContasFinanceiras(consolidarFiliais));
+  }
+
+  bootstrapContasFinanceiras(): Observable<ContaFinanceiraResponse[]> {
+    return this.lazy(loadFinance, (s) => s.bootstrapContasFinanceiras());
+  }
+
+  createContaFinanceira(payload: ContaFinanceiraRequest): Observable<ContaFinanceiraResponse> {
+    return this.lazy(loadFinance, (s) => s.createContaFinanceira(payload));
+  }
+
+  updateContaFinanceira(id: number, payload: ContaFinanceiraRequest): Observable<ContaFinanceiraResponse> {
+    return this.lazy(loadFinance, (s) => s.updateContaFinanceira(id, payload));
+  }
+
+  gerarParcelasFluxoCaixa(
+    payload: GerarParcelasRequest,
+    idempotencyKey?: string
+  ): Observable<FluxoCaixaPrevistoItem[]> {
+    return this.lazy(loadFinance, (s) => s.gerarParcelasFluxoCaixa(payload, idempotencyKey));
+  }
+
+  baixarContaReceber(
+    id: number,
+    payload: BaixaTituloFinanceiroRequest,
+    idempotencyKey?: string
+  ): Observable<MovimentacaoFinanceiraResponse> {
+    return this.lazy(loadFinance, (s) => s.baixarContaReceber(id, payload, idempotencyKey));
+  }
+
+  baixarContaPagar(
+    id: number,
+    payload: BaixaTituloFinanceiroRequest,
+    idempotencyKey?: string
+  ): Observable<MovimentacaoFinanceiraResponse> {
+    return this.lazy(loadFinance, (s) => s.baixarContaPagar(id, payload, idempotencyKey));
+  }
+
+  transferirEntreContas(
+    payload: TransferenciaInternaRequest,
+    idempotencyKey?: string
+  ): Observable<MovimentacaoFinanceiraResponse[]> {
+    return this.lazy(loadFinance, (s) => s.transferirEntreContas(payload, idempotencyKey));
+  }
+
+  estornarMovimentacaoFinanceira(
+    id: number,
+    payload: EstornoMovimentacaoRequest,
+    idempotencyKey?: string
+  ): Observable<MovimentacaoFinanceiraResponse> {
+    return this.lazy(loadFinance, (s) => s.estornarMovimentacaoFinanceira(id, payload, idempotencyKey));
+  }
+
+  getConciliacaoFinanceira(contaFinanceiraId?: number | null): Observable<ConciliacaoResumoResponse> {
+    return this.lazy(loadFinance, (s) => s.getConciliacaoFinanceira(contaFinanceiraId));
+  }
+
+  importarExtratoConciliacao(
+    payload: ImportacaoExtratoRequest,
+    idempotencyKey?: string
+  ): Observable<ConciliacaoResumoResponse> {
+    return this.lazy(loadFinance, (s) => s.importarExtratoConciliacao(payload, idempotencyKey));
+  }
+
+  conciliarManualmente(payload: ConciliacaoManualRequest): Observable<ConciliacaoItemResponse> {
+    return this.lazy(loadFinance, (s) => s.conciliarManualmente(payload));
+  }
+
+  getIndicadoresPainel(query: IndicadoresQueryParams = {}): Observable<PainelInteligenciaAdministrativaResponse> {
+    return this.lazy(loadFinance, (s) => s.getIndicadoresPainel(query));
+  }
+
+  getIndicadoresParametros(): Observable<ParametroInteligenciaAdministrativa> {
+    return this.lazy(loadFinance, (s) => s.getIndicadoresParametros());
+  }
+
+  salvarIndicadoresParametros(
+    payload: ParametroInteligenciaAdministrativa
+  ): Observable<ParametroInteligenciaAdministrativa> {
+    return this.lazy(loadFinance, (s) => s.salvarIndicadoresParametros(payload));
+  }
+
+  getBalancoPatrimonialGerencial(competencia?: string): Observable<BalancoPatrimonialGerencialResponse> {
+    return this.lazy(loadFinance, (s) => s.getBalancoPatrimonialGerencial(competencia));
+  }
+
+  salvarBalancoPatrimonialGerencial(
+    payload: BalancoPatrimonialGerencialRequest
+  ): Observable<BalancoPatrimonialGerencialResponse> {
+    return this.lazy(loadFinance, (s) => s.salvarBalancoPatrimonialGerencial(payload));
+  }
+
+  simularPrecificacaoInteligente(
+    payload: SimulacaoPrecificacaoRequest
+  ): Observable<SimulacaoPrecificacaoResponse> {
+    return this.lazy(loadFinance, (s) => s.simularPrecificacaoInteligente(payload));
+  }
+
+  aplicarPrecoProdutoAutorizado(payload: AplicarPrecoProdutoRequest): Observable<Produto> {
+    return this.lazy(loadFinance, (s) => s.aplicarPrecoProdutoAutorizado(payload));
+  }
+
+  simularInvestimentoIndicadores(
+    payload: SimulacaoInvestimentoRequest,
+    competencia?: string
+  ): Observable<InvestimentosRetornoPainel> {
+    return this.lazy(loadFinance, (s) => s.simularInvestimentoIndicadores(payload, competencia));
+  }
+
+  getOrcamentoOpcoes(anoReferencia?: number): Observable<OrcamentoOpcoesResponse> {
+    return this.lazy(loadFinance, (s) => s.getOrcamentoOpcoes(anoReferencia));
+  }
+
+  listarOrcamentos(query: {
+    anoReferencia?: number | null;
+    periodicidade?: TipoPeriodicidadeOrcamento | null;
+    status?: StatusVersaoOrcamento | null;
+    filialFiltroId?: number | null;
+    somenteAtivos?: boolean;
+  } = {}): Observable<OrcamentoResumo[]> {
+    return this.lazy(loadFinance, (s) => s.listarOrcamentos(query));
+  }
+
+  getOrcamentoDashboard(query: {
+    orcamentoId?: number | null;
+    anoReferencia?: number | null;
+    periodicidade?: TipoPeriodicidadeOrcamento | null;
+    filialFiltroId?: number | null;
+    consolidarFiliais?: boolean;
+    centroCustoFiltroId?: number | null;
+  } = {}): Observable<OrcamentoDashboardResponse> {
+    return this.lazy(loadFinance, (s) => s.getOrcamentoDashboard(query));
+  }
+
+  getOrcamentoDetalhe(id: number, versaoId?: number | null): Observable<OrcamentoDetalheResponse> {
+    return this.lazy(loadFinance, (s) => s.getOrcamentoDetalhe(id, versaoId));
+  }
+
+  criarOrcamento(payload: CriarOrcamentoRequest): Observable<OrcamentoDetalheResponse> {
+    return this.lazy(loadFinance, (s) => s.criarOrcamento(payload));
+  }
+
+  atualizarItensOrcamento(
+    orcamentoId: number,
+    versaoId: number,
+    payload: AtualizarItensOrcamentoRequest
+  ): Observable<OrcamentoDetalheResponse> {
+    return this.lazy(loadFinance, (s) => s.atualizarItensOrcamento(orcamentoId, versaoId, payload));
+  }
+
+  gerarBaseHistoricaOrcamento(
+    orcamentoId: number,
+    versaoId: number,
+    payload: GerarBaseOrcamentoRequest
+  ): Observable<OrcamentoDetalheResponse> {
+    return this.lazy(loadFinance, (s) => s.gerarBaseHistoricaOrcamento(orcamentoId, versaoId, payload));
+  }
+
+  transicionarVersaoOrcamento(
+    orcamentoId: number,
+    versaoId: number,
+    payload: TransicaoOrcamentoRequest
+  ): Observable<OrcamentoDetalheResponse> {
+    return this.lazy(loadFinance, (s) => s.transicionarVersaoOrcamento(orcamentoId, versaoId, payload));
+  }
+
+  criarNovaVersaoOrcamento(
+    orcamentoId: number,
+    payload: CriarNovaVersaoOrcamentoRequest = {}
+  ): Observable<OrcamentoDetalheResponse> {
+    return this.lazy(loadFinance, (s) => s.criarNovaVersaoOrcamento(orcamentoId, payload));
+  }
+
+  getOrcamentoComparativo(
+    orcamentoId: number,
+    query: {
+      versaoId?: number | null;
+      filialFiltroId?: number | null;
+      consolidarFiliais?: boolean;
+      centroCustoFiltroId?: number | null;
+    } = {}
+  ): Observable<OrcamentoComparativoResponse> {
+    return this.lazy(loadFinance, (s) => s.getOrcamentoComparativo(orcamentoId, query));
+  }
+
+  exportarOrcamento(
+    orcamentoId: number,
+    formato: 'CSV' | 'JSON',
+    query: {
+      versaoId?: number | null;
+      filialFiltroId?: number | null;
+      consolidarFiliais?: boolean;
+      centroCustoFiltroId?: number | null;
+    } = {}
+  ): Observable<string> {
+    return this.lazy(loadFinance, (s) => s.exportarOrcamento(orcamentoId, formato, query));
+  }
+
+  getForecastOpcoes(anoExercicio?: number | null): Observable<ForecastOpcoesResponse> {
+    return this.lazy(loadFinance, (s) => s.getForecastOpcoes(anoExercicio));
+  }
+
+  listarForecasts(query: {
+    anoExercicio?: number | null;
+    tipoCenario?: TipoCenarioForecast | null;
+    status?: StatusVersaoForecast | null;
+    filialFiltroId?: number | null;
+    somenteAtivos?: boolean;
+  } = {}): Observable<ForecastResumo[]> {
+    return this.lazy(loadFinance, (s) => s.listarForecasts(query));
+  }
+
+  getForecastDetalhe(
+    id: number,
+    query: {
+      versaoId?: number | null;
+      filialFiltroId?: number | null;
+      consolidarFiliais?: boolean;
+      centroCustoFiltroId?: number | null;
+    } = {}
+  ): Observable<ForecastDetalheResponse> {
+    return this.lazy(loadFinance, (s) => s.getForecastDetalhe(id, query));
+  }
+
+  simularForecastPrevia(payload: CalcularForecastPreviaRequest): Observable<ForecastProjecaoCalculada> {
+    return this.lazy(loadFinance, (s) => s.simularForecastPrevia(payload));
+  }
+
+  criarForecast(payload: CriarForecastRequest): Observable<ForecastDetalheResponse> {
+    return this.lazy(loadFinance, (s) => s.criarForecast(payload));
+  }
+
+  atualizarPremissasForecast(
+    forecastId: number,
+    versaoId: number,
+    payload: AtualizarPremissasForecastRequest
+  ): Observable<ForecastDetalheResponse> {
+    return this.lazy(loadFinance, (s) => s.atualizarPremissasForecast(forecastId, versaoId, payload));
+  }
+
+  recalcularForecast(
+    forecastId: number,
+    versaoId: number,
+    payload: { version: number; justificativa?: string }
+  ): Observable<ForecastDetalheResponse> {
+    return this.lazy(loadFinance, (s) => s.recalcularForecast(forecastId, versaoId, payload));
+  }
+
+  publicarVersaoForecast(
+    forecastId: number,
+    versaoId: number,
+    payload: PublicarForecastRequest
+  ): Observable<ForecastDetalheResponse> {
+    return this.lazy(loadFinance, (s) => s.publicarVersaoForecast(forecastId, versaoId, payload));
+  }
+
+  arquivarVersaoForecast(
+    forecastId: number,
+    versaoId: number,
+    payload: ArquivarForecastRequest
+  ): Observable<ForecastDetalheResponse> {
+    return this.lazy(loadFinance, (s) => s.arquivarVersaoForecast(forecastId, versaoId, payload));
+  }
+
+  criarNovaVersaoForecast(
+    forecastId: number,
+    payload: CriarNovaVersaoForecastRequest = {}
+  ): Observable<ForecastDetalheResponse> {
+    return this.lazy(loadFinance, (s) => s.criarNovaVersaoForecast(forecastId, payload));
+  }
+
+  getForecastComparativoCenarios(
+    forecastId: number,
+    query: {
+      versaoId?: number | null;
+      filialFiltroId?: number | null;
+      consolidarFiliais?: boolean;
+      centroCustoFiltroId?: number | null;
+    } = {}
+  ): Observable<ForecastComparativoCenariosResponse> {
+    return this.lazy(loadFinance, (s) => s.getForecastComparativoCenarios(forecastId, query));
+  }
+
+  getForecastComparativoExercicio(
+    forecastId: number,
+    query: {
+      versaoId?: number | null;
+      orcamentoId?: number | null;
+      filialFiltroId?: number | null;
+      consolidarFiliais?: boolean;
+      centroCustoFiltroId?: number | null;
+    } = {}
+  ): Observable<ForecastComparativoExercicioResponse> {
+    return this.lazy(loadFinance, (s) => s.getForecastComparativoExercicio(forecastId, query));
+  }
+
+  getForecastAcuracia(
+    forecastId: number,
+    query: { versaoId?: number | null; linhaDre?: number | null } = {}
+  ): Observable<ForecastAcuraciaResponse> {
+    return this.lazy(loadFinance, (s) => s.getForecastAcuracia(forecastId, query));
+  }
+
+  exportarForecast(
+    forecastId: number,
+    formato: 'CSV' | 'JSON',
+    query: {
+      versaoId?: number | null;
+      filialFiltroId?: number | null;
+      consolidarFiliais?: boolean;
+      centroCustoFiltroId?: number | null;
+    } = {}
+  ): Observable<string> {
+    return this.lazy(loadFinance, (s) => s.exportarForecast(forecastId, formato, query));
+  }
+
+  // --- Fiscal (NF-e / NFC-e) ---
+
+  invoiceEntry(payload: Identifiable, idempotencyKey?: string): Observable<Identifiable> {
+    return this.lazy(loadFiscal, (s) => s.invoiceEntry(payload, idempotencyKey));
+  }
+
+  preAnalisarNfeXmlFile(file: File): Observable<NfeXmlPreview> {
+    return this.lazy(loadFiscal, (s) => s.preAnalisarNfeXmlFile(file));
+  }
+
+  preAnalisarNfeXmlTexto(xml: string): Observable<NfeXmlPreview> {
+    return this.lazy(loadFiscal, (s) => s.preAnalisarNfeXmlTexto(xml));
+  }
+
+  efetivarNfeXml(
+    payload: NfeXmlEfetivacaoRequest,
+    idempotencyKey?: string
+  ): Observable<NotaFiscalEntrada> {
+    return this.lazy(loadFiscal, (s) => s.efetivarNfeXml(payload, idempotencyKey));
+  }
+
+  listarNfsEntrada(refresh = false): Observable<NotaFiscalEntrada[]> {
+    return this.lazy(loadFiscal, (s) => s.listarNfsEntrada(refresh));
+  }
+
+  detalharNfEntrada(id: number): Observable<NotaFiscalEntrada> {
+    return this.lazy(loadFiscal, (s) => s.detalharNfEntrada(id));
+  }
+
+  listarDeParaFornecedor(refresh = false): Observable<ProdutoFornecedor[]> {
+    return this.lazy(loadFiscal, (s) => s.listarDeParaFornecedor(refresh));
   }
 }

@@ -1,56 +1,51 @@
 package Controller;
 
-
+import DTO.*;
 import Model.Endereco;
-import Service.EnderecoService;
+import Service.*;
+import com.Apex.Apex_Gestordemo.security.ApexPermission;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.*;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/enderecos")
-@CrossOrigin(originPatterns = {"http://localhost:*", "capacitor://localhost", "ionic://localhost", "app://localhost"})
+@Tag(name = "Enderecos", description = "Cadastro e consulta de enderecos")
+@RequestMapping({"/api/enderecos", "/api/v1/enderecos"})
 public class EnderecoController {
+    private final EnderecoService service;
+    private final AuthorizationService authorizationService;
+    private final TenantScopeService tenantScopeService;
+    private final PrivacyGuardService privacyGuardService;
 
-    @Autowired private EnderecoService enderecoService;
+    @Autowired
+    public EnderecoController(
+            EnderecoService service,
+            AuthorizationService authorizationService,
+            TenantScopeService tenantScopeService,
+            PrivacyGuardService privacyGuardService) {
+        this.service = service;
+        this.authorizationService = authorizationService;
+        this.tenantScopeService = tenantScopeService;
+        this.privacyGuardService = privacyGuardService;
+    }
 
     @GetMapping
-    public List<Endereco> listarTodos() {
-        return enderecoService.listarTodos();
-    }
+    @Operation(summary = "Listar enderecos do tenant")
+    public List<EnderecoResponseDTO> listar(HttpServletRequest r) { authorizationService.require(r, ApexPermission.CUSTOMER_VIEW, "Enderecos", "listar enderecos"); return service.listarTodos(empresa(r), filial(r)).stream().map(e -> toResponse(e, r)).toList(); }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Endereco> buscarPorId(@PathVariable Long id) {
-        return enderecoService.buscarPorId(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
-    }
-
-    @PostMapping
-    public ResponseEntity<Endereco> criar(@Valid @RequestBody Endereco endereco) {
-        return new ResponseEntity<>(enderecoService.salvar(endereco), HttpStatus.CREATED);
-    }
-
-    @PutMapping("/{id}")
-    public ResponseEntity<Endereco> atualizar(@PathVariable Long id, @Valid @RequestBody Endereco enderecoDetalhes) {
-        return enderecoService.buscarPorId(id)
-                .map(existente -> {
-                    enderecoDetalhes.setIdEndereco(id); // ID Padronizado
-                    return ResponseEntity.ok(enderecoService.salvar(enderecoDetalhes));
-                })
-                .orElse(ResponseEntity.notFound().build());
-    }
-
-    @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deletar(@PathVariable Long id) {
-        try {
-            enderecoService.deletar(id);
-            return ResponseEntity.noContent().build();
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
-    }
+    @Operation(summary = "Buscar endereco por ID")
+    public ResponseEntity<EnderecoResponseDTO> buscar(@PathVariable Long id, HttpServletRequest r) { authorizationService.require(r, ApexPermission.CUSTOMER_VIEW, "Enderecos", "consultar endereco"); return service.buscarPorId(id, empresa(r), filial(r)).map(e -> ResponseEntity.ok(toResponse(e, r))).orElseThrow(() -> new EntityNotFoundException("Endereco nao encontrado.")); }
+    @PostMapping public ResponseEntity<EnderecoResponseDTO> criar(@Valid @RequestBody EnderecoRequestDTO b, HttpServletRequest r) { authorizationService.require(r, ApexPermission.CUSTOMER_UPDATE, "Enderecos", "criar endereco"); return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(service.salvar(from(b, null), empresa(r), filial(r)), r)); }
+    @PutMapping("/{id}") public EnderecoResponseDTO atualizar(@PathVariable Long id, @Valid @RequestBody EnderecoRequestDTO b, HttpServletRequest r) { authorizationService.require(r, ApexPermission.CUSTOMER_UPDATE, "Enderecos", "atualizar endereco"); service.buscarPorId(id, empresa(r), filial(r)).orElseThrow(); return toResponse(service.salvar(from(b, id), empresa(r), filial(r)), r); }
+    @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) public void deletar(@PathVariable Long id, HttpServletRequest r) { authorizationService.require(r, ApexPermission.CUSTOMER_DISABLE, "Enderecos", "remover endereco"); service.deletar(id, empresa(r), filial(r)); }
+    private Endereco from(EnderecoRequestDTO b, Long id) { Endereco e = new Endereco(); e.setIdEndereco(id); e.setEstado(b.estado()); e.setCidade(b.cidade()); e.setCep(b.cep()); e.setBairro(b.bairro()); e.setLogradouro(b.logradouro()); e.setUf(b.uf()); e.setNumero(b.numero()); e.setComplemento(b.complemento()); return e; }
+    private EnderecoResponseDTO toResponse(Endereco e, HttpServletRequest r) { boolean full = privacyGuardService.canViewSensitiveData(r); return new EnderecoResponseDTO(e.getIdEndereco(), full ? e.getEstado() : null, e.getCidade(), full ? e.getCep() : privacyGuardService.maskCep(e.getCep()), full ? e.getBairro() : null, full ? e.getLogradouro() : null, e.getUf(), full ? e.getNumero() : null, full ? e.getComplemento() : null, e.getEmpresaId(), e.getFilialId()); }
+    private Long empresa(HttpServletRequest r) { return tenantScopeService.empresaId(r); } private Long filial(HttpServletRequest r) { return tenantScopeService.filialId(r); }
 }

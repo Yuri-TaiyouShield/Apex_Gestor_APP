@@ -1,0 +1,234 @@
+.ind-shell {
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 1480px;
+  margin: 0 auto;
+}
+
+.ind-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+  background: var(--apex-bg-sidebar);
+  color: var(--apex-sidebar-text);
+  padding: 1.5rem;
+  border-radius: 1rem;
+}
+
+.ind-hero__badges {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.ind-hero .badge--outline {
+  border-color: var(--apex-sidebar-border);
+  color: var(--apex-sidebar-text);
+}
+
+.ind-hero h1 {
+  margin: 0 0 0.4rem;
+  font-size: 1.45rem;
+}
+
+.ind-hero__subtitle {
+  margin: 0;
+  color: var(--apex-sidebar-muted);
+  max-width: 780px;
+  font-size: 0.92rem;
+}
+
+.ind-hero__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.card {
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: 0.85rem;
+  padding: 1.15rem;
+  color: var(--apex-text-primary);
+  min-width: 0;
+}
+
+.ind-filters__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.85rem;
+  align-items: end;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--apex-text-secondary);
+}
+
+.field input,
+.field select {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--apex-border-default);
+  border-radius: 0.5rem;
+  font-size: 0.88rem;
+  background: var(--apex-bg-input);
+  color: var(--apex-text-primary);
+}
+
+.field--checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ind-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.85rem;
+}
+
+.kpi-card {
+  background: var(--apex-bg-surface);
+  border: 1px solid var(--apex-border-default);
+  border-radius: 0.85rem;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.kpi-card--highlight {
+  border-color: var(--apex-status-info-border);
+  background: var(--apex-status-info-bg);
+}
+
+.kpi-card__label {
+  font-size: 0.76rem;
+  color: var(--apex-text-muted);
+  text-transform: uppercase;
+}
+
+.kpi-card__value {
+  font-size: 1.25rem;
+  color: var(--apex-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-card__meta {
+  font-size: 0.78rem;
+  color: var(--apex-text-muted);
+}
+
+.ind-tabs {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--apex-border-default);
+  padding-bottom: 0.5rem;
+}
+
+.ind-tabs button {
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.84rem;
+  color: var(--apex-text-secondary);
+}
+
+.ind-tabs button:hover {
+  background: var(--apex-bg-surface-subtle);
+  color: var(--apex-text-primary);
+}
+
+.ind-tabs button.active {
+  background: var(--apex-fill-primary);
+  color: var(--apex-fill-primary-contrast);
+}
+
+.btn {
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.84rem;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.btn--primary {
+  background: var(--apex-fill-primary);
+  color: var(--apex-fill-primary-contrast);
+}
+
+.btn--ghost {
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.badge--accent {
+  background: var(--apex-fill-primary);
+  color: var(--apex-fill-primary-contrast);
+}
+
+.badge--outline {
+  border: 1px solid var(--apex-border-default);
+  color: var(--apex-text-secondary);
+}
+
+.alert {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border-radius: 0.65rem;
+}
+
+.alert--success {
+  background: var(--apex-status-success-bg);
+  color: var(--apex-status-success);
+  border: 1px solid var(--apex-status-success-border);
+}
+
+.alert--error {
+  background: var(--apex-status-danger-bg);
+  color: var(--apex-status-danger);
+  border: 1px solid var(--apex-status-danger-border);
+}
+
+.alert__close {
+  background: none;
+  border: none;
+  font-size: 1.1rem;
+  cursor: pointer;
+  min-width: 28px;
+  min-height: 28px;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.35rem;
+}

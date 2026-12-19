@@ -1,0 +1,138 @@
+<section class="tab-panel">
+  <div class="card">
+    <h2>Composição da Margem de Contribuição Global</h2>
+    <p class="text-muted">
+      Receita Líquida já deduz devoluções, descontos e tributos sobre vendas da DRE (Linha 5), evitando dupla dedução.
+      Taxas de cartão e comissões variáveis somam-se ao CMV para apurar a contribuição efetiva.
+    </p>
+    <div class="summary-strip">
+      <div><span>Receita Bruta</span><strong>{{ formatCurrency(rentabilidade().receitaBrutaTotal) }}</strong></div>
+      <div><span>(-) Deduções / Tributos Venda</span><strong>{{ formatCurrency(rentabilidade().deducoesTributosVendasTotal) }}</strong></div>
+      <div><span>(=) Receita Líquida</span><strong>{{ formatCurrency(rentabilidade().receitaLiquidaTotal) }}</strong></div>
+      <div><span>(-) CMV</span><strong>{{ formatCurrency(rentabilidade().cmvTotal) }}</strong></div>
+      <div><span>(-) Despesas Variáveis</span><strong>{{ formatCurrency(rentabilidade().custosDespesasVariaveisTotais - rentabilidade().cmvTotal) }}</strong></div>
+      <div class="summary-strip__highlight">
+        <span>(=) Margem Contribuição</span>
+        <strong>{{ formatCurrency(rentabilidade().margemContribuicaoTotalValor) }} ({{ formatPercent(rentabilidade().margemContribuicaoTotalPercentual) }})</strong>
+      </div>
+    </div>
+  </div>
+
+  @if (rentabilidade().alertasAltoVolumeBaixaMargem.length > 0) {
+    <div class="card card--warning">
+      <h3>Produtos de Atenção: Alto Faturamento com Baixa Contribuição ou Margem Negativa</h3>
+      <ul class="clean-list">
+        @for (item of rentabilidade().alertasAltoVolumeBaixaMargem; track item.referenciaId) {
+          <li>
+            <strong>{{ item.nome }}</strong> — Fat.: {{ formatCurrency(item.receitaLiquida) }}
+            ({{ formatPercent(item.participacaoFaturamentoPercentual) }}) |
+            MC: {{ formatCurrency(item.margemContribuicaoValor) }} ({{ formatPercent(item.margemContribuicaoPercentual) }}) —
+            <span class="text-danger">{{ item.recomendacaoItem }}</span>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+
+  <div class="card">
+    <h3>Margem de Contribuição por Produto</h3>
+    @if (rentabilidade().porProduto.length === 0) {
+      <p class="text-muted">Nenhuma venda finalizada encontrada neste período.</p>
+    } @else {
+      <div class="table-wrap">
+        <table class="ind-table">
+          <thead>
+            <tr>
+              <th>Produto</th>
+              <th>Categoria</th>
+              <th class="text-right">Qtd Líq.</th>
+              <th class="text-right">Receita Líq.</th>
+              <th class="text-right">CMV</th>
+              <th class="text-right">Taxas + Variáveis</th>
+              <th class="text-right">MC (R$)</th>
+              <th class="text-right">MC (%)</th>
+              <th class="text-right">Part. Fat.</th>
+              <th>Classificação</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (prod of rentabilidade().porProduto; track prod.referenciaId) {
+              <tr>
+                <td><strong>{{ prod.nome }}</strong></td>
+                <td>{{ prod.categoriaNome }}</td>
+                <td class="text-right">{{ prod.quantidadeVendidaLiquida }}</td>
+                <td class="text-right">{{ formatCurrency(prod.receitaLiquida) }}</td>
+                <td class="text-right">{{ formatCurrency(prod.cmvTotal) }}</td>
+                <td class="text-right">{{ formatCurrency(prod.taxasCartaoAlocadas + prod.comissoesFretesVariaveis) }}</td>
+                <td class="text-right" [class.text-danger]="prod.margemContribuicaoValor < 0">
+                  <strong>{{ formatCurrency(prod.margemContribuicaoValor) }}</strong>
+                </td>
+                <td class="text-right">{{ formatPercent(prod.margemContribuicaoPercentual) }}</td>
+                <td class="text-right">{{ formatPercent(prod.participacaoFaturamentoPercentual) }}</td>
+                <td>
+                  <span class="badge" [ngClass]="rentabilidadeBadgeClass(prod.classificacaoRentabilidade)">
+                    {{ prod.classificacaoRentabilidade }}
+                  </span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>Por Categoria</h3>
+      <div class="table-wrap">
+        <table class="ind-table">
+          <thead>
+            <tr>
+              <th>Categoria</th>
+              <th class="text-right">Receita Líq.</th>
+              <th class="text-right">MC (R$)</th>
+              <th class="text-right">MC (%)</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (cat of rentabilidade().porCategoria; track cat.referenciaId) {
+              <tr>
+                <td><strong>{{ cat.nome }}</strong></td>
+                <td class="text-right">{{ formatCurrency(cat.receitaLiquida) }}</td>
+                <td class="text-right">{{ formatCurrency(cat.margemContribuicaoValor) }}</td>
+                <td class="text-right">{{ formatPercent(cat.margemContribuicaoPercentual) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Por Filial</h3>
+      <div class="table-wrap">
+        <table class="ind-table">
+          <thead>
+            <tr>
+              <th>Filial</th>
+              <th class="text-right">Receita Líq.</th>
+              <th class="text-right">MC (R$)</th>
+              <th class="text-right">MC (%)</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (fil of rentabilidade().porFilial; track fil.referenciaId) {
+              <tr>
+                <td><strong>{{ fil.nome }}</strong></td>
+                <td class="text-right">{{ formatCurrency(fil.receitaLiquida) }}</td>
+                <td class="text-right">{{ formatCurrency(fil.margemContribuicaoValor) }}</td>
+                <td class="text-right">{{ formatPercent(fil.margemContribuicaoPercentual) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>

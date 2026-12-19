@@ -1,0 +1,298 @@
+<section class="foundation-toolbar toolbar-card">
+  <div class="toolbar-controls">
+    <apex-search-bar
+      [value]="planoSearch"
+      (valueChange)="planoSearchChange.emit($event)"
+      placeholder="Filtrar conta por código, nome ou grupo DRE"
+      ariaLabel="Filtrar conta por código, nome ou grupo DRE"
+      [debounceMs]="120"
+    />
+
+    <div class="inline-switches">
+      <ion-segment [value]="planoViewMode" (ionChange)="viewModeChange.emit($event.detail.value)">
+        <ion-segment-button value="grouped">
+          <ion-label>Por Grupo DRE</ion-label>
+        </ion-segment-button>
+        <ion-segment-button value="tree">
+          <ion-label>Hierárquica</ion-label>
+        </ion-segment-button>
+      </ion-segment>
+
+      <ion-checkbox
+        [checked]="planoSomenteAtivos"
+        (ionChange)="toggleActiveFilter.emit($event.detail.checked)"
+      >
+        Somente ativas
+      </ion-checkbox>
+    </div>
+
+    @if (canMutate) {
+      <div class="toolbar-actions">
+        <ion-button fill="outline" (click)="bootstrap.emit()" [disabled]="saving">
+          <ion-icon slot="start" name="layers-outline" aria-hidden="true"></ion-icon>
+          Inicializar Plano Padrão
+        </ion-button>
+        <ion-button (click)="resetForm.emit()" [disabled]="saving">
+          <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
+          Nova Conta
+        </ion-button>
+      </div>
+    }
+  </div>
+</section>
+
+<section class="split-layout" [class.full-width]="!canMutate">
+  <ion-card class="data-card">
+    <ion-card-header>
+      <ion-card-title>Plano de Contas Gerencial ({{ filteredPlanoCount }})</ion-card-title>
+      <ion-card-subtitle>Estrutura gerencial usada no DRE, regras automáticas e consolidação por competência.</ion-card-subtitle>
+    </ion-card-header>
+    <ion-card-content>
+      @if (filteredPlanoCount === 0) {
+        <apex-empty-state
+          icon="layers-outline"
+          title="Nenhuma conta gerencial encontrada"
+          description="Inicialize o Plano Padrão para criar a estrutura gerencial ou cadastre uma nova conta."
+        >
+          @if (canMutate) {
+            <ion-button (click)="bootstrap.emit()" [disabled]="saving">
+              Inicializar Plano Padrão
+            </ion-button>
+          }
+        </apex-empty-state>
+      } @else if (planoViewMode === 'tree') {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Código &amp; Conta</th>
+                <th>Grupo DRE</th>
+                <th>Tipo / Natureza</th>
+                <th>Custo</th>
+                <th>Lançamento</th>
+                <th>Status</th>
+                @if (canMutate) {
+                  <th>Ações</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (node of filteredTreeNodes; track node.account.idPlanoConta) {
+                <tr>
+                  <td>
+                    <div class="tree-cell" [style.paddingLeft.px]="node.depth * 18">
+                      @if (node.depth > 0) {
+                        <span class="tree-branch" aria-hidden="true">└</span>
+                      }
+                      <div>
+                        <strong>{{ node.account.codigo }} · {{ node.account.nome }}</strong>
+                        @if (node.account.descricao) {
+                          <small>{{ node.account.descricao }}</small>
+                        }
+                      </div>
+                    </div>
+                  </td>
+                  <td>{{ grupoDreLabel(node.account.grupoDre) }}</td>
+                  <td>
+                    <span>{{ node.account.tipoConta }}</span>
+                    <small>{{ node.account.natureza }}</small>
+                  </td>
+                  <td>{{ node.account.classificacaoCusto }}</td>
+                  <td>
+                    <apex-status-badge [tone]="node.account.aceitaLancamento ? 'primary' : 'neutral'">
+                      {{ node.account.aceitaLancamento ? 'Analítica' : 'Sintética' }}
+                    </apex-status-badge>
+                  </td>
+                  <td>
+                    <span class="status-pill" [class.active]="node.account.ativo" [class.inactive]="!node.account.ativo">
+                      {{ node.account.ativo ? 'Ativa' : 'Inativa' }}
+                    </span>
+                  </td>
+                  @if (canMutate) {
+                    <td>
+                      <div class="table-actions">
+                        <ion-button
+                          size="small"
+                          fill="clear"
+                          (click)="editAccount.emit(node.account)"
+                          aria-label="Editar conta gerencial"
+                          title="Editar"
+                        >
+                          <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+                        </ion-button>
+                        <ion-button
+                          size="small"
+                          fill="clear"
+                          [color]="node.account.ativo ? 'danger' : 'success'"
+                          (click)="toggleStatus.emit(node.account)"
+                          [attr.aria-label]="node.account.ativo ? 'Inativar conta gerencial' : 'Ativar conta gerencial'"
+                          [title]="node.account.ativo ? 'Inativar' : 'Ativar'"
+                        >
+                          <ion-icon
+                            slot="icon-only"
+                            [name]="node.account.ativo ? 'ban-outline' : 'checkmark-circle-outline'"
+                          ></ion-icon>
+                        </ion-button>
+                      </div>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <div class="group-stack">
+          @for (group of groupedPlanoContas; track group.grupo) {
+            <section class="dre-group">
+              <header class="dre-group-head">
+                <h3>{{ group.label }}</h3>
+                <ion-badge color="medium">{{ group.accounts.length }}</ion-badge>
+              </header>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Código</th>
+                      <th>Conta</th>
+                      <th>Tipo / Natureza</th>
+                      <th>Custo</th>
+                      <th>Lançamento</th>
+                      <th>Status</th>
+                      @if (canMutate) {
+                        <th>Ações</th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (conta of group.accounts; track conta.idPlanoConta) {
+                      <tr>
+                        <td><strong>{{ conta.codigo }}</strong></td>
+                        <td>
+                          <strong>{{ conta.nome }}</strong>
+                          @if (conta.descricao) {
+                            <small>{{ conta.descricao }}</small>
+                          }
+                          @if (conta.sistemaPadrao) {
+                            <small class="padrao-tag">Padrão do sistema</small>
+                          }
+                        </td>
+                        <td>
+                          <span>{{ conta.tipoConta }}</span>
+                          <small>{{ conta.natureza }}</small>
+                        </td>
+                        <td>{{ conta.classificacaoCusto }}</td>
+                        <td>
+                          <apex-status-badge [tone]="conta.aceitaLancamento ? 'primary' : 'neutral'">
+                            {{ conta.aceitaLancamento ? 'Analítica' : 'Sintética' }}
+                          </apex-status-badge>
+                        </td>
+                        <td>
+                          <span class="status-pill" [class.active]="conta.ativo" [class.inactive]="!conta.ativo">
+                            {{ conta.ativo ? 'Ativa' : 'Inativa' }}
+                          </span>
+                        </td>
+                        @if (canMutate) {
+                          <td>
+                            <div class="table-actions">
+                              <ion-button
+                                size="small"
+                                fill="clear"
+                                (click)="editAccount.emit(conta)"
+                                aria-label="Editar conta gerencial"
+                                title="Editar"
+                              >
+                                <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+                              </ion-button>
+                              <ion-button
+                                size="small"
+                                fill="clear"
+                                [color]="conta.ativo ? 'danger' : 'success'"
+                                (click)="toggleStatus.emit(conta)"
+                                [attr.aria-label]="conta.ativo ? 'Inativar conta gerencial' : 'Ativar conta gerencial'"
+                                [title]="conta.ativo ? 'Inativar' : 'Ativar'"
+                              >
+                                <ion-icon
+                                  slot="icon-only"
+                                  [name]="conta.ativo ? 'ban-outline' : 'checkmark-circle-outline'"
+                                ></ion-icon>
+                              </ion-button>
+                            </div>
+                          </td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          }
+        </div>
+      }
+    </ion-card-content>
+  </ion-card>
+
+  @if (canMutate) {
+    <ion-card class="data-card form-card">
+      <ion-card-header>
+        <ion-card-title>{{ editingPlanoId ? 'Editar Conta Gerencial' : 'Nova Conta Gerencial' }}</ion-card-title>
+        <ion-card-subtitle>Vincule o grupo DRE e se a conta aceita lançamentos diretos.</ion-card-subtitle>
+      </ion-card-header>
+      <ion-card-content>
+        <form class="stack" [formGroup]="planoForm" (ngSubmit)="save.emit()">
+          <ion-input label="Código" labelPlacement="stacked" formControlName="codigo" placeholder="Ex.: 4.1.01"></ion-input>
+          <ion-input label="Nome" labelPlacement="stacked" formControlName="nome" placeholder="Ex.: Aluguel da Loja"></ion-input>
+          <ion-input label="Descrição" labelPlacement="stacked" formControlName="descricao" placeholder="Opcional"></ion-input>
+
+          <ion-select label="Conta pai" labelPlacement="stacked" formControlName="contaPaiId">
+            <ion-select-option [value]="null">Nenhuma (conta raiz)</ion-select-option>
+            @for (conta of planoContas; track conta.idPlanoConta) {
+              @if (conta.idPlanoConta !== editingPlanoId) {
+                <ion-select-option [value]="conta.idPlanoConta">{{ conta.codigo }} - {{ conta.nome }}</ion-select-option>
+              }
+            }
+          </ion-select>
+
+          <ion-select label="Tipo da conta" labelPlacement="stacked" formControlName="tipoConta">
+            @for (opt of tipoContaOptions; track opt.value) {
+              <ion-select-option [value]="opt.value">{{ opt.label }}</ion-select-option>
+            }
+          </ion-select>
+
+          <ion-select label="Natureza" labelPlacement="stacked" formControlName="natureza">
+            @for (opt of naturezaOptions; track opt.value) {
+              <ion-select-option [value]="opt.value">{{ opt.label }}</ion-select-option>
+            }
+          </ion-select>
+
+          <ion-select label="Classificação de custo" labelPlacement="stacked" formControlName="classificacaoCusto">
+            @for (opt of classificacaoCustoOptions; track opt.value) {
+              <ion-select-option [value]="opt.value">{{ opt.label }}</ion-select-option>
+            }
+          </ion-select>
+
+          <ion-select label="Grupo DRE" labelPlacement="stacked" formControlName="grupoDre">
+            @for (opt of grupoDreOptions; track opt.value) {
+              <ion-select-option [value]="opt.value">{{ opt.label }}</ion-select-option>
+            }
+          </ion-select>
+
+          <ion-input label="Ordem de exibição" labelPlacement="stacked" type="number" formControlName="ordemExibicao"></ion-input>
+
+          <ion-item lines="none" class="checkbox-row">
+            <ion-checkbox formControlName="aceitaLancamento">Aceita lançamento direto (analítica)</ion-checkbox>
+          </ion-item>
+
+          <div class="form-actions">
+            <ion-button type="submit" expand="block" [disabled]="saving">
+              {{ editingPlanoId ? 'Salvar Conta' : 'Criar Conta' }}
+            </ion-button>
+            <ion-button type="button" expand="block" fill="outline" (click)="resetForm.emit()">
+              Limpar
+            </ion-button>
+          </div>
+        </form>
+      </ion-card-content>
+    </ion-card>
+  }
+</section>

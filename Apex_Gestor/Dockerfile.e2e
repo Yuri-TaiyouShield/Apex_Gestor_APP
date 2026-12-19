@@ -1,0 +1,16 @@
+# Runner Playwright E2E isolado por digest SHA-256, compatível com Windows/macOS/Linux sem depender de node_modules do host
+FROM mcr.microsoft.com/playwright:v1.61.0-noble@sha256:57b65fdc9ceabe0ef613124c7bbe2babcf9362c4d85e382fe3b03604e84b428a
+
+WORKDIR /opt/pw
+RUN npm init -y >/dev/null 2>&1 \
+  && npm install --no-audit --no-fund --save-exact @playwright/test@1.61.0 \
+  && chown -R 1001:1001 /opt/pw
+
+WORKDIR /work
+USER 1001:1001
+
+ENV NODE_PATH=/opt/pw/node_modules \
+    PATH="/opt/pw/node_modules/.bin:${PATH}" \
+    PLAYWRIGHT_CHANNEL="" \
+    APEX_E2E_OUTPUT_DIR="/tmp/pw-results" \
+    APEX_E2E_REPORT_DIR="/tmp/pw-report"

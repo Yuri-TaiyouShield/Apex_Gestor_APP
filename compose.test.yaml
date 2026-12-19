@@ -1,0 +1,85 @@
+name: apex-gestor-test
+
+services:
+  apex-db:
+    restart: "no"
+    tmpfs:
+      - /var/lib/mysql
+    ports:
+      - "127.0.0.1:${TEST_DB_PORT:-2715}:3306"
+    networks:
+      - apex_net
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "test"
+
+  backend-api:
+    restart: "no"
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      APEX_SEED_HOMOLOGACAO: "true"
+      APEX_CORS_ALLOWED_ORIGINS: http://localhost:*,https://localhost:*,http://127.0.0.1:*,https://127.0.0.1:*,http://web-staff:8080,http://web-client:8080,app://localhost,ionic://localhost,capacitor://localhost
+    ports:
+      - "127.0.0.1:${TEST_API_PORT:-18080}:8080"
+    networks:
+      - apex_net
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "test"
+
+  web-client:
+    restart: "no"
+    ports:
+      - "127.0.0.1:${TEST_WEB_PORT:-14200}:8080"
+    networks:
+      - apex_net
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "test"
+
+  web-staff:
+    profiles: ["e2e"]
+    restart: "no"
+    ports:
+      - "127.0.0.1:${TEST_WEB_STAFF_PORT:-14201}:8080"
+    networks:
+      - apex_net
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "test"
+
+  playwright-e2e:
+    build:
+      context: ./Apex_Gestor
+      dockerfile: Dockerfile.e2e
+    profiles: ["e2e"]
+    working_dir: /work
+    depends_on:
+      backend-api:
+        condition: service_healthy
+      web-client:
+        condition: service_healthy
+      web-staff:
+        condition: service_healthy
+    environment:
+      APEX_E2E_BASE_URL: http://web-staff:8080
+      APEX_E2E_API_URL: http://backend-api:8080
+      PLAYWRIGHT_CHANNEL: ""
+      APEX_E2E_OUTPUT_DIR: ${APEX_E2E_OUTPUT_DIR:-/tmp/pw-results}
+      APEX_E2E_REPORT_DIR: ${APEX_E2E_REPORT_DIR:-/tmp/pw-report}
+    volumes:
+      - ./Apex_Gestor/playwright.config.ts:/work/playwright.config.ts:ro
+      - ./Apex_Gestor/e2e:/work/e2e:ro
+      - ${APEX_E2E_ARTIFACTS_DIR:-./Apex_Gestor/playwright-artifacts}:/work/artifacts:rw
+    shm_size: "1gb"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=1024m,uid=1001,gid=1001,mode=0700
+    networks:
+      - apex_net
+    security_opt:
+      - no-new-privileges:true
+    command: ["playwright", "test"]
+
+networks:
+  apex_net:
+    driver: bridge

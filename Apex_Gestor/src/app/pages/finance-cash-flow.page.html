@@ -1,0 +1,344 @@
+<ion-content>
+  <div class="cf-shell">
+    <apex-page-header
+      kicker="Lote 3 • Regime de Caixa & Tesouraria"
+      title="Central de Fluxo de Caixa, Liquidez e Conciliação"
+      subtitle="Visão integrada do caixa realizado, obrigações e recebíveis previstos, projeções de 7 a 90 dias, simulador de liquidez e conciliação bancária/cartões conectada à DRE Gerencial."
+      [breadcrumbs]="breadcrumbs"
+    >
+      <div class="cf-header-controls">
+        <div class="cf-header-badges">
+          <apex-status-badge tone="info">
+            {{ painel()?.consolidadoEmpresa ? 'Consolidado Multiloja' : painel()?.filialNome || 'Escopo Filial Ativa' }}
+          </apex-status-badge>
+          @if (simulacaoAtiva()) {
+            <apex-status-badge tone="warning">Modo Simulação Ativo (Somente Leitura)</apex-status-badge>
+          }
+        </div>
+
+        <div class="cf-header-actions">
+          <a routerLink="/finance/dre" class="btn btn--ghost">DRE Gerencial</a>
+          <a routerLink="/finance/foundation" class="btn btn--ghost">Fundação Financeira</a>
+          <button type="button" class="btn btn--primary" (click)="recarregarTudo()" [disabled]="carregando()">
+            {{ carregando() ? 'Atualizando...' : 'Atualizar Caixa' }}
+          </button>
+        </div>
+      </div>
+    </apex-page-header>
+
+    @if (mensagemSucesso()) {
+      <div class="alert alert--success" role="status">
+        <span>{{ mensagemSucesso() }}</span>
+        <button type="button" class="alert__close" aria-label="Fechar aviso" (click)="mensagemSucesso.set(null)">×</button>
+      </div>
+    }
+
+    @if (erro()) {
+      <apex-error-summary
+        title="Não foi possível concluir a operação"
+        [message]="erro()!"
+        [errors]="erroDetails()"
+        [traceId]="erroTraceId()"
+      />
+    }
+
+    <section class="cf-filters card" aria-label="Filtros do fluxo de caixa">
+      <div class="cf-filters__grid">
+        <label class="field">
+          <span>Data Inicial</span>
+          <input type="date" [(ngModel)]="filtroDataInicio" (change)="aplicarFiltros()" />
+        </label>
+
+        <label class="field">
+          <span>Data Final</span>
+          <input type="date" [(ngModel)]="filtroDataFim" (change)="aplicarFiltros()" />
+        </label>
+
+        <label class="field">
+          <span>Conta / Caixa / Adquirente</span>
+          <select [(ngModel)]="filtroContaFinanceiraId" (change)="aplicarFiltros()">
+            <option [ngValue]="null">Todas as contas da empresa/filial</option>
+            @for (conta of painel()?.contasFinanceiras ?? []; track conta.idContaFinanceira) {
+              <option [ngValue]="conta.idContaFinanceira">
+                {{ conta.codigo }} — {{ conta.nome }} ({{ formatCurrency(conta.saldoAtual) }})
+              </option>
+            }
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Centro de Custo</span>
+          <select [(ngModel)]="filtroCentroCustoId" (change)="aplicarFiltros()">
+            <option [ngValue]="null">Todos os centros de custo</option>
+            @for (cc of centrosCusto(); track cc.idCentroCusto) {
+              <option [ngValue]="cc.idCentroCusto">{{ cc.codigo }} — {{ cc.nome }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="field field--checkbox">
+          <input type="checkbox" [(ngModel)]="filtroConsolidarFiliais" (change)="aplicarFiltros()" />
+          <span>Consolidar todas as filiais da empresa</span>
+        </label>
+      </div>
+    </section>
+
+    @if (painel(); as p) {
+      <section class="cf-kpis" aria-label="Indicadores de disponibilidade e fluxo de caixa">
+        <article class="kpi-card kpi-card--highlight">
+          <span class="kpi-card__label">Disponibilidade Imediata (Saldo Atual)</span>
+          <strong class="kpi-card__value" [class.text-danger]="p.saldoFinalRealizado < 0">
+            {{ formatCurrency(p.saldoFinalRealizado) }}
+          </strong>
+          <small class="kpi-card__meta">
+            Saldo inicial realizado: {{ formatCurrency(p.saldoInicialRealizado) }}
+          </small>
+        </article>
+
+        <article class="kpi-card">
+          <span class="kpi-card__label">Entradas Realizadas no Período</span>
+          <strong class="kpi-card__value text-success">{{ formatCurrency(p.entradasRealizadasPeriodo) }}</strong>
+          <small class="kpi-card__meta">
+            Saídas realizadas: {{ formatCurrency(p.saidasRealizadasPeriodo) }}
+          </small>
+        </article>
+
+        <article class="kpi-card">
+          <span class="kpi-card__label">Geração Líquida de Caixa (Realizado)</span>
+          <strong
+            class="kpi-card__value"
+            [class.text-success]="p.geracaoLiquidaCaixaRealizado >= 0"
+            [class.text-danger]="p.geracaoLiquidaCaixaRealizado < 0"
+          >
+            {{ formatCurrency(p.geracaoLiquidaCaixaRealizado) }}
+          </strong>
+          <small class="kpi-card__meta">
+            Transf. internas neutras: {{ formatCurrency(p.transferenciasInternasVolume) }} • Estornos:
+            {{ formatCurrency(p.totalEstornosPeriodo) }}
+          </small>
+        </article>
+
+        <article class="kpi-card">
+          <span class="kpi-card__label">Recebíveis Previstos (A Vencer / Vencidos)</span>
+          <strong class="kpi-card__value">{{ formatCurrency(p.entradasPrevistasPendentes) }}</strong>
+          <small class="kpi-card__meta text-danger">
+            Inadimplência vencida: {{ formatCurrency(p.entradasPrevistasVencidas) }}
+          </small>
+        </article>
+
+        <article class="kpi-card">
+          <span class="kpi-card__label">Obrigações Previstas (A Vencer / Vencidas)</span>
+          <strong class="kpi-card__value">{{ formatCurrency(p.saidasPrevistasPendentes) }}</strong>
+          <small class="kpi-card__meta text-danger">
+            Obrigações em atraso: {{ formatCurrency(p.saidasPrevistasVencidas) }}
+          </small>
+        </article>
+
+        <article class="kpi-card">
+          <span class="kpi-card__label">Repasses de Cartão Previstos (Líquido)</span>
+          <strong class="kpi-card__value">
+            {{ formatCurrency(p.diagnosticoLiquidez.repassesCartaoPendentesLiquido) }}
+          </strong>
+          <small class="kpi-card__meta">
+            Bruto {{ formatCurrency(p.diagnosticoLiquidez.repassesCartaoPendentesBruto) }} • Taxas
+            {{ formatCurrency(p.diagnosticoLiquidez.taxasCartaoPrevistas) }}
+          </small>
+        </article>
+      </section>
+
+      <section class="cf-diagnostico card" aria-label="Diagnóstico de liquidez e conexão com DRE">
+        <div class="cf-diagnostico__header">
+          <div>
+            <span
+              class="status-pill"
+              [class.status-pill--saudavel]="p.diagnosticoLiquidez.nivelSaudeLiquidez === 'SAUDAVEL'"
+              [class.status-pill--atencao]="p.diagnosticoLiquidez.nivelSaudeLiquidez === 'ATENCAO'"
+              [class.status-pill--critico]="p.diagnosticoLiquidez.nivelSaudeLiquidez === 'CRITICO'"
+            >
+              Saúde de Liquidez: {{ p.diagnosticoLiquidez.nivelSaudeLiquidez }}
+            </span>
+            <h2>{{ p.diagnosticoLiquidez.mancheteExecutiva }}</h2>
+          </div>
+          <div class="cf-diagnostico__metrics">
+            <div>
+              <small>Entradas 30d</small>
+              <strong>{{ formatCurrency(p.diagnosticoLiquidez.entradasPrevistas30Dias) }}</strong>
+            </div>
+            <div>
+              <small>Obrigações 30d</small>
+              <strong>{{ formatCurrency(p.diagnosticoLiquidez.obrigacoesPrevistas30Dias) }}</strong>
+            </div>
+            <div>
+              <small>Inadimplência</small>
+              <strong>{{ p.diagnosticoLiquidez.taxaInadimplenciaPercentual | number:'1.1-2' }}%</strong>
+            </div>
+            <div>
+              <small>Margem Segura Investimento</small>
+              <strong class="text-success">{{ formatCurrency(p.diagnosticoLiquidez.margemSegurancaInvestimento) }}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="cf-diagnostico__dre-bridge">
+          <div class="dre-bridge__box">
+            <span>Resultado Econômico DRE (Competência)</span>
+            <strong [class.text-danger]="p.diagnosticoLiquidez.resultadoEconomicoDrePeriodo < 0">
+              {{ formatCurrency(p.diagnosticoLiquidez.resultadoEconomicoDrePeriodo) }}
+            </strong>
+          </div>
+          <div class="dre-bridge__vs">×</div>
+          <div class="dre-bridge__box">
+            <span>Geração Operacional de Caixa (Realizado)</span>
+            <strong [class.text-danger]="p.diagnosticoLiquidez.geracaoCaixaOperacionalPeriodo < 0">
+              {{ formatCurrency(p.diagnosticoLiquidez.geracaoCaixaOperacionalPeriodo) }}
+            </strong>
+          </div>
+          <p class="dre-bridge__explanation">
+            {{ p.diagnosticoLiquidez.explicacaoDreVsCaixa }}
+          </p>
+        </div>
+
+        <div class="cf-diagnostico__columns">
+          <div>
+            <h3>Alertas de Liquidez</h3>
+            <ul class="clean-list">
+              @for (alerta of p.diagnosticoLiquidez.alertasRiscoLiquidez; track alerta) {
+                <li>⚠️ {{ alerta }}</li>
+              } @empty {
+                <li>✅ Nenhum alerta crítico de ruptura de liquidez identificado no horizonte atual.</li>
+              }
+            </ul>
+          </div>
+
+          <div>
+            <h3>Contas que Mais Pressionam o Caixa</h3>
+            <ul class="clean-list">
+              @for (conta of p.diagnosticoLiquidez.contasComprometendoCaixa; track conta) {
+                <li>📌 {{ conta }}</li>
+              } @empty {
+                <li>Sem concentração atípica de saídas no período.</li>
+              }
+            </ul>
+          </div>
+
+          <div>
+            <h3>Recomendações Baseadas em Dados</h3>
+            <ul class="clean-list">
+              @for (rec of p.diagnosticoLiquidez.recomendacoesGerenciais; track rec) {
+                <li>💡 {{ rec }}</li>
+              }
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <nav class="cf-tabs" role="tablist" aria-label="Visões do Fluxo de Caixa">
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="abaAtiva() === 'realizado'"
+          [class.active]="abaAtiva() === 'realizado'"
+          (click)="abaAtiva.set('realizado')"
+        >
+          1. Caixa Realizado & Contas ({{ p.movimentacoesRealizadas.length }})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="abaAtiva() === 'previsto'"
+          [class.active]="abaAtiva() === 'previsto'"
+          (click)="abaAtiva.set('previsto')"
+        >
+          2. Caixa Previsto & Parcelas ({{ p.itensPrevistos.length }})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="abaAtiva() === 'projetado'"
+          [class.active]="abaAtiva() === 'projetado'"
+          (click)="abaAtiva.set('projetado')"
+        >
+          3. Caixa Projetado (7–90d) & Simulador
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="abaAtiva() === 'calendario'"
+          [class.active]="abaAtiva() === 'calendario'"
+          (click)="abaAtiva.set('calendario')"
+        >
+          4. Calendário Financeiro ({{ p.calendarioFinanceiro.length }} dias)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="abaAtiva() === 'conciliacao'"
+          [class.active]="abaAtiva() === 'conciliacao'"
+          (click)="selecionarAbaConciliacao()"
+        >
+          5. Conciliação Bancária, Caixa e Cartões
+        </button>
+      </nav>
+
+      @if (abaAtiva() === 'realizado') {
+        <app-cash-flow-realizado-tab
+          [podeEditar]="podeEditar()"
+          [contasFinanceiras]="p.contasFinanceiras"
+          [movimentacoes]="p.movimentacoesRealizadas"
+          [novaContaForm]="novaContaForm"
+          [transferenciaForm]="transferenciaForm"
+          (bootstrapContas)="executarBootstrapContas()"
+          (criarConta)="criarNovaContaFinanceira()"
+          (transferir)="realizarTransferencia()"
+          (estornar)="estornarMovimentacao($event)"
+        />
+      }
+
+      @if (abaAtiva() === 'previsto') {
+        <app-cash-flow-previsto-tab
+          [podeEditar]="podeEditar()"
+          [contasFinanceiras]="p.contasFinanceiras"
+          [itensPrevistosFiltrados]="itensPrevistosFiltrados()"
+          [itemSelecionadoBaixa]="itemSelecionadoBaixa()"
+          [filtroNaturezaPrevisto]="filtroNaturezaPrevisto()"
+          [filtroPrazoPrevisto]="filtroPrazoPrevisto()"
+          [parcelasForm]="parcelasForm"
+          [baixaForm]="baixaForm"
+          (gerarParcelas)="gerarParcelas()"
+          (confirmarBaixa)="confirmarBaixaTitulo()"
+          (cancelarBaixa)="itemSelecionadoBaixa.set(null)"
+          (prepararBaixa)="prepararBaixaTitulo($event)"
+          (filtroNaturezaChange)="filtroNaturezaPrevisto.set($event)"
+          (filtroPrazoChange)="filtroPrazoPrevisto.set($event)"
+        />
+      }
+
+      @if (abaAtiva() === 'projetado') {
+        <app-cash-flow-projetado-tab
+          [simulacaoAtiva]="simulacaoAtiva()"
+          [filtroCenarioProjecao]="filtroCenarioProjecao()"
+          [cenariosFiltrados]="cenariosFiltrados()"
+          [simulacaoForm]="simulacaoForm"
+          (executarSimulacao)="executarSimulacao()"
+          (limparSimulacao)="limparSimulacao()"
+          (filtroCenarioChange)="filtroCenarioProjecao.set($event)"
+        />
+      }
+
+      @if (abaAtiva() === 'calendario') {
+        <app-cash-flow-calendario-tab [calendario]="p.calendarioFinanceiro" />
+      }
+
+      @if (abaAtiva() === 'conciliacao') {
+        <app-cash-flow-conciliacao-tab
+          [podeEditar]="podeEditar()"
+          [contasFinanceiras]="p.contasFinanceiras"
+          [conciliacao]="conciliacao()"
+          [importacaoForm]="importacaoForm"
+          (importarExtrato)="importarExtrato()"
+          (resolverManual)="resolverConciliacaoManual($event.item, $event.novoStatus)"
+        />
+      }
+    }
+  </div>
+</ion-content>

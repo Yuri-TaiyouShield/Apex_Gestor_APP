@@ -1,0 +1,67 @@
+name: apex-gestor-dev
+
+services:
+  apex-db:
+    container_name: apex-gestor-banco-de-dados
+    ports:
+      - "127.0.0.1:${HOST_DB_PORT:-2705}:3306"
+    volumes:
+      - apex_mysql_dev_data:/var/lib/mysql
+    networks:
+      - apex_net
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "dev"
+
+  rabbitmq:
+    container_name: apex-gestor-rabbitmq
+    ports:
+      - "127.0.0.1:${HOST_RABBIT_PORT:-5672}:5672"
+      - "127.0.0.1:${HOST_RABBIT_MGMT_PORT:-15672}:15672"
+    networks:
+      - apex_net
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "dev"
+
+  backend-api:
+    container_name: apex-gestor-back-end
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      APEX_SEED_HOMOLOGACAO: ${APEX_SEED_HOMOLOGACAO:-true}
+    ports:
+      - "127.0.0.1:${HOST_API_PORT:-8080}:8080"
+    networks:
+      - apex_net
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "dev"
+
+  web-client:
+    container_name: apex-gestor-web-client
+    profiles: ["client"]
+    ports:
+      - "127.0.0.1:${HOST_WEB_CLIENT_PORT:-4201}:8080"
+    networks:
+      - apex_net
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "dev"
+
+  web-staff:
+    container_name: apex-gestor-front-end
+    profiles: !reset []
+    ports:
+      - "127.0.0.1:${HOST_WEB_STAFF_PORT:-4200}:8080"
+    networks:
+      - apex_net
+    labels:
+      com.apex.gestor.managed: "true"
+      com.apex.gestor.env: "dev"
+
+networks:
+  apex_net:
+    driver: bridge
+
+volumes:
+  apex_mysql_dev_data:

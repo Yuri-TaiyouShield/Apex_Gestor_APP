@@ -47,4 +47,4 @@ docker compose up -d --build
 | `docs/der-apex-gestor.mmd` | `docs/database/der-apex-gestor.mmd` |
 | `docs/upgrade-admcalc-financeiro.sql` | `docs/database/migrations-reference/upgrade-admcalc-financeiro.sql` |
 | `docs/upgrade-license-entitlements.sql` | `docs/database/migrations-reference/upgrade-license-entitlements.sql` |
-| `webserver01.sh` | `scripts/legacy-webserver01.sh` |
+| `webserver01.sh` | Removido na Fase 1 do `ApexInfrastructureManager` (substituido pela stack Docker containerizada) |
