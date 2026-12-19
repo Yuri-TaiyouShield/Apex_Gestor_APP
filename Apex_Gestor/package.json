@@ -51,7 +51,7 @@
     "zone.js": "0.15.1"
   },
   "devDependencies": {
-    "@angular/build": "21.2.32",
+    "@angular/build": "22.3.1",
     "@angular/cli": "21.2.32",
     "@angular/compiler-cli": "21.2.27",
     "@capacitor/android": "8.6.3",
