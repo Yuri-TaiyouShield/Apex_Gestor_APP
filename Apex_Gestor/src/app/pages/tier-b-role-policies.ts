@@ -1,0 +1,50 @@
+import { ApexRole } from '../core/models';
+
+export interface EntityRolePolicy {
+  view: ApexRole[];
+  create: ApexRole[];
+  edit: ApexRole[];
+  disable: ApexRole[];
+}
+
+const BASE_MANAGERS: ApexRole[] = [
+  'ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN', 'ROLE_ADMINISTRACAO',
+  'ROLE_GERENTE', 'ROLE_GESTOR'
+];
+const FINANCE_AUDIT: ApexRole[] = ['ROLE_FINANCEIRO', 'ROLE_FINANCAS', 'ROLE_AUDITOR', 'ROLE_CONTADOR'];
+const FINANCE_OPS: ApexRole[] = ['ROLE_FINANCEIRO', 'ROLE_FINANCAS'];
+
+export const PRODUCT_CREATE_ROLES: ApexRole[] = [...BASE_MANAGERS];
+export const PRODUCT_EDIT_ROLES: ApexRole[] = [...BASE_MANAGERS, 'ROLE_SUPERVISOR'];
+export const PRODUCT_VIEW_ROLES: ApexRole[] = [
+  ...BASE_MANAGERS, 'ROLE_ADMIN_MASTER', 'ROLE_VENDEDOR', 'ROLE_CAIXA',
+  ...FINANCE_AUDIT, 'ROLE_SUPERVISOR', 'ROLE_DESPACHANTE', 'ROLE_ESTOQUISTA'
+];
+
+export const SUPPLIER_WRITE_ROLES: ApexRole[] = [...BASE_MANAGERS];
+export const SUPPLIER_VIEW_ROLES: ApexRole[] = [
+  ...BASE_MANAGERS, 'ROLE_ADMIN_MASTER', ...FINANCE_AUDIT, 'ROLE_SUPERVISOR', 'ROLE_DESPACHANTE'
+];
+
+export const USER_VIEW_ROLES: ApexRole[] = [...BASE_MANAGERS, 'ROLE_ADMIN_MASTER'];
+export const USER_MANAGE_ROLES: ApexRole[] = ['ROLE_SYSADMIN', 'ROLE_DONO', 'ROLE_DONO_GERENTE', 'ROLE_ADMIN_MASTER'];
+
+export const EXPENSE_VIEW_ROLES: ApexRole[] = [...BASE_MANAGERS, 'ROLE_ADMIN_MASTER', ...FINANCE_AUDIT];
+export const EXPENSE_MANAGE_ROLES: ApexRole[] = [...BASE_MANAGERS, ...FINANCE_OPS];
+
+export const PAYMENT_CONDITION_VIEW_ROLES = EXPENSE_VIEW_ROLES;
+export const PAYMENT_CONDITION_MANAGE_ROLES = EXPENSE_MANAGE_ROLES;
+
+const CATALOG_VIEW: ApexRole[] = [
+  ...BASE_MANAGERS, 'ROLE_ADMIN_MASTER', 'ROLE_FINANCEIRO', 'ROLE_AUDITOR', 'ROLE_CONTADOR', 'ROLE_SUPERVISOR'
+];
+const EXPENSE_TYPE_WRITE: ApexRole[] = [...EXPENSE_MANAGE_ROLES, 'ROLE_CONTADOR'];
+
+export const TIER_B_ROLE_POLICIES: Record<string, EntityRolePolicy> = {
+  categories: { view: CATALOG_VIEW, create: PRODUCT_EDIT_ROLES, edit: PRODUCT_EDIT_ROLES, disable: BASE_MANAGERS },
+  productGroups: { view: CATALOG_VIEW, create: PRODUCT_EDIT_ROLES, edit: PRODUCT_EDIT_ROLES, disable: BASE_MANAGERS },
+  paymentMethods: { view: EXPENSE_VIEW_ROLES, create: EXPENSE_MANAGE_ROLES, edit: EXPENSE_MANAGE_ROLES, disable: EXPENSE_MANAGE_ROLES },
+  expenseTypes: { view: EXPENSE_VIEW_ROLES, create: EXPENSE_TYPE_WRITE, edit: EXPENSE_TYPE_WRITE, disable: [] },
+  menus: { view: USER_VIEW_ROLES, create: USER_VIEW_ROLES, edit: USER_VIEW_ROLES, disable: USER_VIEW_ROLES },
+  profiles: { view: USER_VIEW_ROLES, create: USER_VIEW_ROLES, edit: USER_VIEW_ROLES, disable: USER_VIEW_ROLES }
+};

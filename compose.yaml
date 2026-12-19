@@ -1,0 +1,178 @@
+services:
+  apex-db:
+    image: mysql:8.4.0@sha256:dab7049abafe3a0e12cbe5e49050cf149881c0cd9665c289e5808b9dad39c9e0
+    restart: unless-stopped
+    entrypoint:
+      - sh
+      - -eu
+      - -c
+      - |
+        if [ "$${MYSQL_USER:-}" = "root" ] || [ -z "$${MYSQL_USER:-}" ]; then
+          MYSQL_USER="apex_app"
+          export MYSQL_USER
+        fi
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command: ["mysqld"]
+    volumes:
+      - ./infra/mysql/my-pitr.cnf:/etc/mysql/conf.d/my-pitr.cnf:ro
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-apex_db}
+      MYSQL_USER: ${CONTAINER_DB_USERNAME:-apex_app}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no .env ou ambiente}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-${DB_PASSWORD:?Defina DB_PASSWORD no .env ou ambiente}}
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          U="$${MYSQL_USER:-apex_app}"
+          if [ "$$U" = "root" ]; then U="apex_app"; fi
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysqladmin ping -h 127.0.0.1 -u"$$U" --silent
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  rabbitmq:
+    image: rabbitmq:4.0-management-alpine@sha256:4d9d1409c47e44d2aaab7ef1ae8215431c74816c6b6dbd5a4660969803bc373e
+    profiles: ["messaging"]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-apex_mq}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-${DB_PASSWORD:?Defina senha para messaging}}
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  backend-api:
+    build:
+      context: ./Apex-Gestordemo
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    entrypoint:
+      - sh
+      - -eu
+      - -c
+      - |
+        if [ "$${DB_USERNAME:-}" = "root" ] || [ -z "$${DB_USERNAME:-}" ]; then
+          DB_USERNAME="apex_app"
+          export DB_USERNAME
+        fi
+        exec java -Djava.io.tmpdir=/tmp -jar /app/apex-gestor-api.jar "$$@"
+      - --
+    environment:
+      PORT: "8080"
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=40.0 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/heapdump.hprof}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      DB_SSL_MODE: ${DB_SSL_MODE:-DISABLED}
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: ${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:-true}
+      DB_URL: ${DB_URL:-jdbc:mysql://apex-db:3306/${DB_NAME:-apex_db}?sslMode=${DB_SSL_MODE:-DISABLED}&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:-true}&serverTimezone=UTC&characterEncoding=utf8&useUnicode=true}
+      DB_HOST: apex-db
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME:-apex_db}
+      DB_USERNAME: ${CONTAINER_DB_USERNAME:-apex_app}
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no .env ou ambiente}
+      JPA_DDL_AUTO: validate
+      FLYWAY_ENABLED: "true"
+      FLYWAY_LOCATIONS: ${FLYWAY_LOCATIONS:-classpath:db/migration-mysql}
+      APEX_SECURITY_REQUIRE_AUTH: "true"
+      APEX_JWT_SECRET: ${APEX_JWT_SECRET:?Defina APEX_JWT_SECRET (min 32 chars) no .env ou ambiente}
+      APEX_JWT_ISSUER: ${APEX_JWT_ISSUER:-apex-gestor}
+      APEX_JWT_AUDIENCE: ${APEX_JWT_AUDIENCE:-apex-api}
+      APEX_CORS_ALLOWED_ORIGINS: ${APEX_CORS_ALLOWED_ORIGINS:-http://localhost:*,https://localhost:*,http://127.0.0.1:*,https://127.0.0.1:*,app://localhost,ionic://localhost,capacitor://localhost}
+      APEX_SEED_HOMOLOGACAO: ${APEX_SEED_HOMOLOGACAO:-false}
+      APEX_MESSAGING_RABBIT_ENABLED: ${APEX_MESSAGING_RABBIT_ENABLED:-false}
+      MANAGEMENT_HEALTH_RABBIT_ENABLED: ${MANAGEMENT_HEALTH_RABBIT_ENABLED:-false}
+      SPRING_RABBITMQ_AUTO_STARTUP: ${SPRING_RABBITMQ_AUTO_STARTUP:-false}
+      SPRING_RABBITMQ_HOST: ${SPRING_RABBITMQ_HOST:-rabbitmq}
+      SPRING_RABBITMQ_PORT: ${SPRING_RABBITMQ_PORT:-5672}
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-apex_mq}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASS:-${DB_PASSWORD}}
+    depends_on:
+      apex-db:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "java", "-cp", "/app", "HealthProbe"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 45s
+
+  web-client:
+    build:
+      context: ./Apex_Gestor
+      dockerfile: Dockerfile
+      args:
+        BUILD_SCRIPT: build:web:client:secure
+    restart: unless-stopped
+    environment:
+      APEX_BACKEND_HOST: backend-api
+      APEX_BACKEND_PORT: "8080"
+    depends_on:
+      backend-api:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+
+  web-staff:
+    build:
+      context: ./Apex_Gestor
+      dockerfile: Dockerfile
+      args:
+        BUILD_SCRIPT: build:web:secure
+    profiles: ["full"]
+    restart: unless-stopped
+    environment:
+      APEX_BACKEND_HOST: backend-api
+      APEX_BACKEND_PORT: "8080"
+    depends_on:
+      backend-api:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s

@@ -1,0 +1,160 @@
+<section class="foundation-toolbar toolbar-card">
+  <div class="toolbar-controls">
+    <apex-search-bar
+      [value]="centroSearch"
+      (valueChange)="centroSearchChange.emit($event)"
+      placeholder="Buscar centro de custo por código, nome ou tipo"
+      ariaLabel="Buscar centro de custo por código, nome ou tipo"
+      [debounceMs]="120"
+    />
+
+    <div class="inline-switches">
+      <ion-checkbox
+        [checked]="centroSomenteAtivos"
+        (ionChange)="toggleActiveFilter.emit($event.detail.checked)"
+      >
+        Somente ativos
+      </ion-checkbox>
+    </div>
+
+    @if (canMutate) {
+      <div class="toolbar-actions">
+        <ion-button fill="outline" (click)="bootstrap.emit()" [disabled]="saving">
+          <ion-icon slot="start" name="business-outline" aria-hidden="true"></ion-icon>
+          Inicializar Padrões
+        </ion-button>
+        <ion-button (click)="resetForm.emit()" [disabled]="saving">
+          <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
+          Novo Centro
+        </ion-button>
+      </div>
+    }
+  </div>
+</section>
+
+<section class="split-layout" [class.full-width]="!canMutate">
+  <ion-card class="data-card">
+    <ion-card-header>
+      <ion-card-title>Centros de Custo ({{ filteredCentros.length }})</ion-card-title>
+      <ion-card-subtitle>Unidades operacionais para rateio de receitas, despesas e rentabilidade.</ion-card-subtitle>
+    </ion-card-header>
+    <ion-card-content>
+      @if (filteredCentros.length === 0) {
+        <apex-empty-state
+          icon="business-outline"
+          title="Nenhum centro de custo encontrado"
+          description="Inicialize os centros padrão ou crie um novo centro de custo para a unidade."
+        >
+          @if (canMutate) {
+            <ion-button (click)="bootstrap.emit()" [disabled]="saving">
+              Inicializar Padrões
+            </ion-button>
+          }
+        </apex-empty-state>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Nome</th>
+                <th>Tipo Operacional</th>
+                <th>Responsável (ID)</th>
+                <th>Status</th>
+                @if (canMutate) {
+                  <th>Ações</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (cc of filteredCentros; track cc.idCentroCusto) {
+                <tr>
+                  <td><strong>{{ cc.codigo }}</strong></td>
+                  <td>
+                    <strong>{{ cc.nome }}</strong>
+                    @if (cc.descricao) {
+                      <small>{{ cc.descricao }}</small>
+                    }
+                  </td>
+                  <td>{{ cc.tipoOperacional }}</td>
+                  <td>{{ cc.responsavelUsuarioId ?? '-' }}</td>
+                  <td>
+                    <span class="status-pill" [class.active]="cc.ativo" [class.inactive]="!cc.ativo">
+                      {{ cc.ativo ? 'Ativo' : 'Inativo' }}
+                    </span>
+                  </td>
+                  @if (canMutate) {
+                    <td>
+                      <div class="table-actions">
+                        <ion-button
+                          size="small"
+                          fill="clear"
+                          (click)="editCentro.emit(cc)"
+                          aria-label="Editar centro de custo"
+                          title="Editar"
+                        >
+                          <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+                        </ion-button>
+                        <ion-button
+                          size="small"
+                          fill="clear"
+                          [color]="cc.ativo ? 'danger' : 'success'"
+                          (click)="toggleStatus.emit(cc)"
+                          [attr.aria-label]="cc.ativo ? 'Inativar centro de custo' : 'Ativar centro de custo'"
+                          [title]="cc.ativo ? 'Inativar' : 'Ativar'"
+                        >
+                          <ion-icon
+                            slot="icon-only"
+                            [name]="cc.ativo ? 'ban-outline' : 'checkmark-circle-outline'"
+                          ></ion-icon>
+                        </ion-button>
+                      </div>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </ion-card-content>
+  </ion-card>
+
+  @if (canMutate) {
+    <ion-card class="data-card form-card">
+      <ion-card-header>
+        <ion-card-title>{{ editingCentroId ? 'Editar Centro de Custo' : 'Novo Centro de Custo' }}</ion-card-title>
+        <ion-card-subtitle>Defina código único e tipo operacional.</ion-card-subtitle>
+      </ion-card-header>
+      <ion-card-content>
+        <form class="stack" [formGroup]="centroForm" (ngSubmit)="save.emit()">
+          <ion-input label="Código" labelPlacement="stacked" formControlName="codigo" placeholder="Ex.: CC-LOJA-01"></ion-input>
+          <ion-input label="Nome" labelPlacement="stacked" formControlName="nome" placeholder="Ex.: Matriz Comercial"></ion-input>
+          <ion-input label="Descrição" labelPlacement="stacked" formControlName="descricao" placeholder="Opcional"></ion-input>
+
+          <ion-select label="Tipo operacional" labelPlacement="stacked" formControlName="tipoOperacional">
+            @for (opt of tipoCentroCustoOptions; track opt.value) {
+              <ion-select-option [value]="opt.value">{{ opt.label }}</ion-select-option>
+            }
+          </ion-select>
+
+          <ion-input
+            label="ID do responsável (opcional)"
+            labelPlacement="stacked"
+            type="number"
+            formControlName="responsavelUsuarioId"
+          ></ion-input>
+
+          <div class="form-actions">
+            <ion-button type="submit" expand="block" [disabled]="saving">
+              {{ editingCentroId ? 'Salvar Centro' : 'Criar Centro' }}
+            </ion-button>
+            <ion-button type="button" expand="block" fill="outline" (click)="resetForm.emit()">
+              Limpar
+            </ion-button>
+          </div>
+        </form>
+      </ion-card-content>
+    </ion-card>
+  }
+</section>

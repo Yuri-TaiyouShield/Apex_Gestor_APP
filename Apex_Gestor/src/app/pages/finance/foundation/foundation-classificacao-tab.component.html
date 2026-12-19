@@ -1,0 +1,342 @@
+<section class="metric-grid classification-metrics" aria-label="Resumo de pendências de classificação">
+  <article class="metric-card">
+    <header>
+      <span>Total Pendentes</span>
+      <ion-icon name="warning-outline" aria-hidden="true"></ion-icon>
+    </header>
+    <strong class="apex-tabular">{{ pendencias?.totalPendentes ?? 0 }}</strong>
+    <small>lançamentos sem conta gerencial</small>
+  </article>
+  <article class="metric-card">
+    <header>
+      <span>Despesas</span>
+      <ion-icon name="receipt-outline" aria-hidden="true"></ion-icon>
+    </header>
+    <strong class="apex-tabular">{{ pendencias?.despesasPendentes ?? 0 }}</strong>
+    <small>pendentes de conta</small>
+  </article>
+  <article class="metric-card">
+    <header>
+      <span>Contas a Pagar</span>
+      <ion-icon name="cash-outline" aria-hidden="true"></ion-icon>
+    </header>
+    <strong class="apex-tabular">{{ pendencias?.contasPagarPendentes ?? 0 }}</strong>
+    <small>pendentes de conta</small>
+  </article>
+  <article class="metric-card">
+    <header>
+      <span>Contas a Receber / Vendas</span>
+      <ion-icon name="trending-up-outline" aria-hidden="true"></ion-icon>
+    </header>
+    <strong class="apex-tabular">
+      {{ (pendencias?.contasReceberPendentes ?? 0) + (pendencias?.vendasPendentes ?? 0) }}
+    </strong>
+    <small>
+      {{ pendencias?.contasReceberPendentes ?? 0 }} receber · {{ pendencias?.vendasPendentes ?? 0 }} vendas
+    </small>
+  </article>
+</section>
+
+<section class="foundation-toolbar toolbar-card">
+  <div class="toolbar-controls">
+    <ion-select
+      label="Filtrar por origem"
+      labelPlacement="stacked"
+      [ngModel]="selectedOrigem"
+      (ngModelChange)="origemChange.emit($event)"
+    >
+      <ion-select-option value="">Todas as origens</ion-select-option>
+      @for (opt of origemOptions; track opt.value) {
+        <ion-select-option [value]="opt.value">{{ opt.label }}</ion-select-option>
+      }
+    </ion-select>
+
+    @if (canMutate) {
+      <div class="toolbar-actions">
+        <ion-button (click)="aplicarAutomatico.emit()" [disabled]="saving">
+          <ion-icon slot="start" name="checkmark-circle-outline" aria-hidden="true"></ion-icon>
+          Classificar Automaticamente
+        </ion-button>
+      </div>
+    }
+  </div>
+
+  @if (ultimoLoteResultado) {
+    <div class="batch-summary" role="status">
+      <strong>
+        Lote executado: {{ ultimoLoteResultado.classificados }} de {{ ultimoLoteResultado.processados }} classificados
+        ({{ ultimoLoteResultado.naoClassificados }} não classificados).
+      </strong>
+      @if (ultimoLoteResultado.observacoes.length > 0) {
+        <ul>
+          @for (obs of ultimoLoteResultado.observacoes; track obs) {
+            <li>{{ obs }}</li>
+          }
+        </ul>
+      }
+    </div>
+  }
+</section>
+
+<ion-card class="data-card section-gap">
+  <ion-card-header>
+    <ion-card-title>Itens Pendentes de Classificação ({{ visiblePendingItems.length }})</ion-card-title>
+    <ion-card-subtitle>Classifique manualmente os lançamentos pendentes ou aceite a sugestão automática.</ion-card-subtitle>
+  </ion-card-header>
+  <ion-card-content>
+    @if (visiblePendingItems.length === 0) {
+      <apex-empty-state
+        icon="checkmark-circle-outline"
+        title="Nenhuma pendência encontrada"
+        description="Todos os lançamentos filtrados já possuem conta gerencial associada."
+      ></apex-empty-state>
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Origem / ID</th>
+              <th>Descrição</th>
+              <th>Competência</th>
+              <th>Valor</th>
+              <th>Sugestão</th>
+              @if (canMutate) {
+                <th>Plano de Contas</th>
+                <th>Centro de Custo</th>
+                <th>Motivo</th>
+                <th>Ação</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of visiblePendingItems; track pendingKey(item)) {
+              <tr>
+                <td>
+                  <apex-status-badge tone="warning">{{ origemLabel(item.origemTipo) }}</apex-status-badge>
+                  <small>#{{ item.registroId }}</small>
+                </td>
+                <td>{{ item.descricao }}</td>
+                <td>{{ item.dataCompetencia || '-' }}</td>
+                <td class="apex-tabular"><strong>{{ item.valor | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong></td>
+                <td>{{ item.sugestaoPlanoContaNome || '-' }}</td>
+                @if (canMutate) {
+                  <td>
+                    <ion-select
+                      aria-label="Plano de contas para reclassificação"
+                      interface="popover"
+                      [ngModel]="pendingDraft(item).planoContaId"
+                      (ngModelChange)="draftChange.emit({ item, patch: { planoContaId: $event } })"
+                    >
+                      <ion-select-option [value]="null">Selecionar conta...</ion-select-option>
+                      @for (conta of launchableAccounts; track conta.idPlanoConta) {
+                        <ion-select-option [value]="conta.idPlanoConta">{{ conta.codigo }} - {{ conta.nome }}</ion-select-option>
+                      }
+                    </ion-select>
+                  </td>
+                  <td>
+                    <ion-select
+                      aria-label="Centro de custo para reclassificação"
+                      interface="popover"
+                      [ngModel]="pendingDraft(item).centroCustoId"
+                      (ngModelChange)="draftChange.emit({ item, patch: { centroCustoId: $event } })"
+                    >
+                      <ion-select-option [value]="null">Opcional</ion-select-option>
+                      @for (cc of activeCentrosCusto; track cc.idCentroCusto) {
+                        <ion-select-option [value]="cc.idCentroCusto">{{ cc.codigo }} - {{ cc.nome }}</ion-select-option>
+                      }
+                    </ion-select>
+                  </td>
+                  <td>
+                    <ion-input
+                      aria-label="Motivo da reclassificação"
+                      placeholder="Motivo (opcional)"
+                      [ngModel]="pendingDraft(item).motivo"
+                      (ngModelChange)="draftChange.emit({ item, patch: { motivo: $event } })"
+                    ></ion-input>
+                  </td>
+                  <td>
+                    <ion-button
+                      size="small"
+                      (click)="reclassificar.emit(item)"
+                      [disabled]="saving || !pendingDraft(item).planoContaId"
+                    >
+                      Classificar
+                    </ion-button>
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </ion-card-content>
+</ion-card>
+
+<section class="split-layout" [class.full-width]="!canMutate">
+  <ion-card class="data-card">
+    <ion-card-header>
+      <ion-card-title>Regras Automáticas de Classificação ({{ regras.length }})</ion-card-title>
+      <ion-card-subtitle>Prioridade menor executa primeiro; palavras-chave e vínculos definem conta e centro.</ion-card-subtitle>
+    </ion-card-header>
+    <ion-card-content>
+      @if (regras.length === 0) {
+        <apex-empty-state
+          icon="filter-outline"
+          title="Nenhuma regra cadastrada"
+          description="Crie regras para classificar automaticamente despesas, vendas e títulos."
+        ></apex-empty-state>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Prioridade</th>
+                <th>Regra &amp; Critérios</th>
+                <th>Origem</th>
+                <th>Conta Destino</th>
+                <th>Centro de Custo</th>
+                <th>Status</th>
+                @if (canMutate) {
+                  <th>Ações</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (regra of regras; track regra.idRegraClassificacao) {
+                <tr>
+                  <td class="apex-tabular"><strong>{{ regra.prioridade }}</strong></td>
+                  <td>
+                    <strong>{{ regra.nome }}</strong>
+                    @if (regra.palavraChave) {
+                      <small>Palavra-chave: "{{ regra.palavraChave }}"</small>
+                    }
+                  </td>
+                  <td>{{ origemLabel(regra.origemTipo) }}</td>
+                  <td>{{ regra.planoContaCodigo ? regra.planoContaCodigo + ' - ' : '' }}{{ regra.planoContaNome || ('#' + regra.planoContaId) }}</td>
+                  <td>{{ regra.centroCustoNome || (regra.centroCustoId ? '#' + regra.centroCustoId : '-') }}</td>
+                  <td>
+                    <span class="status-pill" [class.active]="regra.ativo" [class.inactive]="!regra.ativo">
+                      {{ regra.ativo ? 'Ativa' : 'Inativa' }}
+                    </span>
+                  </td>
+                  @if (canMutate) {
+                    <td>
+                      <div class="table-actions">
+                        <ion-button
+                          size="small"
+                          fill="clear"
+                          (click)="editRegra.emit(regra)"
+                          aria-label="Editar regra de classificação"
+                          title="Editar"
+                        >
+                          <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+                        </ion-button>
+                        <ion-button
+                          size="small"
+                          fill="clear"
+                          [color]="regra.ativo ? 'danger' : 'success'"
+                          (click)="toggleRegraStatus.emit(regra)"
+                          [attr.aria-label]="regra.ativo ? 'Inativar regra de classificação' : 'Ativar regra de classificação'"
+                          [title]="regra.ativo ? 'Inativar' : 'Ativar'"
+                        >
+                          <ion-icon
+                            slot="icon-only"
+                            [name]="regra.ativo ? 'ban-outline' : 'checkmark-circle-outline'"
+                          ></ion-icon>
+                        </ion-button>
+                      </div>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </ion-card-content>
+  </ion-card>
+
+  @if (canMutate) {
+    <ion-card class="data-card form-card">
+      <ion-card-header>
+        <ion-card-title>{{ editingRegraId ? 'Editar Regra' : 'Nova Regra Automática' }}</ion-card-title>
+        <ion-card-subtitle>Associe critérios operacionais ao plano de contas e centro de custo.</ion-card-subtitle>
+      </ion-card-header>
+      <ion-card-content>
+        <form class="stack" [formGroup]="regraForm" (ngSubmit)="saveRegra.emit()">
+          <ion-input label="Nome da regra" labelPlacement="stacked" formControlName="nome" placeholder="Ex.: Energia Elétrica Loja"></ion-input>
+
+          <ion-select label="Origem" labelPlacement="stacked" formControlName="origemTipo">
+            @for (opt of origemOptions; track opt.value) {
+              <ion-select-option [value]="opt.value">{{ opt.label }}</ion-select-option>
+            }
+          </ion-select>
+
+          <ion-input label="Palavra-chave na descrição" labelPlacement="stacked" formControlName="palavraChave" placeholder="Ex.: CEMIG, ALUGUEL"></ion-input>
+
+          <ion-select label="Plano de contas destino" labelPlacement="stacked" formControlName="planoContaId">
+            <ion-select-option [value]="null">Selecione a conta...</ion-select-option>
+            @for (conta of launchableAccounts; track conta.idPlanoConta) {
+              <ion-select-option [value]="conta.idPlanoConta">{{ conta.codigo }} - {{ conta.nome }}</ion-select-option>
+            }
+          </ion-select>
+
+          <ion-select label="Centro de custo (opcional)" labelPlacement="stacked" formControlName="centroCustoId">
+            <ion-select-option [value]="null">Nenhum</ion-select-option>
+            @for (cc of activeCentrosCusto; track cc.idCentroCusto) {
+              <ion-select-option [value]="cc.idCentroCusto">{{ cc.codigo }} - {{ cc.nome }}</ion-select-option>
+            }
+          </ion-select>
+
+          @if (tiposDespesa.length > 0) {
+            <ion-select label="Tipo de despesa (opcional)" labelPlacement="stacked" formControlName="tipoDespesaId">
+              <ion-select-option [value]="null">Qualquer</ion-select-option>
+              @for (tipo of tiposDespesa; track tipo.idTipoDespesa) {
+                <ion-select-option [value]="tipo.idTipoDespesa">{{ tipo.nome }}</ion-select-option>
+              }
+            </ion-select>
+          }
+
+          @if (categorias.length > 0) {
+            <ion-select label="Categoria (opcional)" labelPlacement="stacked" formControlName="categoriaId">
+              <ion-select-option [value]="null">Qualquer</ion-select-option>
+              @for (cat of categorias; track cat.idCategoria) {
+                <ion-select-option [value]="cat.idCategoria">{{ cat.descricao }}</ion-select-option>
+              }
+            </ion-select>
+          }
+
+          @if (formasPagamento.length > 0) {
+            <ion-select label="Forma de pagamento (opcional)" labelPlacement="stacked" formControlName="formaPagamentoId">
+              <ion-select-option [value]="null">Qualquer</ion-select-option>
+              @for (fp of formasPagamento; track fp.idFormaPagamento) {
+                <ion-select-option [value]="fp.idFormaPagamento">{{ fp.nome }}</ion-select-option>
+              }
+            </ion-select>
+          }
+
+          @if (fornecedores.length > 0) {
+            <ion-select label="Fornecedor (opcional)" labelPlacement="stacked" formControlName="fornecedorId">
+              <ion-select-option [value]="null">Qualquer</ion-select-option>
+              @for (forn of fornecedores; track forn.idFornecedor) {
+                <ion-select-option [value]="forn.idFornecedor">{{ forn.razaoSocial }}</ion-select-option>
+              }
+            </ion-select>
+          }
+
+          <ion-input label="Prioridade" labelPlacement="stacked" type="number" formControlName="prioridade"></ion-input>
+
+          <div class="form-actions">
+            <ion-button type="submit" expand="block" [disabled]="saving">
+              {{ editingRegraId ? 'Salvar Regra' : 'Criar Regra' }}
+            </ion-button>
+            <ion-button type="button" expand="block" fill="outline" (click)="resetRegraForm.emit()">
+              Limpar
+            </ion-button>
+          </div>
+        </form>
+      </ion-card-content>
+    </ion-card>
+  }
+</section>

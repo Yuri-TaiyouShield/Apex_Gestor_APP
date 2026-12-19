@@ -21,11 +21,13 @@ O frontend web ja esta publicado. A API Spring Boot e o MySQL precisam ser provi
 4. Configure as variaveis do servico da API:
 
 ```env
+SPRING_PROFILES_ACTIVE=prod
 DB_URL=jdbc:mysql://${{MySQL.MYSQLHOST}}:${{MySQL.MYSQLPORT}}/${{MySQL.MYSQLDATABASE}}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
 DB_USERNAME=${{MySQL.MYSQLUSER}}
 DB_PASSWORD=${{MySQL.MYSQLPASSWORD}}
-JPA_DDL_AUTO=update
-APEX_SECURITY_REQUIRE_AUTH=false
+JPA_DDL_AUTO=validate
+APEX_SECURITY_REQUIRE_AUTH=true
+# Defina APEX_JWT_SECRET (>= 32 caracteres aleatorios) diretamente no painel de segredos do Railway
 APEX_CORS_ALLOWED_ORIGINS=https://yuri-taiyoushield.github.io
 ```
 

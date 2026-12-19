@@ -1,0 +1,215 @@
+<ion-content>
+<div class="ind-shell">
+  <header class="ind-hero">
+    <div class="ind-hero__main">
+      <div class="ind-hero__badges">
+        <span class="badge badge--accent">Lote 4 • Centro de Inteligência Administrativa</span>
+        <span class="badge badge--outline">
+          {{ painel()?.consolidadoEmpresa ? 'Consolidado Multiloja' : painel()?.filialNome || 'Escopo Filial Ativa' }}
+        </span>
+      </div>
+      <h1>Cálculos Administrativos, Margens, Capital de Giro & Saúde Financeira</h1>
+      <p class="ind-hero__subtitle">
+        Motor de indicadores alimentado em tempo real pela DRE Gerencial (Lote 2), Central de Fluxo de Caixa (Lote 3),
+        Estoque, Vendas PDV e Compras, com controle explícito de confiabilidade dos dados.
+      </p>
+    </div>
+
+    <div class="ind-hero__actions">
+      <a routerLink="/finance/dre" class="btn btn--ghost">DRE Gerencial</a>
+      <a routerLink="/finance/cash-flow" class="btn btn--ghost">Fluxo de Caixa</a>
+      <a routerLink="/finance/foundation" class="btn btn--ghost">Fundação Financeira</a>
+      <button type="button" class="btn btn--primary" (click)="carregarPainel()" [disabled]="carregando()">
+        {{ carregando() ? 'Calculando...' : 'Recalcular Painel' }}
+      </button>
+    </div>
+  </header>
+
+  @if (mensagemSucesso()) {
+    <div class="alert alert--success" role="status">
+      <span>{{ mensagemSucesso() }}</span>
+      <button type="button" class="alert__close" aria-label="Fechar aviso" (click)="mensagemSucesso.set(null)">×</button>
+    </div>
+  }
+
+  @if (erro()) {
+    <div class="alert alert--error" role="alert">
+      <span>{{ erro() }}</span>
+      <button type="button" class="alert__close" aria-label="Fechar aviso" (click)="erro.set(null)">×</button>
+    </div>
+  }
+
+  <section class="card ind-filters" aria-label="Filtros do painel administrativo">
+    <div class="ind-filters__grid">
+      <label class="field">
+        <span>Competência (Mês/Ano)</span>
+        <input type="month" [(ngModel)]="filtroCompetencia" (change)="onCompetenciaChange()" />
+      </label>
+
+      <label class="field">
+        <span>Data Inicial (opcional)</span>
+        <input type="date" [(ngModel)]="filtroDataInicio" (change)="carregarPainel()" />
+      </label>
+
+      <label class="field">
+        <span>Data Final (opcional)</span>
+        <input type="date" [(ngModel)]="filtroDataFim" (change)="carregarPainel()" />
+      </label>
+
+      <label class="field field--checkbox">
+        <input type="checkbox" [(ngModel)]="filtroConsolidarFiliais" (change)="carregarPainel()" />
+        <span>Consolidar todas as filiais da empresa</span>
+      </label>
+    </div>
+  </section>
+
+  @if (painel(); as p) {
+    <section class="ind-kpis">
+      <article class="kpi-card">
+        <span class="kpi-card__label">Receita Líquida Operacional</span>
+        <strong class="kpi-card__value">{{ formatCurrency(p.rentabilidade.receitaLiquidaTotal) }}</strong>
+        <span class="kpi-card__meta">Bruta: {{ formatCurrency(p.rentabilidade.receitaBrutaTotal) }}</span>
+      </article>
+
+      <article class="kpi-card kpi-card--highlight">
+        <span class="kpi-card__label">Margem de Contribuição Total</span>
+        <strong class="kpi-card__value">{{ formatCurrency(p.rentabilidade.margemContribuicaoTotalValor) }}</strong>
+        <span class="kpi-card__meta">
+          {{ formatPercent(p.rentabilidade.margemContribuicaoTotalPercentual) }} • Meta:
+          {{ formatPercent(p.parametrosVigentes.margemContribuicaoMinimaPercentual) }}
+        </span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-card__label">Ponto de Equilíbrio Contábil (PEC)</span>
+        <strong class="kpi-card__value">{{ formatCurrencyOrNA(p.pontoEquilibrio.pontoEquilibrioContabilReceita) }}</strong>
+        <span class="kpi-card__meta">
+          Segurança: {{ formatPercentOrNA(p.pontoEquilibrio.margemSegurancaContabilPercentual) }}
+        </span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-card__label">Necessidade de Capital de Giro (NCG)</span>
+        <strong class="kpi-card__value">{{ formatCurrency(p.capitalGiro.necessidadeCapitalGiroNcg) }}</strong>
+        <span class="kpi-card__meta">
+          CGL: {{ formatCurrency(p.capitalGiro.capitalGiroLiquidoCgl) }} | ST: {{ formatCurrency(p.capitalGiro.saldoTesourariaSt) }}
+        </span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-card__label">Ciclo Financeiro</span>
+        <strong class="kpi-card__value">{{ formatDaysOrNA(p.prazosCiclos.cicloFinanceiroDias) }}</strong>
+        <span class="kpi-card__meta">
+          PME {{ formatDaysOrNA(p.prazosCiclos.pmePrazoMedioEstocagemDias) }} +
+          PMR {{ formatDaysOrNA(p.prazosCiclos.pmrPrazoMedioRecebimentoDias) }} -
+          PMP {{ formatDaysOrNA(p.prazosCiclos.pmpPrazoMedioPagamentoDias) }}
+        </span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-card__label">Liquidez & Saúde Patrimonial</span>
+        <strong class="kpi-card__value">
+          {{ p.liquidezEndividamento.liquidezCorrente !== null ? formatIndex(p.liquidezEndividamento.liquidezCorrente) : 'Pendente Balanço' }}
+        </strong>
+        <span class="kpi-card__meta">
+          Imediata: {{ formatIndexOrNA(p.liquidezEndividamento.liquidezImediata) }} •
+          {{ p.liquidezEndividamento.statusConfiabilidadePatrimonial }}
+        </span>
+      </article>
+    </section>
+
+    <nav class="ind-tabs" aria-label="Áreas do Centro de Inteligência Administrativa">
+      <button type="button" [class.active]="abaAtiva() === 'visao-geral'" (click)="abaAtiva.set('visao-geral')">
+        Visão Geral & Catálogo ({{ p.catalogoIndicadores.length }})
+      </button>
+      <button type="button" [class.active]="abaAtiva() === 'rentabilidade'" (click)="abaAtiva.set('rentabilidade')">
+        Margem & Rentabilidade ({{ p.rentabilidade.porProduto.length }})
+      </button>
+      <button type="button" [class.active]="abaAtiva() === 'ponto-equilibrio'" (click)="abaAtiva.set('ponto-equilibrio')">
+        Pontos de Equilíbrio
+      </button>
+      <button type="button" [class.active]="abaAtiva() === 'precificacao'" (click)="abaAtiva.set('precificacao')">
+        Markup & Precificação
+      </button>
+      <button type="button" [class.active]="abaAtiva() === 'capital-giro'" (click)="abaAtiva.set('capital-giro')">
+        Capital de Giro & Ciclos
+      </button>
+      <button type="button" [class.active]="abaAtiva() === 'liquidez-balanco'" (click)="abaAtiva.set('liquidez-balanco')">
+        Liquidez, Endividamento & Balanço
+      </button>
+      <button type="button" [class.active]="abaAtiva() === 'investimentos'" (click)="abaAtiva.set('investimentos')">
+        ROI, ROE & Investimentos
+      </button>
+      <button type="button" [class.active]="abaAtiva() === 'diagnosticos'" (click)="abaAtiva.set('diagnosticos')">
+        Diagnósticos & Parâmetros ({{ p.diagnosticosExplicaveis.length }})
+      </button>
+    </nav>
+
+    @if (abaAtiva() === 'visao-geral') {
+      <app-indicators-overview-tab
+        [competencia]="p.competencia"
+        [indicadores]="indicadoresCatalogoFiltrados()"
+        [(filtroCategoriaCatalogo)]="filtroCategoriaCatalogo"
+      />
+    }
+
+    @if (abaAtiva() === 'rentabilidade') {
+      <app-indicators-rentabilidade-tab [rentabilidade]="p.rentabilidade" />
+    }
+
+    @if (abaAtiva() === 'ponto-equilibrio') {
+      <app-indicators-equilibrio-tab [pontoEquilibrio]="p.pontoEquilibrio" />
+    }
+
+    @if (abaAtiva() === 'precificacao') {
+      <app-indicators-precificacao-tab
+        [produtosCatalogo]="produtosCatalogo()"
+        [precifForm]="precifForm"
+        [precificacaoResultado]="precificacaoResultado()"
+        [carregando]="carregando()"
+        [podeEditar]="podeEditar()"
+        [(aplicarPrecoValor)]="aplicarPrecoValor"
+        [(aplicarPrecoJustificativa)]="aplicarPrecoJustificativa"
+        (selecionarProduto)="onSelecionarProdutoPrecificacao($event)"
+        (simular)="simularPrecificacao()"
+        (aplicarPreco)="aplicarPrecoAutorizado($event)"
+      />
+    }
+
+    @if (abaAtiva() === 'capital-giro') {
+      <app-indicators-capital-giro-tab
+        [capitalGiro]="p.capitalGiro"
+        [prazosCiclos]="p.prazosCiclos"
+      />
+    }
+
+    @if (abaAtiva() === 'liquidez-balanco') {
+      <app-indicators-balanco-tab
+        [liquidezEndividamento]="p.liquidezEndividamento"
+        [balancoForm]="balancoForm"
+        [podeEditar]="podeEditar()"
+        (salvarBalanco)="salvarBalancoPatrimonial()"
+      />
+    }
+
+    @if (abaAtiva() === 'investimentos') {
+      <app-indicators-investimentos-tab
+        [investimentosRetorno]="p.investimentosRetorno"
+        [investimentoForm]="investimentoForm"
+        [investimentoResultado]="investimentoResultado()"
+        [(fluxosProjetoTexto)]="fluxosProjetoTexto"
+        (simularInvestimento)="simularInvestimento()"
+      />
+    }
+
+    @if (abaAtiva() === 'diagnosticos') {
+      <app-indicators-diagnosticos-tab
+        [diagnosticos]="p.diagnosticosExplicaveis"
+        [parametrosForm]="parametrosForm"
+        [podeEditar]="podeEditar()"
+        (salvarParametros)="salvarParametros()"
+      />
+    }
+  }
+</div>
+</ion-content>

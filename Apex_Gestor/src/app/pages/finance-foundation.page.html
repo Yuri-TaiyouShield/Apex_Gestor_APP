@@ -1,0 +1,141 @@
+<ion-content>
+  <main class="page foundation-page">
+    <apex-page-header
+      kicker="Lote 1 · Fundação Financeira"
+      title="Fundação Financeira & Competência"
+      subtitle="Plano de contas gerencial, centros de custo, regras de classificação automática e consolidação competência vs caixa."
+      [breadcrumbs]="breadcrumbs"
+    >
+      @if (isAuditorReadOnly()) {
+        <apex-status-badge tone="info">Modo Auditor (somente leitura)</apex-status-badge>
+      }
+      <ion-button fill="outline" (click)="refreshCurrentTab()" [disabled]="loading()">
+        <ion-icon slot="start" name="sync-outline" aria-hidden="true"></ion-icon>
+        Atualizar
+      </ion-button>
+    </apex-page-header>
+
+    <ion-segment scrollable="true" [value]="tab()" (ionChange)="setTab($event.detail.value)" aria-label="Seções da Fundação Financeira">
+      <ion-segment-button value="plano-contas">
+        <ion-label>Plano de Contas</ion-label>
+      </ion-segment-button>
+      <ion-segment-button value="centros-custo">
+        <ion-label>Centros de Custo</ion-label>
+      </ion-segment-button>
+      <ion-segment-button value="classificacao">
+        <ion-label>Classificação &amp; Pendências</ion-label>
+      </ion-segment-button>
+      <ion-segment-button value="competencia">
+        <ion-label>Competência vs Caixa</ion-label>
+      </ion-segment-button>
+    </ion-segment>
+
+    @if (feedbackMessage()) {
+      @if (feedbackTone() === 'danger') {
+        <apex-error-summary
+          title="Não foi possível concluir a operação"
+          [message]="feedbackMessage()!"
+          [errors]="feedbackDetails()"
+          [traceId]="feedbackTraceId()"
+        />
+      } @else {
+        <div
+          class="feedback-banner"
+          [class.success]="feedbackTone() === 'success'"
+          [class.warning]="feedbackTone() === 'warning'"
+          role="status"
+          aria-live="polite"
+        >
+          <ion-icon name="checkmark-circle-outline" aria-hidden="true"></ion-icon>
+          <span>{{ feedbackMessage() }}</span>
+        </div>
+      }
+    }
+
+    @if (tab() === 'plano-contas') {
+      <app-foundation-plano-tab
+        [canMutate]="canMutate()"
+        [saving]="saving()"
+        [planoSearch]="planoSearch()"
+        [planoViewMode]="planoViewMode()"
+        [planoSomenteAtivos]="planoSomenteAtivos()"
+        [filteredPlanoCount]="filteredPlanoCount()"
+        [filteredTreeNodes]="filteredTreeNodes()"
+        [groupedPlanoContas]="groupedPlanoContas()"
+        [planoContas]="planoContas()"
+        [editingPlanoId]="editingPlanoId()"
+        [planoForm]="planoForm"
+        (planoSearchChange)="planoSearch.set($event)"
+        (viewModeChange)="setPlanoViewMode($event)"
+        (toggleActiveFilter)="togglePlanoActiveFilter($event)"
+        (bootstrap)="bootstrapPlanoContas()"
+        (resetForm)="resetPlanoForm()"
+        (save)="savePlanoConta()"
+        (editAccount)="editPlanoConta($event)"
+        (toggleStatus)="togglePlanoStatus($event)"
+      />
+    }
+
+    @if (tab() === 'centros-custo') {
+      <app-foundation-centros-tab
+        [canMutate]="canMutate()"
+        [saving]="saving()"
+        [centroSearch]="centroSearch()"
+        [centroSomenteAtivos]="centroSomenteAtivos()"
+        [filteredCentros]="filteredCentros()"
+        [editingCentroId]="editingCentroId()"
+        [centroForm]="centroForm"
+        (centroSearchChange)="centroSearch.set($event)"
+        (toggleActiveFilter)="toggleCentroActiveFilter($event)"
+        (bootstrap)="bootstrapCentrosCusto()"
+        (resetForm)="resetCentroForm()"
+        (save)="saveCentroCusto()"
+        (editCentro)="editCentroCusto($event)"
+        (toggleStatus)="toggleCentroStatus($event)"
+      />
+    }
+
+    @if (tab() === 'classificacao') {
+      <app-foundation-classificacao-tab
+        [canMutate]="canMutate()"
+        [saving]="saving()"
+        [pendencias]="pendencias()"
+        [selectedOrigem]="selectedOrigem()"
+        [ultimoLoteResultado]="ultimoLoteResultado()"
+        [visiblePendingItems]="visiblePendingItems()"
+        [launchableAccounts]="launchableAccounts()"
+        [activeCentrosCusto]="activeCentrosCusto()"
+        [regras]="regras()"
+        [editingRegraId]="editingRegraId()"
+        [regraForm]="regraForm"
+        [tiposDespesa]="tiposDespesa()"
+        [categorias]="categorias()"
+        [formasPagamento]="formasPagamento()"
+        [fornecedores]="fornecedores()"
+        [pendingDrafts]="pendingDrafts()"
+        (origemChange)="onOrigemChange($event)"
+        (aplicarAutomatico)="aplicarClassificacaoAutomatica()"
+        (draftChange)="updatePendingDraft($event.item, $event.patch)"
+        (reclassificar)="reclassificarItem($event)"
+        (editRegra)="editRegra($event)"
+        (toggleRegraStatus)="toggleRegraStatus($event)"
+        (saveRegra)="saveRegra()"
+        (resetRegraForm)="resetRegraForm()"
+      />
+    }
+
+    @if (tab() === 'competencia') {
+      <app-foundation-consolidacao-tab
+        [canMutate]="canMutate()"
+        [loading]="loading()"
+        [saving]="saving()"
+        [competencia]="competencia()"
+        [consolidacao]="consolidacao()"
+        (competenciaChange)="competencia.set($event)"
+        (consultar)="loadConsolidacao()"
+        (recalcular)="recalcularCompetencia()"
+        (verPendencias)="setTab('classificacao')"
+      />
+    }
+  </main>
+</ion-content>
