@@ -34,7 +34,7 @@
         <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
         <bucket4j.version>8.23.0</bucket4j.version>
         <openpdf.version>3.0.7</openpdf.version>
-        <zxing.version>3.5.3</zxing.version>
+        <zxing.version>3.5.4</zxing.version>
         <rabbit-amqp-client.version>5.38.0</rabbit-amqp-client.version>
         <bouncycastle.version>1.87</bouncycastle.version>
         <jacoco.version>0.8.16</jacoco.version>
