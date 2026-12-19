@@ -52,7 +52,7 @@
   },
   "devDependencies": {
     "@angular/build": "21.2.32",
-    "@angular/cli": "21.2.32",
+    "@angular/cli": "22.3.1",
     "@angular/compiler-cli": "21.2.27",
     "@capacitor/android": "8.6.3",
     "@capacitor/cli": "8.6.3",
