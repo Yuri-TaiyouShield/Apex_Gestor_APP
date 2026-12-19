@@ -135,7 +135,7 @@ jobs:
 
       - name: Upload JaCoCo coverage report
         if: always() && hashFiles('Apex-Gestordemo/target/site/jacoco/jacoco.xml') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apex-backend-jacoco
           path: Apex-Gestordemo/target/site/jacoco/**
@@ -290,7 +290,7 @@ jobs:
 
       - name: Upload SBOM & Security Artifacts
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apex-sbom-security-reports
           path: sbom-reports/*
@@ -333,7 +333,7 @@ jobs:
 
       - name: Upload frontend coverage report
         if: always() && hashFiles('Apex_Gestor/coverage/**') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apex-frontend-coverage
           path: Apex_Gestor/coverage/**
@@ -359,7 +359,7 @@ jobs:
           zip -r "apex-gestor-app-site-web-${VERSION_NAME}.zip" "App Site Web"
 
       - name: Upload web artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apex-web-cliente
           path: Apex_Gestor/release-web/*.zip
@@ -554,7 +554,7 @@ jobs:
 
       - name: Upload Playwright E2E traces, screenshots and reports
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apex-playwright-e2e-artifacts
           path: |
@@ -625,7 +625,7 @@ jobs:
           Compress-Archive -Path $folder -DestinationPath "release-desktop/apex-gestor-app-desktop-$versionName.zip" -Force
 
       - name: Upload desktop artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apex-desktop-windows
           path: Apex_Gestor/release-desktop/*.zip
@@ -770,7 +770,7 @@ jobs:
           cd ..
 
       - name: Upload mobile artifacts
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apex-mobile-android
           path: Apex_Gestor/release-mobile/*.zip
