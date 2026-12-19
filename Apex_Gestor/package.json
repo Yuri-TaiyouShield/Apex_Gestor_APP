@@ -61,7 +61,7 @@
     "@types/jasmine": "~5.1.0",
     "@types/node": "^22.10.2",
     "angular-eslint": "^21.4.0",
-    "concurrently": "^9.2.1",
+    "concurrently": "^10.1.0",
     "electron": "42.0.1",
     "electron-builder": "26.8.1",
     "eslint": "^9.39.4",
