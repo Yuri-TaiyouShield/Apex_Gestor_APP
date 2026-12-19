@@ -41,7 +41,7 @@
     "@angular/compiler": "21.2.27",
     "@angular/core": "21.2.27",
     "@angular/forms": "21.2.27",
-    "@angular/platform-browser": "21.2.27",
+    "@angular/platform-browser": "22.3.3",
     "@angular/router": "21.2.27",
     "@capacitor/core": "8.6.3",
     "@ionic/angular": "8.8.21",
