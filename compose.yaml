@@ -41,7 +41,7 @@ services:
       start_period: 30s
 
   rabbitmq:
-    image: rabbitmq:4.0-management-alpine@sha256:4d9d1409c47e44d2aaab7ef1ae8215431c74816c6b6dbd5a4660969803bc373e
+    image: rabbitmq:4.2-management-alpine@sha256:3c183621981f7b5535650833a7bb7abf79fcce7dec753bf31ff7d1d221fce2c2
     profiles: ["messaging"]
     restart: unless-stopped
     environment:
