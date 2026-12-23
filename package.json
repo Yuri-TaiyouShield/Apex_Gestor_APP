@@ -30,7 +30,7 @@
   ],
   "devDependencies": {
     "husky": "^9.1.7",
-    "lint-staged": "^16.2.7"
+    "lint-staged": "^17.7.1"
   },
   "lint-staged": {
     "Apex_Gestor/src/**/*.{ts,html}": [
