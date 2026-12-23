@@ -1,5 +1,5 @@
 # Base build: Node.js 22 Bookworm Slim pinada por digest SHA-256
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 
 ARG BUILD_SCRIPT=build:web:client:secure
 
