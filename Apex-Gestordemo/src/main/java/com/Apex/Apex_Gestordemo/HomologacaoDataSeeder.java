@@ -81,15 +81,12 @@ public class HomologacaoDataSeeder implements ApplicationRunner {
                 .orElseGet(() -> criarFilial(empresa));
 
         Perfil sysadmin = perfil("SYSADMIN");
-        Perfil dono = perfil("DONO_GERENTE");
-        Perfil gerente = perfil("GERENTE");
-        Perfil caixa = perfil("CAIXA");
-        Perfil vendedor = perfil("VENDEDOR");
-        usuario("v5_sysadmin", "Sysadmin Homologacao", sysadmin, empresa, filial);
-        usuario("v5_dono", "Dono Homologacao", dono, empresa, filial);
-        usuario("v5_gerente", "Gerente Homologacao", gerente, empresa, filial);
-        usuario("v5_caixa", "Caixa Homologacao", caixa, empresa, filial);
-        Usuario vendedorHml = usuario("v5_vendedor", "Vendedor Homologacao", vendedor, empresa, filial);
+        perfil("DONO_GERENTE");
+        perfil("GERENTE");
+        perfil("CAIXA");
+        perfil("VENDEDOR");
+        // Mantem apenas o usuario master global para inicializacao e testes.
+        Usuario sysadminMaster = usuario("sysadmin", "Administrador do Sistema", sysadmin, empresa, filial);
 
         Categoria categoria = categoria(empresa, filial);
         grupo(empresa, filial);
@@ -98,7 +95,7 @@ public class HomologacaoDataSeeder implements ApplicationRunner {
         formasPagamento(empresa, filial);
         condicoesPagamento(empresa, filial);
         produtos(empresa, filial, categoria, fornecedor);
-        meta(vendedorHml, empresa, filial);
+        meta(sysadminMaster, empresa, filial);
         contaPagar(empresa, filial, fornecedor, categoria);
         garantirPlanoLicencaHomologacao(empresa);
     }
