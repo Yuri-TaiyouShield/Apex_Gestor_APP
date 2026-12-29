@@ -25,6 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class HomologacaoDataSeeder implements ApplicationRunner {
     public static final String EMPRESA_CNPJ = "99999999000199";
     public static final String FILIAL_CODIGO = "HML-01";
+    public static final String SYSADMIN_LOGIN = "sysadmin";
+    public static final String SYSADMIN_NOME = "Administrador do Sistema";
+    public static final String SYSADMIN_PASSWORD = "Apex@2000";
 
     private final EmpresaRepository empresaRepository;
     private final FilialRepository filialRepository;
@@ -44,6 +47,9 @@ public class HomologacaoDataSeeder implements ApplicationRunner {
 
     @Autowired(required = false)
     private EmpresaPlanoLicencaRepository empresaPlanoLicencaRepository;
+
+    @Autowired(required = false)
+    private RefreshTokenRepository refreshTokenRepository;
 
     public HomologacaoDataSeeder(EmpresaRepository empresaRepository, FilialRepository filialRepository,
             PerfilRepository perfilRepository, UsuarioRepository usuarioRepository,
@@ -86,7 +92,8 @@ public class HomologacaoDataSeeder implements ApplicationRunner {
         perfil("CAIXA");
         perfil("VENDEDOR");
         // Mantem apenas o usuario master global para inicializacao e testes.
-        Usuario sysadminMaster = usuario("sysadmin", "Administrador do Sistema", sysadmin, empresa, filial);
+        Usuario sysadminMaster = usuario(SYSADMIN_LOGIN, SYSADMIN_NOME, sysadmin, empresa, filial);
+        removerOutrosUsuarios(sysadminMaster);
 
         Categoria categoria = categoria(empresa, filial);
         grupo(empresa, filial);
@@ -152,13 +159,53 @@ public class HomologacaoDataSeeder implements ApplicationRunner {
     }
 
     private Usuario usuario(String login, String nome, Perfil perfil, Empresa empresa, Filial filial) {
-        return usuarioRepository.findByLogin(login).orElseGet(() -> {
+        return usuarioRepository.findByLogin(login).map(existente -> {
+            boolean alterado = false;
+            if (!passwordEncoder.matches(SYSADMIN_PASSWORD, existente.getSenha())) {
+                existente.setSenha(passwordEncoder.encode(SYSADMIN_PASSWORD));
+                alterado = true;
+            }
+            if (existente.getStatus() != 1) {
+                existente.setStatus(1);
+                alterado = true;
+            }
+            if (existente.getEmpresaId() == null) {
+                existente.setEmpresaId(empresa.getIdEmpresa());
+                alterado = true;
+            }
+            if (existente.getFilialId() == null) {
+                existente.setFilialId(filial.getIdFilial());
+                alterado = true;
+            }
+            if (existente.getPerfil() == null || !perfil.getNome().equals(existente.getPerfil().getNome())) {
+                existente.setPerfil(perfil);
+                alterado = true;
+            }
+            return alterado ? usuarioRepository.save(existente) : existente;
+        }).orElseGet(() -> {
             Usuario u = new Usuario();
-            u.setLogin(login); u.setNome(nome); u.setSenha(passwordEncoder.encode("Apex@2026"));
-            u.setDataNascimento(LocalDate.of(1990, 1, 1)); u.setStatus(1);
-            u.setEmpresaId(empresa.getIdEmpresa()); u.setFilialId(filial.getIdFilial()); u.setPerfil(perfil);
+            u.setLogin(login);
+            u.setNome(nome);
+            u.setSenha(passwordEncoder.encode(SYSADMIN_PASSWORD));
+            u.setDataNascimento(LocalDate.of(1990, 1, 1));
+            u.setStatus(1);
+            u.setEmpresaId(empresa.getIdEmpresa());
+            u.setFilialId(filial.getIdFilial());
+            u.setPerfil(perfil);
             return usuarioRepository.save(u);
         });
+    }
+
+    private void removerOutrosUsuarios(Usuario sysadminMaster) {
+        for (Usuario existente : usuarioRepository.findAll()) {
+            if (existente == null || SYSADMIN_LOGIN.equalsIgnoreCase(existente.getLogin())) {
+                continue;
+            }
+            if (refreshTokenRepository != null) {
+                refreshTokenRepository.deleteByUsuario(existente);
+            }
+            usuarioRepository.delete(existente);
+        }
     }
 
     private Categoria categoria(Empresa empresa, Filial filial) {

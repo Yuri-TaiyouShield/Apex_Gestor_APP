@@ -35,6 +35,7 @@ export class LoginPage {
 
   readonly message = signal('');
   readonly messageColor = signal<'primary' | 'danger'>('primary');
+  readonly showPassword = signal(false);
   readonly demoMode = DEMO_MODE;
   readonly loginPresets: LoginPreset[] = [
     { label: 'Dono/Gerente', login: 'v5_dono' },
@@ -70,6 +71,10 @@ export class LoginPage {
       this.messageColor.set('danger');
       this.message.set('Acesso negado para este perfil.');
     }
+  }
+
+  togglePasswordVisibility(): void {
+    this.showPassword.update((visible) => !visible);
   }
 
   enter(): void {
