@@ -250,4 +250,33 @@ describe('LoginPage', () => {
       expect(router.navigateByUrl).not.toHaveBeenCalled();
     }
   });
+
+  it('alterna visualização da senha no campo de login com atributos acessíveis', () => {
+    const { fixture, component } = createComponent({ demoMode: false });
+    const host = fixture.nativeElement as HTMLElement;
+    const passwordInput = host.querySelector('.password-field input') as HTMLInputElement;
+    const toggleButton = host.querySelector('.password-toggle') as HTMLButtonElement;
+
+    expect(passwordInput).not.toBeNull();
+    expect(toggleButton).not.toBeNull();
+    expect(passwordInput.type).toBe('password');
+    expect(toggleButton.getAttribute('aria-label')).toBe('Visualizar senha');
+    expect(toggleButton.getAttribute('aria-pressed')).toBe('false');
+
+    toggleButton.click();
+    fixture.detectChanges();
+
+    expect(component.showPassword()).toBeTrue();
+    expect(passwordInput.type).toBe('text');
+    expect(toggleButton.getAttribute('aria-label')).toBe('Ocultar senha');
+    expect(toggleButton.getAttribute('aria-pressed')).toBe('true');
+
+    toggleButton.click();
+    fixture.detectChanges();
+
+    expect(component.showPassword()).toBeFalse();
+    expect(passwordInput.type).toBe('password');
+    expect(toggleButton.getAttribute('aria-label')).toBe('Visualizar senha');
+    expect(toggleButton.getAttribute('aria-pressed')).toBe('false');
+  });
 });
